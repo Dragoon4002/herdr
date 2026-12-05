@@ -1,5 +1,4 @@
-// Shared: clients, keys, deployments, meta-tx signing + broadcast.
-import { createPublicClient, createWalletClient, decodeErrorResult, defineChain, http, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
+import { BaseError, createPublicClient, createWalletClient, decodeErrorResult, defineChain, http, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
 import {
@@ -42,10 +41,9 @@ export const loadJson = async (p: string) => JSON.parse(await Bun.file(p).text()
 
 // JSON can't carry bigint: these MetaTransaction fields are uint256
 const BIG = new Set(['txId', 'releaseTime', 'value', 'gasLimit', 'nativeTokenAmount', 'erc20TokenAmount', 'chainId', 'nonce', 'deadline', 'maxGasPrice']);
-export const reviveMetaTx = (raw: string): any => JSON.parse(raw, (k, v) => (BIG.has(k) && (typeof v === 'string' || typeof v === 'number') ? BigInt(v) : v));
+export const reviveMetaTx = (raw: string): { account?: string; kind?: Kind; metaTx?: MetaTransaction } => JSON.parse(raw, (k, v) => (BIG.has(k) && (typeof v === 'string' || typeof v === 'number') ? BigInt(v) : v));
 export const toJson = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
 
-/** Sign a request-and-approve meta-tx for `account` as `signerKey`. */
 export async function signMeta(opts: {
   account: Address; signerKey: Hex; handlerSelector: Hex; target: Address;
   operationType: Hex; executionSelector: Hex; executionParams: Hex; gasLimit: bigint;
@@ -85,7 +83,7 @@ async function revertReason(hash: Hex) {
   try {
     await client.call({ account: tx.from, to: tx.to!, data: tx.input, gas: tx.gas, blockNumber: tx.blockNumber! - 1n });
   } catch (e) {
-    const data = (e as any).walk?.((x: any) => typeof x?.data === 'string')?.data as Hex | undefined;
+    const data = (e instanceof BaseError ? e.walk((x) => typeof (x as { data?: unknown }).data === 'string') as { data?: Hex } | null : null)?.data;
     try { const d = decodeErrorResult({ abi: ALL_ERROR_ABI, data: data! }); return `${d.errorName}(${(d.args ?? []).join(',')})`; } catch { return data ?? 'reverted'; }
   }
   return 'reverted';

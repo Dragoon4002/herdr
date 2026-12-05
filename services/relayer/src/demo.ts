@@ -1,6 +1,6 @@
 // Demo: agent operator signs, relayer broadcasts.
 // ALLOWED: agent Account -> escrow.submitStage (completes). REJECTED: agent Account -> USDC.transfer(random) (reverts onchain).
-import { encodeFunctionData, keccak256, parseAbi, parseUnits, toBytes, type Address, type Hex } from 'viem';
+import { encodeFunctionData, type ContractFunctionName, keccak256, parseAbi, parseUnits, toBytes, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS as GC } from '@bloxchain/sdk';
 import { ACCOUNTS_FILE, DEPLOYMENTS, chain, client, hdKey, loadJson, signMeta, toJson, wallet } from './lib';
@@ -23,13 +23,14 @@ const abi = parseAbi([
   'function setPlan(uint256,bytes32)',
   'function submitStage(uint256,uint256,bytes32)',
 ]);
-const send = async (key: Hex, to: Address, functionName: any, args: any[]) => {
+type Fn = ContractFunctionName<typeof abi>;
+const send = async (key: Hex, to: Address, functionName: Fn, args: readonly unknown[]) => {
   const w = wallet(key);
   const hash = await w.sendTransaction({ account: w.account!, chain, to, data: encodeFunctionData({ abi, functionName, args } as any) });
   const r = await client.waitForTransactionReceipt({ hash });
   if (r.status !== 'success') throw new Error(`${functionName} reverted ${hash}`);
 };
-const read = (address: Address, functionName: any, args: any[] = []) => client.readContract({ address, abi, functionName, args } as any) as Promise<bigint>;
+const read = (address: Address, functionName: Fn, args: readonly unknown[] = []) => client.readContract({ address, abi, functionName, args } as any) as Promise<bigint>;
 
 // setup (plain EOAs): agent w/ wallet = governed Account, funded task, plan set
 const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.DEPLOYER_KEY || hdKey(0).key) as Hex; // orchestrator defaults to deployer
@@ -45,7 +46,7 @@ await send(creatorKey, D.usdc, 'mint', [agent.address, parseUnits('10', 6)]); //
 console.log(`setup: agent #${agentId} ${label}.agents (wallet ${agent.address}), task #${taskId} planned`);
 
 // operator signs (no gas), relayer broadcasts as Broadcaster
-async function governed(target: Address, functionName: any, args: any[], operation: string) {
+async function governed(target: Address, functionName: Fn, args: readonly unknown[], operation: string) {
   const data = encodeFunctionData({ abi, functionName, args } as any);
   const metaTx = await signMeta({
     account: agent.address, signerKey: operatorKey, handlerSelector: GC.REQUEST_AND_APPROVE_EXECUTION_SELECTOR, target,

@@ -75,8 +75,6 @@ contract PaycallTest is Test, Deployer {
         }
     }
 
-    // ---------------- helpers ----------------
-
     function _token(uint256 id) internal view returns (address) {
         return d.registry.agent(id).token;
     }
@@ -123,8 +121,6 @@ contract PaycallTest is Test, Deployer {
         vm.prank(orch);
         d.escrow.proposeSplit(id, scores, split);
     }
-
-    // ---------------- hook ----------------
 
     function test_InsiderLock() public {
         _buy(alice, 1, 10e6); // no pending task: ok
@@ -188,8 +184,6 @@ contract PaycallTest is Test, Deployer {
         vm.prank(address(d.pm));
         d.hook.beforeRemoveLiquidity(trader, k, ModifyLiquidityParams(0, 60, -1, 0), ""); // others ok
     }
-
-    // ---------------- escrow ----------------
 
     function test_HappyPathSettlement() public {
         uint256 id = _toSplitProposed(6000);
@@ -289,8 +283,6 @@ contract PaycallTest is Test, Deployer {
         assertEq(d.staking.stakeOf(assigned[2]), 100 ether);
         assertEq(d.staking.stakerCount(), 3);
     }
-
-    // ---------------- registry / ENS ----------------
 
     function test_ENSRecordPermissions() public {
         bytes32 node = d.registry.agent(1).node;

@@ -46,7 +46,6 @@ library PoolLib {
         (delta,) = pm.modifyLiquidity(key, ModifyLiquidityParams(lo, hi, int256(uint256(liq)), 0), "");
     }
 
-    /// Pay `amount` ERC20 owed to PoolManager.
     function pay(IPoolManager pm, Currency c, uint256 amount) internal {
         if (amount == 0) return;
         pm.sync(c);

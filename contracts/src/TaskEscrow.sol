@@ -114,8 +114,6 @@ contract TaskEscrow is Ownable, IUnlockCallback {
         _;
     }
 
-    // ---------------- lifecycle ----------------
-
     function createTask(uint256 bounty, bytes32 spec, uint256[] calldata agentIds) external returns (uint256 id) {
         require(agentIds.length > 0 && agentIds.length <= MAX_AGENTS && bounty > 0, "args");
         for (uint256 i; i < agentIds.length; i++) {
@@ -218,8 +216,6 @@ contract TaskEscrow is Ownable, IUnlockCallback {
         }
     }
 
-    // ---------------- views ----------------
-
     function getTask(uint256 id) external view returns (Task memory) {
         return _tasks[id - 1];
     }
@@ -227,8 +223,6 @@ contract TaskEscrow is Ownable, IUnlockCallback {
     function taskCount() external view returns (uint256) {
         return _tasks.length;
     }
-
-    // ---------------- settlement ----------------
 
     function _settle(uint256 id, uint16[] memory split, State finalState) internal {
         Task storage t = _tasks[id - 1];
@@ -293,8 +287,6 @@ contract TaskEscrow is Ownable, IUnlockCallback {
         );
         out = uint256(uint128(usdcIs0 ? d.amount1() : d.amount0()));
     }
-
-    // ---------------- internal ----------------
 
     function _partyMask(Task storage t, address who) internal view returns (uint32 mask) {
         if (who == t.creator) mask = 1;

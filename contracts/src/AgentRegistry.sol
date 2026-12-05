@@ -42,7 +42,6 @@ contract AgentRegistry is Ownable {
     mapping(uint256 => mapping(address => bool)) internal _operators;
     mapping(address => bytes32) public resolverNode; // resolver wallet -> node
 
-    // ENS records
     mapping(bytes32 => address) internal _addr;
     mapping(bytes32 => mapping(string => string)) internal _text;
 
@@ -51,7 +50,6 @@ contract AgentRegistry is Ownable {
     event TaskNamed(uint256 indexed taskId, bytes32 node);
     event OperatorSet(uint256 indexed id, address indexed operator, bool enabled);
     event ReputationSet(uint256 indexed id, uint8 reputation);
-    // ENS resolver events
     event AddrChanged(bytes32 indexed node, address a);
     event TextChanged(bytes32 indexed node, string indexed indexedKey, string key, string value);
 
@@ -75,8 +73,6 @@ contract AgentRegistry is Ownable {
         ens.setSubnodeRecord(parentNode, keccak256("resolvers"), address(this), address(this), 0);
         ens.setSubnodeRecord(parentNode, keccak256("tasks"), address(this), address(this), 0);
     }
-
-    // ---------------- agents ----------------
 
     function registerAgent(
         string calldata label,
@@ -142,8 +138,6 @@ contract AgentRegistry is Ownable {
         return _operators[id][a];
     }
 
-    // ---------------- resolvers + tasks ----------------
-
     function registerResolver(string calldata label, address wallet) external returns (bytes32 node) {
         node = _mint(resolversNode, label);
         if (_addr[node] != address(0) || resolverNode[wallet] != 0) revert Taken();
@@ -165,8 +159,6 @@ contract AgentRegistry is Ownable {
     function taskNode(uint256 taskId) public view returns (bytes32) {
         return _sub(tasksNode, string.concat("task-", taskId.toString()));
     }
-
-    // ---------------- ENS resolver ----------------
 
     /// EAC fallback: platform (owner/writers) writes any key; agent owner/runtime only a2a, skills, version.
     function setText(bytes32 node, string calldata key, string calldata value) external {
@@ -196,8 +188,6 @@ contract AgentRegistry is Ownable {
     function supportsInterface(bytes4 id) external pure returns (bool) {
         return id == 0x01ffc9a7 || id == 0x3b3b57de || id == 0xf1cb7e06 || id == 0x59d1d43c;
     }
-
-    // ---------------- internal ----------------
 
     function _mint(bytes32 parent, string memory label) internal returns (bytes32) {
         ens.setSubnodeRecord(parent, keccak256(bytes(label)), address(this), address(this), 0);
