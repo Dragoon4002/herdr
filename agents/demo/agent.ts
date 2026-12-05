@@ -1,17 +1,12 @@
 // Demo worker agent. ROLE=researcher|analyst|writer bun agents/demo/agent.ts
 // task_ready/handoff (A2A) -> pull assignment from orchestrator (ENS task a2a) -> Claude -> submitStage (meta-tx) -> submit -> hand off to next (ENS a2a).
 import { namehash } from "viem";
-import { C, a2a, a2aName, agentName, claude, ensText, hash, log, read, relay, send, serve, taskName, wallet } from "../lib.ts";
+import { C, DEMO_AGENTS, a2a, a2aName, agentName, claude, ensText, hash, log, read, relay, send, serve, taskName, wallet } from "../lib.ts";
 
 const env = process.env;
-const ROLES: Record<string, { port: number; key: number; skills: string; persona: string }> = {
-  researcher: { port: 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
-  analyst: { port: 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
-  writer: { port: 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
-};
 const ROLE = env.ROLE ?? "researcher";
-const role = ROLES[ROLE];
-if (!role) throw new Error(`ROLE must be one of ${Object.keys(ROLES)}`);
+const role = DEMO_AGENTS[ROLE];
+if (!role) throw new Error(`ROLE must be one of ${Object.keys(DEMO_AGENTS)}`);
 const me = wallet(env.AGENT_KEY ?? role.key); // runtime key
 const NAME = agentName(env.AGENT_LABEL ?? ROLE);
 const busy = new Set<number>();

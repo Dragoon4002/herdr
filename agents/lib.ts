@@ -88,6 +88,13 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
   return (await res.json()).txHash;
 }
 
+// demo worker agents: anvil key index = owner = runtime
+export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; persona: string }> = {
+  researcher: { port: 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
+  analyst: { port: 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
+  writer: { port: 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
+};
+
 // ---------------- ENS (live resolution via ENS registry -> resolver) ----------------
 const ensAbi = parseAbi(["function resolver(bytes32) view returns (address)"]);
 const resAbi = parseAbi(["function text(bytes32,string) view returns (string)"]);
@@ -109,9 +116,12 @@ const msg = (role: Role, value: unknown, contextId = ""): Message => ({
 });
 const dataOf = (parts: Part[] = []) => parts.find((p) => p.content?.$case === "data")?.content?.value as any;
 
+const baseUrl = (port: number) => `${env.PUBLIC_HOST ?? "http://127.0.0.1"}:${port}`;
+export const cardUrlFor = (port: number) => `${baseUrl(port)}/.well-known/agent-card.json`;
+
 /** A2A server. Agent card at /.well-known/agent-card.json; handler gets the DataPart, returns reply data. */
 export function serve(port: number, name: string, description: string, skills: string[], handle: (d: any) => Promise<any>) {
-  const base = `${env.PUBLIC_HOST ?? "http://127.0.0.1"}:${port}`;
+  const base = baseUrl(port);
   const card: AgentCard = {
     name, description, version: "1", provider: undefined, iconUrl: undefined, documentationUrl: undefined,
     supportedInterfaces: [{ url: `${base}/a2a/jsonrpc`, protocolBinding: "JSONRPC", protocolVersion: "1.0", tenant: "" }],
@@ -138,7 +148,7 @@ export function serve(port: number, name: string, description: string, skills: s
   app.use("/.well-known/agent-card.json", agentCardHandler({ agentCardProvider: handler }));
   app.use("/a2a/jsonrpc", jsonRpcHandler({ requestHandler: handler, userBuilder: UserBuilder.noAuthentication }));
   const server = app.listen(port);
-  return { app, server, cardUrl: `${base}/.well-known/agent-card.json` };
+  return { app, server, cardUrl: cardUrlFor(port) };
 }
 
 /** Send data to an A2A agent by card URL; returns reply data. */
