@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
   createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, keccak256,
-  namehash, parseAbi, toHex, zeroAddress, type Abi, type Address, type Hex, type WalletClient,
+  namehash, parseAbi, toHex, type Abi, type Address, type Hex, type WalletClient,
 } from "viem";
 import { mnemonicToAccount, privateKeyToAccount } from "viem/accounts";
 import { Role, type AgentCard, type Message, type Part } from "@a2a-js/sdk";
@@ -25,7 +25,9 @@ export const chain = defineChain({
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: [env.RPC_URL || "http://127.0.0.1:8545"] } },
 });
-export const pub = createPublicClient({ chain, transport: http(), pollingInterval: 500 });
+// live: 12s blocks, keyed RPC rate limits
+export const pub = createPublicClient({ chain, transport: http(), pollingInterval: chain.id === 31337 ? 500 : 2000 });
+const RECEIPT_TIMEOUT = 600_000;
 export const C = {
   escrow: { address: dep.escrow as Address, abi: await abi("TaskEscrow") },
   registry: { address: dep.registry as Address, abi: await abi("AgentRegistry") },
@@ -48,7 +50,7 @@ export function bps(v: number[], n = v.length): number[] {
 
 export function wallet(keyOrIndex: string | number): WalletClient {
   const account = typeof keyOrIndex === "number"
-    ? mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex: keyOrIndex })
+    ? mnemonicToAccount(env.MNEMONIC || "test test test test test test test test test test test junk", { addressIndex: keyOrIndex })
     : privateKeyToAccount(keyOrIndex as Hex);
   return createWalletClient({ chain, transport: http(), account });
 }
@@ -58,7 +60,7 @@ export const read = (c: Ct, functionName: string, args: unknown[] = []) =>
 
 export async function send(w: WalletClient, c: Ct, functionName: string, args: unknown[]): Promise<Hex> {
   const h = await w.writeContract({ ...c, functionName, args, account: w.account!, chain } as any);
-  const r = await pub.waitForTransactionReceipt({ hash: h });
+  const r = await pub.waitForTransactionReceipt({ hash: h, timeout: RECEIPT_TIMEOUT });
   if (r.status !== "success") throw new Error(`${functionName} reverted ${h}`);
   return h;
 }
@@ -77,7 +79,7 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
   );
   const signer = new MetaTransactionSigner(pub as any, w as any, account as Address, chain as any);
   const unsigned = await signer.createUnsignedMetaTransactionForNew({
-    requester: me, target: c.address, value: 0n, gasLimit: 1_000_000n,
+    requester: me, target: c.address, value: 0n, gasLimit: 3_000_000n,
     operationType: schema.operationType, executionSelector: selector, executionParams: `0x${data.slice(10)}`,
   }, mp);
   const metaTx = await signer.signMetaTransactionWithWallet(unsigned);
@@ -91,21 +93,28 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
   return out.hash;
 }
 
-// anvil key index = owner = runtime key
+// live runs beside a local anvil stack -> shifted ports
+export const PORT_OFFSET = Number(env.PORT_OFFSET || 0);
+export const resolverPort = (i: number) => PORT_OFFSET + 9100 + i;
+// MNEMONIC index = owner = runtime key
 export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; persona: string }> = {
-  researcher: { port: 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
-  analyst: { port: 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
-  writer: { port: 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
+  researcher: { port: PORT_OFFSET + 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
+  analyst: { port: PORT_OFFSET + 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
+  writer: { port: PORT_OFFSET + 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
 };
 
-const ensAbi = parseAbi(["function resolver(bytes32) view returns (address)"]);
-const resAbi = parseAbi(["function text(bytes32,string) view returns (string)"]);
+// ENSv2 UniversalResolver; unresolvable name -> ""
+export const ensText = (name: string, key: string): Promise<string> =>
+  pub.getEnsText({ name, key, universalResolverAddress: dep.universalResolver }).then((v) => v ?? "", () => "");
 
-export async function ensText(name: string, key: string): Promise<string> {
+const resolverAbi = parseAbi(["function setText(bytes name, string key, string value)"]);
+// agent keys hold EAC setter roles (a2a/skills/version) on their own PermissionedResolver
+export async function setOwnText(w: WalletClient, name: string, key: string, value: string): Promise<Hex> {
   const node = namehash(name);
-  const r = await pub.readContract({ address: dep.ensRegistry, abi: ensAbi, functionName: "resolver", args: [node] });
-  if (r === zeroAddress) return "";
-  return pub.readContract({ address: r, abi: resAbi, functionName: "text", args: [node, key] });
+  const [address, dns] = await Promise.all([read(C.registry, "resolverOf", [node]), read(C.registry, "dnsOf", [node])]);
+  const h = await w.writeContract({ address, abi: resolverAbi, functionName: "setText", args: [dns, key, value], account: w.account!, chain });
+  await pub.waitForTransactionReceipt({ hash: h, timeout: RECEIPT_TIMEOUT });
+  return h;
 }
 export const agentName = (label: string) => `${label}.agents.${PARENT}`;
 export const resolverName = (label: string) => `${label}.resolvers.${PARENT}`;

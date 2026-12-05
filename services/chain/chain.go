@@ -27,14 +27,14 @@ type Contract struct {
 }
 
 type Deps struct {
-	ChainID     int64          `json:"chainId"`
-	EnsParent   string         `json:"ensParent"`
-	EnsRegistry common.Address `json:"ensRegistry"`
-	Escrow      common.Address `json:"escrow"`
-	Registry    common.Address `json:"registry"`
-	Staking     common.Address `json:"staking"`
-	Usdc        common.Address `json:"usdc"`
-	StartBlock  uint64         `json:"startBlock"`
+	ChainID    int64          `json:"chainId"`
+	EnsParent  string         `json:"ensParent"`
+	UR         common.Address `json:"universalResolver"`
+	Escrow     common.Address `json:"escrow"`
+	Registry   common.Address `json:"registry"`
+	Staking    common.Address `json:"staking"`
+	Usdc       common.Address `json:"usdc"`
+	StartBlock uint64         `json:"startBlock"`
 }
 
 var (

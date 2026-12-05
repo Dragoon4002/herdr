@@ -9,12 +9,7 @@ import {MockUSDC} from "../src/MockUSDC.sol";
 import {PlatformToken} from "../src/PlatformToken.sol";
 import {AgentHook} from "../src/AgentHook.sol";
 import {AgentTokenFactory} from "../src/AgentTokenFactory.sol";
-import {AgentRegistry} from "../src/AgentRegistry.sol";
-
-interface IENS {
-    function owner(bytes32 node) external view returns (address);
-    function setOwner(bytes32 node, address owner) external;
-}
+import {AgentRegistry, EnsV2} from "../src/AgentRegistry.sol";
 import {TaskEscrow, IStaking} from "../src/TaskEscrow.sol";
 import {ResolverStaking} from "../src/ResolverStaking.sol";
 
@@ -37,15 +32,16 @@ contract Deployer {
         ResolverStaking staking;
     }
 
-    /// Everything except registry.init (needs ENS parent ownership first).
     function _deployCore(
         IPoolManager pm,
-        address ens,
-        bytes32 parentNode,
+        EnsV2 memory ens,
+        string memory parentLabel,
         string memory platSymbol,
         address owner,
         address orchestrator,
-        address create2Deployer
+        address create2Deployer,
+        uint256 approvalWindow,
+        uint256 rulingWindow
     ) internal returns (D memory d) {
         d.pm = pm;
         d.usdc = new MockUSDC();
@@ -57,10 +53,10 @@ contract Deployer {
         require(address(d.hook) == hookAddr, "hook addr");
 
         d.factory = new AgentTokenFactory(pm, address(d.hook), address(d.usdc), owner);
-        d.registry = new AgentRegistry(ens, parentNode, owner);
-        d.staking = new ResolverStaking(address(d.plat), address(d.usdc), owner);
+        d.registry = new AgentRegistry(ens, parentLabel, owner);
+        d.staking = new ResolverStaking(address(d.plat), address(d.usdc), owner, rulingWindow);
         d.escrow = new TaskEscrow(
-            pm, address(d.usdc), address(d.plat), address(d.hook), d.registry, IStaking(address(d.staking)), orchestrator, owner
+            pm, address(d.usdc), address(d.plat), address(d.hook), d.registry, IStaking(address(d.staking)), orchestrator, owner, approvalWindow
         );
 
         d.hook.setup(address(d.registry), address(d.escrow), address(d.factory), address(d.staking), address(d.usdc));
@@ -78,7 +74,12 @@ contract Deployer {
 
 contract Deploy is Script, Deployer {
     address constant SEPOLIA_POOL_MANAGER = 0xE03A1074c86CFeDd5C142C4F04F1a1536e203543;
-    address constant SEPOLIA_ENS = 0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e;
+    // ENSv2 Sepolia (ensjs chain.ts); anvil forks the same contracts
+    address constant V2_FACTORY = 0xDa70306C98E97eCe36F997a21368e53298572991;
+    address constant V2_USER_REGISTRY = 0x0822d199699f0a9D378617817a1439663234a126;
+    address constant V2_RESOLVER = 0x115eb53F0c60696633855F90b138178Fb40b2b2C;
+    address constant V2_ETH_REGISTRY = 0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4;
+    address constant V2_UNIVERSAL_RESOLVER = 0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe;
     address constant CREATE2 = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
 
     function run() external {
@@ -88,17 +89,18 @@ contract Deploy is Script, Deployer {
         string memory parent = vm.envOr("ENS_PARENT_NAME", string("paycall.eth"));
         string memory platSymbol = vm.envOr("PLATFORM_TOKEN_SYMBOL", string("PLAT"));
         address pmAddr = vm.envOr("POOL_MANAGER", SEPOLIA_POOL_MANAGER);
-        address ens = vm.envOr("ENS_REGISTRY", SEPOLIA_ENS);
         bytes32 parentNode = vm.ensNamehash(parent);
-
-        // parent must be owned (unwrapped) by deployer; on anvil script/deploy-anvil.sh forces it
-        require(IENS(ens).owner(parentNode) == deployer, "deployer must own ENS parent");
+        EnsV2 memory ens = EnsV2(V2_FACTORY, V2_USER_REGISTRY, V2_RESOLVER, V2_ETH_REGISTRY);
+        string memory parentLabel = vm.split(parent, ".")[0];
 
         vm.startBroadcast(pk);
-        D memory d = _deployCore(IPoolManager(pmAddr), ens, parentNode, platSymbol, deployer, orchestrator, CREATE2);
-        IENS(ens).setOwner(parentNode, address(d.registry));
+        D memory d = _deployCore(
+            IPoolManager(pmAddr), ens, parentLabel, platSymbol, deployer, orchestrator, CREATE2,
+            vm.envOr("APPROVAL_WINDOW", uint256(1 days)), vm.envOr("RULING_WINDOW", uint256(1 days))
+        );
+        if (orchestrator != deployer) d.registry.setWriter(orchestrator, true);
         _finish(d);
-        string memory mnemonic = "test test test test test test test test test test test junk";
+        string memory mnemonic = vm.envOr("MNEMONIC", string("test test test test test test test test test test test junk"));
         for (uint32 i; i < 10; i++) {
             address a = vm.addr(vm.deriveKey(mnemonic, i));
             d.usdc.mint(a, 1_000_000e6);
@@ -120,13 +122,15 @@ contract Deploy is Script, Deployer {
         vm.serializeAddress(k, "escrow", address(d.escrow));
         vm.serializeAddress(k, "staking", address(d.staking));
         vm.serializeAddress(k, "poolManager", address(d.pm));
-        vm.serializeAddress(k, "ensRegistry", address(d.registry.ens()));
+        vm.serializeAddress(k, "universalResolver", V2_UNIVERSAL_RESOLVER);
+        vm.serializeAddress(k, "ensEthRegistry", d.registry.ethRegistry());
+        vm.serializeAddress(k, "ensParentRegistry", address(d.registry.parentRegistry()));
         vm.serializeAddress(k, "orchestrator", orchestrator);
         vm.serializeBytes32(k, "platPoolId", d.factory.poolIdOf(address(d.plat)));
         vm.serializeBytes32(k, "ensParentNode", parentNode);
         vm.serializeUint(k, "startBlock", block.number);
         string memory json = vm.serializeString(k, "ensParent", parent);
-        vm.writeJson(json, "./deployments/anvil.json");
+        vm.writeJson(json, string.concat("./deployments/", vm.envOr("DEPLOY_NAME", string("anvil")), ".json"));
         console.log(json);
     }
 }

@@ -1,7 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
-import { C, a2a, bps, dep, hasLLM, log, model, orchestratorCard, pub, read, relay, resolverName, serve, wallet } from "../lib.ts";
+import { C, a2a, bps, dep, hasLLM, log, model, orchestratorCard, pub, read, relay, resolverName, resolverPort, serve, wallet } from "../lib.ts";
 
 type Evidence = { spec: string; stages: unknown[]; split?: number[]; onchain: unknown; error?: string };
 
@@ -74,7 +74,8 @@ async function onDispute(taskId: number, resolvers: readonly string[], nAgents: 
 // ponytail: 2s log polling from deploy block; websocket subscribe if latency matters
 let from = BigInt(dep.startBlock ?? 0);
 async function poll() {
-  const to = await pub.getBlockNumber();
+  const head = await pub.getBlockNumber();
+  const to = head < from + 9n ? head : from + 9n; // Alchemy free tier: 10-block getLogs
   if (to >= from) {
     const logs = await pub.getContractEvents({ ...C.staking, eventName: "DisputeOpened", fromBlock: from, toBlock: to });
     from = to + 1n;
@@ -83,12 +84,12 @@ async function poll() {
       if (!d.done) await onDispute(Number(l.args.taskId), l.args.resolvers, Number(d.nAgents));
     }
   }
-  setTimeout(() => poll().catch((e) => log(LABEL, "poll", e.message)), 2000);
 }
+const loop = () => poll().catch((e) => log(LABEL, "poll", e.message)).finally(() => setTimeout(loop, 2000));
 
-const { cardUrl } = serve(9100 + INDEX, NAME, "Paycall staked dispute resolver", ["judge", "ruling"], async (d) => {
+const { cardUrl } = serve(resolverPort(INDEX), NAME, "Paycall staked dispute resolver", ["judge", "ruling"], async (d) => {
   if (d.type !== "status") throw new Error(`unknown type ${d.type}`);
   return { name: NAME, staker, offline: OFFLINE, stake: String(await read(C.staking, "stakeOf", [staker])) };
 });
 log(LABEL, `${NAME} up on ${cardUrl} staker ${staker}${OFFLINE ? " (OFFLINE)" : ""}`);
-poll();
+loop();

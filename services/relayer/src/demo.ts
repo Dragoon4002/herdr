@@ -25,12 +25,12 @@ type Fn = ContractFunctionName<typeof abi>;
 const send = async (key: Hex, to: Address, functionName: Fn, args: readonly unknown[]) => {
   const w = wallet(key);
   const hash = await w.sendTransaction({ account: w.account!, chain, to, data: encodeFunctionData({ abi, functionName, args } as any) });
-  const r = await client.waitForTransactionReceipt({ hash });
+  const r = await client.waitForTransactionReceipt({ hash, timeout: 600_000 });
   if (r.status !== 'success') throw new Error(`${functionName} reverted ${hash}`);
 };
 const read = (address: Address, functionName: Fn, args: readonly unknown[] = []) => client.readContract({ address, abi, functionName, args } as any) as Promise<bigint>;
 
-const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.DEPLOYER_KEY || hdKey(0).key) as Hex;
+const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.ORCHESTRATOR_KEY || process.env.DEPLOYER_KEY || hdKey(0).key) as Hex;
 const label = `demo${Date.now() % 1e8}`;
 await send(ownerKey, D.registry, 'registerAgent', [label, 'DEMO', agent.address, privateKeyToAccount(operatorKey).address, 'http://127.0.0.1:9001', 'demo']);
 const agentId = await read(D.registry, 'agentCount');
@@ -46,7 +46,7 @@ async function governed(target: Address, functionName: Fn, args: readonly unknow
   const data = encodeFunctionData({ abi, functionName, args } as any);
   const metaTx = await signMeta({
     account: agent.address, signerKey: operatorKey, handlerSelector: GC.REQUEST_AND_APPROVE_EXECUTION_SELECTOR, target,
-    operationType: keccak256(toBytes(operation)), executionSelector: data.slice(0, 10) as Hex, executionParams: `0x${data.slice(10)}`, gasLimit: 500_000n,
+    operationType: keccak256(toBytes(operation)), executionSelector: data.slice(0, 10) as Hex, executionParams: `0x${data.slice(10)}`, gasLimit: 3_000_000n,
   });
   const res = await fetch(`${RELAYER_URL}/meta-tx`, { method: 'POST', body: toJson({ account: agent.address, metaTx }) });
   const out = await res.json();

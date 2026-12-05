@@ -1,6 +1,9 @@
-import { C, ROOT, hash, log, pub, read, send, wallet } from "../agents/lib.ts";
+import { C, ROOT, chain, hash, log, pub, read, send, wallet } from "../agents/lib.ts";
 
-const API = process.env.API_URL || "http://127.0.0.1:8080";
+const env = process.env;
+const API = env.API_URL || "http://127.0.0.1:8080";
+const anvil = chain.id === 31337;
+const SLOW = anvil ? 1 : 5; // 12s blocks + real LLM
 const creator = wallet(7);
 const owners = [wallet(1), wallet(2), wallet(3)]; // seed: agent owner = wallet (EOA path)
 const get = (p: string) => fetch(API + p).then((r) => r.json()) as Promise<any>;
@@ -8,7 +11,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const results: [string, boolean, string][] = [];
 const step = (name: string, ok: boolean, ev: string) => (results.push([name, ok, ev]), log(ok ? "PASS" : "FAIL", name, ev));
 async function until<T>(what: string, f: () => Promise<T | undefined | false>, secs = 120): Promise<T> {
-  for (let i = 0; i < secs * 2; i++) { const v = await f().catch(() => undefined); if (v) return v; await sleep(500); }
+  for (let i = 0; i < secs * 2 * SLOW; i++) { const v = await f().catch(() => undefined); if (v) return v; await sleep(500); }
   throw new Error(`timeout: ${what}`);
 }
 
@@ -28,7 +31,7 @@ async function createTask(n: number, spec: string) {
 const waitState = (id: number, s: string, secs = 180) => until(`task ${id} ${s}`, async () => { const t = await get(`/tasks/${id}`); return t.state === s && t; }, secs);
 
 async function check() {
-  for (const [n, u] of [["api", `${API}/health`], ["relayer", "http://127.0.0.1:8082/health"], ["orchestrator", "http://127.0.0.1:8081/.well-known/agent-card.json"]])
+  for (const [n, u] of [["api", `${API}/health`], ["relayer", `${env.RELAYER_URL || "http://127.0.0.1:8082"}/health`], ["orchestrator", `${env.ORCHESTRATOR_URL || "http://127.0.0.1:8081"}/.well-known/agent-card.json`]])
     step(`${n} up`, (await fetch(u).catch(() => null))?.ok ?? false, u);
   const agents = await get("/agents");
   step("agents registered (ENS)", agents.length >= 3, agents.map((a: any) => `${a.name} a2a=${a.records.a2a}`).join("; "));
@@ -52,8 +55,14 @@ async function check() {
   step("online resolvers rule", true, d.resolvers.map((r: any) => `${r.resolver}: ${r.ruling.join("/") || "none"}`).join("; "));
   const offline = wallet(6).account!.address; // resolver-3, OFFLINE=1
   const before: bigint = await read(C.staking, "stakeOf", [offline]);
-  await pub.request({ method: "evm_increaseTime" as any, params: [86_401] as any });
-  await pub.request({ method: "evm_mine" as any, params: [] as any });
+  const deadline = BigInt((await read(C.staking, "getDispute", [BigInt(t2)])).deadline);
+  if (anvil) {
+    await pub.request({ method: "evm_increaseTime" as any, params: [86_401] as any });
+    await pub.request({ method: "evm_mine" as any, params: [] as any });
+  } else {
+    log("wait", `ruling window: until ${new Date(Number(deadline) * 1000).toISOString()}`);
+    await until("ruling deadline", async () => (await pub.getBlock()).timestamp > deadline, Number(deadline) + 120 - Date.now() / 1000);
+  }
   await waitState(t2, "Resolved", 30); // keeper calls staking.resolve
   t = await until("slash indexed", async () => { const x = await get(`/tasks/${t2}`); return x.settlement.some((e: any) => e.type === "Slashed") && x; }, 15);
   const slash = t.settlement.find((e: any) => e.type === "Slashed");

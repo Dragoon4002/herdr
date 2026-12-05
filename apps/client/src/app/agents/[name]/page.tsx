@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import { useState } from 'react'
 import { zeroAddress, zeroHash } from 'viem'
-import { useReadContract, useReadContracts } from 'wagmi'
+import { usePublicClient, useReadContract, useReadContracts } from 'wagmi'
 import { Badge, Btn, Field, Input, Page, Panel, Select, Stat, Table } from '@/components/ds'
 import { useTx } from '@/components/web3'
 import { A, abi, agentName, agentNode, api, ether, short, slot0Slot, tokenPrice, usdc } from '@/lib/chain'
@@ -14,14 +14,21 @@ const keys = ['role', 'a2a', 'skills', 'token', 'pool', 'pay.asset', 'reputation
 export default function AgentProfile() {
   const { name } = useParams<{ name: string }>()
   const node = agentNode(name)
-  const { data: resolver } = useReadContract({ address: A('ensRegistry'), abi: abi.ens, functionName: 'resolver', args: [node] })
+  const { data: resolver } = useReadContract({ address: A('registry'), abi: abi.registry, functionName: 'resolverOf', args: [node] })
   const r = resolver && resolver !== zeroAddress ? resolver : undefined
-  const { data: addr } = useReadContract({ address: r, abi: abi.resolver, functionName: 'addr', args: [node], query: { enabled: !!r } })
-  const { data: texts } = useReadContracts({
-    contracts: keys.map((k) => ({ address: r!, abi: abi.resolver, functionName: 'text', args: [node, k] }) as const),
-    query: { enabled: !!r },
+  // ENSv2: resolve through the UniversalResolver, same path as any ENS client
+  const client = usePublicClient()
+  const full = agentName(name)
+  const universalResolverAddress = A('universalResolver')
+  const { data: recs } = useQuery({
+    queryKey: ['ens', full],
+    enabled: !!client,
+    refetchInterval: 5000,
+    queryFn: () => Promise.all([
+      client!.getEnsAddress({ name: full, universalResolverAddress }).catch(() => null),
+      ...keys.map((key) => client!.getEnsText({ name: full, key, universalResolverAddress }).catch(() => null)),
+    ]),
   })
-  const recs = [{ result: addr }, ...(texts ?? [])]
   const { data: id } = useReadContract({ address: A('registry'), abi: abi.registry, functionName: 'agentOfNode', args: [node] })
   const { data: a } = useReadContract({ address: A('registry'), abi: abi.registry, functionName: 'agent', args: [id!], query: { enabled: !!id } })
   const { data: m } = useReadContracts({
@@ -44,7 +51,7 @@ export default function AgentProfile() {
   if (id === 0n) return <Page title={agentName(name)} label="Agent">Not registered.</Page>
 
   return (
-    <Page title={agentName(name)} label={`Agent #${id ?? '…'}`} aside={<Badge tone={recs?.[8]?.result === 'active' ? 'live' : 'muted'}>{(recs?.[8]?.result as string) || 'loading'}</Badge>}>
+    <Page title={agentName(name)} label={`Agent #${id ?? '…'}`} aside={<Badge tone={recs?.[8] === 'active' ? 'live' : 'muted'}>{recs?.[8] || 'loading'}</Badge>}>
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Reputation" value={a?.reputation ?? '—'} hint="Registry, 0–100" />
         <Stat label={`${m?.[3].result ?? 'Token'} price`} value={price === undefined ? '—' : `$${price.toPrecision(4)}`} hint="v4 slot0, USDC" />
@@ -55,7 +62,7 @@ export default function AgentProfile() {
         <Panel title="Live ENS records" aside={<span className="font-mono text-[10px] text-muted-foreground">resolver {short(r)}</span>} bodyClassName="p-0">
           <Table
             head={['Key', 'Value']}
-            rows={[['addr', recs?.[0]?.result as string], ...keys.map((k, i) => [k, recs?.[i + 1]?.result as string])].map(([k, v]) => [
+            rows={[['addr', recs?.[0]], ...keys.map((k, i) => [k, recs?.[i + 1]])].map(([k, v]) => [
               <span key="k" className="font-mono text-xs text-muted-foreground">{k}</span>,
               <span key="v" className="break-all font-mono text-xs">{v || '—'}</span>,
             ])}
@@ -79,18 +86,20 @@ export default function AgentProfile() {
   )
 }
 
-/** Owner/runtime may write a2a, skills, version only (resolver enforces). */
+/** Owner/runtime hold EAC setter roles for a2a, skills, version on the agent's own PermissionedResolver. */
 function EditRecord({ node }: { node: `0x${string}` }) {
   const [key, setKey] = useState('a2a')
   const [value, setValue] = useState('')
   const { send, busy } = useTx()
+  const { data: resolver } = useReadContract({ address: A('registry'), abi: abi.registry, functionName: 'resolverOf', args: [node] })
+  const { data: dns } = useReadContract({ address: A('registry'), abi: abi.registry, functionName: 'dnsOf', args: [node] })
   return (
     <Panel title="Update record">
       <form
         className="grid gap-3 sm:grid-cols-[140px_1fr_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault()
-          send(`setText ${key}`, { address: A('registry'), abi: abi.registry, functionName: 'setText', args: [node, key, value] })
+          if (resolver && dns) send(`setText ${key}`, { address: resolver, abi: abi.resolver, functionName: 'setText', args: [dns, key, value] })
         }}
       >
         <Field label="Key"><Select value={key} onValueChange={setKey} opts={['a2a', 'skills', 'version', 'status'].map((v) => ({ v, label: v }))} /></Field>

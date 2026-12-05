@@ -128,6 +128,7 @@ func index(from *uint64) error {
 	if err != nil || to < *from {
 		return err
 	}
+	to = min(to, *from+9) // Alchemy free tier: 10-block getLogs
 	logs, err := chain.Client.FilterLogs(ctx, ethereum.FilterQuery{
 		FromBlock: new(big.Int).SetUint64(*from), ToBlock: new(big.Int).SetUint64(to),
 		Addresses: []common.Address{chain.Escrow.Addr, chain.Staking.Addr, chain.Registry.Addr},
@@ -158,29 +159,10 @@ func snapshot() []Ev {
 	return slices.Clone(events)
 }
 
-var ensABI = must(abi.JSON(strings.NewReader(`[
-{"name":"resolver","type":"function","stateMutability":"view","inputs":[{"type":"bytes32"}],"outputs":[{"type":"address"}]},
-{"name":"text","type":"function","stateMutability":"view","inputs":[{"type":"bytes32"},{"type":"string"}],"outputs":[{"type":"string"}]}]`)))
-
-func namehash(name string) common.Hash {
-	var n common.Hash
-	if name == "" {
-		return n
-	}
-	labels := strings.Split(name, ".")
-	for i := len(labels) - 1; i >= 0; i-- {
-		n = crypto.Keccak256Hash(n[:], crypto.Keccak256([]byte(labels[i])))
-	}
-	return n
-}
-
+// unresolvable -> ""
 func ensText(name, key string) string {
-	node := namehash(name)
-	r := must(chain.Read[common.Address](chain.Contract{Addr: chain.Dep.EnsRegistry, ABI: ensABI}, "resolver", node))
-	if r == (common.Address{}) {
-		return ""
-	}
-	return must(chain.Read[string](chain.Contract{Addr: r, ABI: ensABI}, "text", node, key))
+	v, _ := chain.EnsText(chain.Client, chain.Dep.UR, name, key)
+	return v
 }
 
 func bloxOf(addr common.Address) json.RawMessage {

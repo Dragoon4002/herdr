@@ -11,7 +11,7 @@ interface IEscrowResolve {
 contract ResolverStaking is Ownable {
     uint256 public constant STAKE = 100 ether;
     uint256 public constant RESOLVERS = 3;
-    uint256 public constant RULING_WINDOW = 1 days;
+    uint256 public immutable rulingWindow;
     uint256 public constant SLASH_BPS = 5000; // of stake
     uint256 public constant REWARD_BPS = 1000; // of USDC reward pool per dispute
 
@@ -44,7 +44,8 @@ contract ResolverStaking is Ownable {
 
     error Unauthorized();
 
-    constructor(address plat_, address usdc_, address owner_) Ownable(owner_) {
+    constructor(address plat_, address usdc_, address owner_, uint256 rulingWindow_) Ownable(owner_) {
+        rulingWindow = rulingWindow_;
         plat = IERC20(plat_);
         usdc = IERC20(usdc_);
     }
@@ -100,7 +101,7 @@ contract ResolverStaking is Ownable {
             d.resolvers.push(r);
             busy[r]++;
         }
-        d.deadline = uint64(block.timestamp + RULING_WINDOW);
+        d.deadline = uint64(block.timestamp + rulingWindow);
         d.nAgents = uint8(nAgents);
         emit DisputeOpened(taskId, d.resolvers, d.deadline);
     }

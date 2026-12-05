@@ -2,7 +2,7 @@ import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { namehash } from "viem";
 import { z } from "zod";
-import { C, DEMO_AGENTS, a2a, a2aName, agentName, ensText, hasLLM, hash, log, model, orchestratorCard, read, relay, send, serve, wallet } from "../lib.ts";
+import { C, DEMO_AGENTS, a2a, a2aName, agentName, ensText, hasLLM, hash, log, model, orchestratorCard, read, relay, serve, setOwnText, wallet } from "../lib.ts";
 
 type Assignment = { stage: number; spec: string; title: string; instructions: string; next?: string; error?: string };
 
@@ -89,7 +89,7 @@ const { cardUrl } = serve(role.port, NAME, `Paycall ${ROLE} agent`, role.skills.
 // runtime key may write a2a/skills/version on own node
 const node = namehash(NAME);
 if ((await read(C.registry, "agentOfNode", [node])) > 0n && (await ensText(NAME, "a2a")) !== cardUrl) {
-  await send(me, C.registry, "setText", [node, "a2a", cardUrl]);
+  await setOwnText(me, NAME, "a2a", cardUrl);
   log(ROLE, `ENS ${NAME} a2a -> ${cardUrl}`);
 }
 log(ROLE, `${NAME} up on ${cardUrl} runtime ${me.account!.address}`);
