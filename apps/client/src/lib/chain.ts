@@ -52,14 +52,12 @@ export const abi = {
     'function agentOfNode(bytes32) view returns (uint256)',
     'function resolverNode(address) view returns (bytes32)',
     'function setText(bytes32 node, string key, string value)',
+    'function resolverOf(bytes32 node) view returns (address)',
+    'function dnsOf(bytes32 node) view returns (bytes)',
     'function isOperator(uint256 id, address a) view returns (bool)',
     'event ResolverRegistered(address indexed wallet, string label, bytes32 node)',
   ]),
-  resolver: parseAbi([
-    'function addr(bytes32 node) view returns (address)',
-    'function text(bytes32 node, string key) view returns (string)',
-  ]),
-  ens: parseAbi(['function resolver(bytes32 node) view returns (address)']),
+  resolver: parseAbi(['function setText(bytes name, string key, string value)']),
   escrow: parseAbi([
     'struct Task { address creator; uint8 state; uint64 deadline; uint32 approvals; uint256 bounty; bytes32 spec; bytes32 plan; uint256[] agents; bytes32[] results; uint8[] scores; uint16[] split; }',
     'function createTask(uint256 bounty, bytes32 spec, uint256[] agentIds) returns (uint256)',
