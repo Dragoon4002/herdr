@@ -1,7 +1,7 @@
 // Keeper: every 3s, finalize SplitProposed tasks past approval window; resolve disputes once all ruled or past ruling window.
 import { C, log, pub, read, send, wallet } from "../../agents/lib.ts";
 
-const me = wallet(process.env.KEEPER_KEY ?? 8); // anvil #8 (= bloxchain recovery addr, only pays gas): anyone may call
+const me = wallet(process.env.KEEPER_KEY || 8); // anvil #8 (= bloxchain recovery addr, only pays gas): anyone may call
 const SPLIT_PROPOSED = 5, DISPUTED = 7;
 
 async function tick() {

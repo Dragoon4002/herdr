@@ -6,9 +6,9 @@ import { dirname } from "node:path";
 import { C, ROOT, a2aName, agentName, claude, ensText, hash, log, read, send, serve, taskName, wallet } from "../../agents/lib.ts";
 
 const env = process.env;
-const PORT = Number(env.ORCHESTRATOR_PORT ?? 8081);
-const me = wallet(env.ORCHESTRATOR_KEY ?? env.DEPLOYER_KEY ?? 0); // must equal escrow.orchestrator
-const STATE = env.ORCH_STATE ?? `${ROOT}.data/orchestrator.json`;
+const PORT = Number(env.ORCHESTRATOR_PORT || 8081);
+const me = wallet(env.ORCHESTRATOR_KEY || env.DEPLOYER_KEY || 0); // must equal escrow.orchestrator
+const STATE = env.ORCH_STATE || `${ROOT}.data/orchestrator.json`;
 const ESCROW_STATE = ["None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"];
 
 type Stage = { agent: string; title: string; instructions: string; result?: string; score?: number; rationale?: string };

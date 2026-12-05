@@ -5,10 +5,10 @@ import { dirname } from "node:path";
 import { C, ROOT, dep, ensText, hash, log, pub, read } from "../../agents/lib.ts";
 
 const env = process.env;
-const PORT = Number(env.API_PORT ?? 8080);
-const ORCH = env.ORCHESTRATOR_URL ?? "http://127.0.0.1:8081";
-const DB = env.DB_PATH ?? `${ROOT}.data/api.json`;
-const ACCOUNTS = env.ACCOUNTS_FILE ?? `${ROOT}contracts/deployments/anvil.accounts.json`;
+const PORT = Number(env.API_PORT || 8080);
+const ORCH = env.ORCHESTRATOR_URL || "http://127.0.0.1:8081";
+const DB = env.DB_PATH || `${ROOT}.data/api.json`;
+const ACCOUNTS = env.ACCOUNTS_FILE || `${ROOT}contracts/deployments/anvil.accounts.json`;
 const STATES = ["None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"];
 
 // ponytail: JSON file db (spec text only); sqlite if more than specs

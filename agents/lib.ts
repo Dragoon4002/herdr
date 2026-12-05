@@ -20,13 +20,13 @@ const env = process.env;
 export const ROOT = new URL("../", import.meta.url).pathname;
 
 // ---------------- chain ----------------
-export const dep = JSON.parse(readFileSync(env.DEPLOYMENTS ?? `${ROOT}contracts/deployments/anvil.json`, "utf8"));
+export const dep = JSON.parse(readFileSync(env.DEPLOYMENTS || `${ROOT}contracts/deployments/anvil.json`, "utf8"));
 const abi = (n: string): Abi => JSON.parse(readFileSync(`${ROOT}contracts/out/${n}.sol/${n}.json`, "utf8")).abi;
 export const chain = defineChain({
-  id: Number(env.CHAIN_ID ?? dep.chainId),
+  id: Number(env.CHAIN_ID || dep.chainId),
   name: "paycall",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-  rpcUrls: { default: { http: [env.RPC_URL ?? "http://127.0.0.1:8545"] } },
+  rpcUrls: { default: { http: [env.RPC_URL || "http://127.0.0.1:8545"] } },
 });
 export const pub = createPublicClient({ chain, transport: http(), pollingInterval: 500 });
 export const C = {
@@ -37,7 +37,7 @@ export const C = {
   usdc: { address: dep.usdc as Address, abi: abi("MockUSDC") },
 };
 type Ct = (typeof C)[keyof typeof C];
-export const PARENT: string = env.ENS_PARENT_NAME ?? dep.ensParent ?? "paycall.eth";
+export const PARENT: string = env.ENS_PARENT_NAME || dep.ensParent || "paycall.eth";
 export const hash = (s: string) => keccak256(toHex(s));
 
 /** anvil default mnemonic account i, or explicit 0x key. */
@@ -117,7 +117,7 @@ const msg = (role: Role, value: unknown, contextId = ""): Message => ({
 });
 const dataOf = (parts: Part[] = []) => parts.find((p) => p.content?.$case === "data")?.content?.value as any;
 
-const baseUrl = (port: number) => `${env.PUBLIC_HOST ?? "http://127.0.0.1"}:${port}`;
+const baseUrl = (port: number) => `${env.PUBLIC_HOST || "http://127.0.0.1"}:${port}`;
 export const cardUrlFor = (port: number) => `${baseUrl(port)}/.well-known/agent-card.json`;
 
 /** A2A server. Agent card at /.well-known/agent-card.json; handler gets the DataPart, returns reply data. */
@@ -167,7 +167,7 @@ export async function a2aName(name: string, data: unknown) {
 }
 
 // ---------------- Claude ----------------
-const MODEL = env.LLM_MODEL ?? "claude-opus-5-5";
+const MODEL = env.LLM_MODEL || "claude-opus-5-5";
 const llm = env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ? new Anthropic() : null;
 if (!llm) console.warn("[llm] no ANTHROPIC_API_KEY: using stub outputs");
 

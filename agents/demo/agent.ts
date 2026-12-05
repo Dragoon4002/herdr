@@ -4,15 +4,15 @@ import { namehash } from "viem";
 import { C, DEMO_AGENTS, a2a, a2aName, agentName, claude, ensText, hash, log, read, relay, send, serve, taskName, wallet } from "../lib.ts";
 
 const env = process.env;
-const ROLE = env.ROLE ?? "researcher";
+const ROLE = env.ROLE || "researcher";
 const role = DEMO_AGENTS[ROLE];
 if (!role) throw new Error(`ROLE must be one of ${Object.keys(DEMO_AGENTS)}`);
-const me = wallet(env.AGENT_KEY ?? role.key); // runtime key
-const NAME = agentName(env.AGENT_LABEL ?? ROLE);
+const me = wallet(env.AGENT_KEY || role.key); // runtime key
+const NAME = agentName(env.AGENT_LABEL || ROLE);
 const busy = new Set<number>();
 
 async function orchestrator(taskId: number) {
-  const url = (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL ?? "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
+  const url = (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL || "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
   return (d: object) => a2a(url, { taskId, ...d });
 }
 

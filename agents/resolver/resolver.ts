@@ -3,11 +3,11 @@
 import { C, a2a, claude, dep, ensText, log, pub, read, relay, resolverName, serve, taskName, wallet } from "../lib.ts";
 
 const env = process.env;
-const INDEX = Number(env.INDEX ?? 1);
+const INDEX = Number(env.INDEX || 1);
 const LABEL = `resolver-${INDEX}`;
 const NAME = resolverName(LABEL);
 const OFFLINE = env.OFFLINE === "1";
-const me = wallet(env.RESOLVER_KEY ?? 3 + INDEX); // anvil 4..6
+const me = wallet(env.RESOLVER_KEY || 3 + INDEX); // anvil 4..6
 const account = env.RESOLVER_ACCOUNT; // Bloxchain account (= staker) if set
 const staker = (account ?? me.account!.address).toLowerCase();
 
@@ -22,7 +22,7 @@ function normalize(v: number[], n: number): number[] {
 
 async function rule(taskId: number, nAgents: number) {
   if ((await read(C.staking, "rulingOf", [BigInt(taskId), staker])).length) return;
-  const url = (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL ?? "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
+  const url = (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL || "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
   const ev = await a2a(url, { type: "get_evidence", taskId });
   if (ev?.error) throw new Error(ev.error);
   const r = await claude(

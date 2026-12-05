@@ -5,7 +5,7 @@ import { namehash, parseEther } from "viem";
 import { C, DEMO_AGENTS, agentName, cardUrlFor, log, read, relay, resolverName, send, wallet } from "./lib.ts";
 
 const env = process.env;
-const platform = wallet(env.DEPLOYER_KEY ?? 0); // registry owner: may write any record
+const platform = wallet(env.DEPLOYER_KEY || 0); // registry owner: may write any record
 
 for (const [role, a] of Object.entries(DEMO_AGENTS)) {
   const w = wallet(a.key);

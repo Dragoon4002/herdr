@@ -1,9 +1,8 @@
 // Demo driver. bun infra/e2e.ts task [n agents]  -> create+fund+run a task
 //              bun infra/e2e.ts check            -> full end-to-end smoke (settle w/ buyback, dispute+slash, Bloxchain allowed/rejected)
-import { parseUnits } from "viem";
 import { C, ROOT, hash, log, pub, read, send, wallet } from "../agents/lib.ts";
 
-const API = process.env.API_URL ?? "http://127.0.0.1:8080";
+const API = process.env.API_URL || "http://127.0.0.1:8080";
 const creator = wallet(7);
 const owners = [wallet(1), wallet(2), wallet(3)]; // seed: agent owner = wallet (EOA path)
 const get = (p: string) => fetch(API + p).then((r) => r.json()) as Promise<any>;
@@ -18,7 +17,7 @@ async function until<T>(what: string, f: () => Promise<T | undefined | false>, s
 async function createTask(n: number, spec: string) {
   const agents = (await get("/agents")).filter((a: any) => ["researcher", "analyst", "writer"].includes(a.label)).slice(0, n).map((a: any) => BigInt(a.id));
   if (agents.length < n) throw new Error("demo agents missing: run make seed");
-  const bounty = parseUnits("1000", 6);
+  const bounty = 1000n * 10n ** 6n;
   await send(creator, C.usdc, "mint", [creator.account!.address, bounty]);
   await send(creator, C.usdc, "approve", [C.escrow.address, bounty]);
   const tx = await send(creator, C.escrow, "createTask", [bounty, hash(spec), agents]);
@@ -59,7 +58,7 @@ async function check() {
   t = await waitState(t2, "Resolved", 30); // keeper calls staking.resolve
   const slash = t.settlement.find((e: any) => e.type === "Slashed");
   const offline = wallet(6).account!.address;
-  step("offline resolver slashed + task resolved", slash?.args.resolver === offline && (await read(C.staking, "stakeOf", [offline])) === parseUnits("50", 18),
+  step("offline resolver slashed + task resolved", slash?.args.resolver === offline && (await read(C.staking, "stakeOf", [offline])) === 50n * 10n ** 18n,
     `slash tx ${slash?.tx} resolver ${slash?.args.resolver} amount ${slash?.args.amount}; split ${t.split}`);
 
   // ---- Bloxchain: operator meta-tx via relayer, allowed + rejected
