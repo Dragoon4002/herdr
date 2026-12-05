@@ -85,6 +85,12 @@ func plan(id int, spec string) (*Task, error) {
 	if hash(spec) != common32(t.Spec) {
 		return nil, errors.New("spec does not match onchain spec hash")
 	}
+	mu.Lock()
+	if tasks[id] == nil {
+		tasks[id] = &Task{TaskID: id, Spec: spec, Txs: map[string]string{}}
+	}
+	setStatus(tasks[id], "planning", nil)
+	mu.Unlock()
 	var team []member
 	loadTeam := func() error {
 		team = team[:0]
@@ -122,7 +128,7 @@ func plan(id int, spec string) (*Task, error) {
 			if len(in.Stages) != len(team) {
 				return nil, fmt.Errorf("planner returned %d stages, need %d", len(in.Stages), len(team))
 			}
-			nt := &Task{TaskID: id, Spec: spec, Txs: map[string]string{}}
+			nt := &Task{TaskID: id, Spec: spec, Status: "planned", Txs: map[string]string{}}
 			for i, s := range in.Stages {
 				nt.Stages = append(nt.Stages, &Stage{Agent: team[i].Name, Title: s.Title, Instructions: s.Instructions})
 			}

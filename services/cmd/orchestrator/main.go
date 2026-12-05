@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,6 +49,40 @@ type Task struct {
 	Stages   []*Stage          `json:"stages"`
 	Split    []int             `json:"split,omitempty"`
 	Txs      map[string]string `json:"txs"`
+	Status   string            `json:"status"` // planning|planned|in_progress|judging|split_proposed|failed
+	Error    string            `json:"error,omitempty"`
+}
+
+// caller holds mu
+func setStatus(t *Task, s string, err error) {
+	t.Status, t.Error = s, ""
+	if err != nil {
+		t.Status, t.Error = "failed", err.Error()
+	}
+	save()
+}
+
+// status from filled fields: state files predating Status, and after concurrent judges
+func deriveStatus(t *Task) string {
+	if len(t.Stages) == 0 {
+		return "planning"
+	}
+	if t.Txs["proposeSplit"] != "" {
+		return "split_proposed"
+	}
+	in := 0
+	for _, s := range t.Stages {
+		if s.Result != nil {
+			in++
+			if s.Score == nil {
+				return "judging"
+			}
+		}
+	}
+	if in == len(t.Stages) {
+		return "judging" // all scored, split not proposed yet
+	}
+	return "in_progress"
 }
 
 type onTask struct {
@@ -305,18 +340,10 @@ func onA2A(raw any) (any, error) {
 		mu.Lock()
 		s := task.Stages[d.Stage]
 		s.Result = &d.Result
-		save()
+		setStatus(task, "judging", nil)
 		mu.Unlock()
 		logf("task %d stage %d received from %s", task.TaskID, d.Stage, s.Agent)
-		go func() {
-			err := judge(task, d.Stage)
-			if err == nil {
-				err = maybePropose(task)
-			}
-			if err != nil {
-				logf("judge/propose failed %v", err)
-			}
-		}()
+		go score(task, d.Stage)
 		return map[string]any{"ok": true}, nil
 	case "get_evidence":
 		t, err := getTask(task.TaskID)
@@ -333,6 +360,23 @@ func onA2A(raw any) (any, error) {
 		}{task, map[string]any{"state": TASK_STATES[t.State], "results": results, "split": t.Split}}), nil
 	}
 	return nil, fmt.Errorf("unknown type %s", d.Type)
+}
+
+// i < 0: propose only
+func score(task *Task, i int) {
+	var err error
+	if i >= 0 {
+		err = judge(task, i)
+	}
+	if err == nil {
+		err = maybePropose(task)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if err != nil {
+		logf("task %d judge/propose failed %v", task.TaskID, err)
+	}
+	setStatus(task, deriveStatus(task), err)
 }
 
 func maybePropose(task *Task) error {
@@ -397,7 +441,7 @@ func run(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	t := tasks[id]
 	mu.Unlock()
-	if t != nil {
+	if t != nil && len(t.Stages) > 0 {
 		writeJSON(w, 200, snapshot(t))
 		kick(t) // re-kick is idempotent (agents dedupe per task)
 		return
@@ -406,14 +450,87 @@ func run(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "spec text required"})
 		return
 	}
-	t, err := plan(id, *body.Spec)
+	t, err := start(id, *body.Spec)
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
 	writeJSON(w, 200, snapshot(t))
+}
+
+func start(id int, spec string) (*Task, error) {
+	t, err := plan(id, spec)
+	mu.Lock()
+	defer mu.Unlock()
+	if err != nil {
+		if p := tasks[id]; p != nil && len(p.Stages) == 0 {
+			setStatus(p, "", err)
+		}
+		return nil, err
+	}
+	setStatus(t, "in_progress", nil)
 	logf("task %d planned %s; kicking %s", id, t.PlanHash, t.Stages[0].Agent)
 	kick(t)
+	return t, nil
+}
+
+// pick up where a previous run stopped; onchain state is the source of truth
+func resume() {
+	mu.Lock()
+	var todo []*Task
+	for _, t := range tasks {
+		if t.Status != "split_proposed" {
+			todo = append(todo, t)
+		}
+	}
+	mu.Unlock()
+	for _, t := range todo {
+		on, err := getTask(t.TaskID)
+		if err != nil {
+			logf("resume task %d: %v", t.TaskID, err)
+			continue
+		}
+		mu.Lock()
+		if on.State >= 5 { // SplitProposed or later: nothing left for us
+			setStatus(t, "split_proposed", nil)
+			mu.Unlock()
+			continue
+		}
+		if t.Split != nil && t.Txs["proposeSplit"] == "" {
+			t.Split = nil // crashed holding the propose claim; tx never landed (state < SplitProposed)
+		}
+		st, spec, n := t.Status, t.Spec, len(t.Stages)
+		var unscored []int
+		all := n > 0
+		for i, s := range t.Stages {
+			if s.Result == nil {
+				all = false
+			} else if s.Score == nil {
+				unscored = append(unscored, i)
+			}
+		}
+		mu.Unlock()
+		logf("resume task %d (%s, onchain %s)", t.TaskID, st, TASK_STATES[on.State])
+		switch {
+		case n == 0:
+			if _, err := start(t.TaskID, spec); err != nil {
+				logf("resume plan task %d: %v", t.TaskID, err)
+			}
+		case st == "planned":
+			mu.Lock()
+			setStatus(t, "in_progress", nil)
+			mu.Unlock()
+			kick(t)
+		case len(unscored) > 0 || all:
+			for _, i := range unscored {
+				score(t, i)
+			}
+			if len(unscored) == 0 {
+				score(t, -1)
+			}
+		}
+		// in_progress: agents pull assignments over A2A
+	}
 }
 
 func main() {
@@ -440,7 +557,13 @@ func main() {
 
 	if b, err := os.ReadFile(stateF); err == nil {
 		must(0, json.Unmarshal(b, &tasks))
+		for _, t := range tasks {
+			if t.Status == "" {
+				t.Status = deriveStatus(t)
+			}
+		}
 	}
+	go resume()
 
 	port := or(env("ORCHESTRATOR_PORT"), "8081")
 	base := or(env("PUBLIC_HOST"), "http://127.0.0.1") + ":" + port
@@ -487,6 +610,21 @@ func main() {
 			return
 		}
 		writeJSON(w, 200, snapshot(t))
+	})
+	mux.HandleFunc("GET /tasks", func(w http.ResponseWriter, r *http.Request) {
+		st := r.URL.Query().Get("status")
+		mu.Lock()
+		out := []*Task{}
+		for _, t := range tasks {
+			if st == "" || t.Status == st {
+				out = append(out, t)
+			}
+		}
+		slices.SortFunc(out, func(a, b *Task) int { return a.TaskID - b.TaskID })
+		b := jsonJS(out)
+		mu.Unlock()
+		w.Header().Set("content-type", "application/json; charset=utf-8")
+		w.Write(b)
 	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 

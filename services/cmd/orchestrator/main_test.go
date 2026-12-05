@@ -23,3 +23,23 @@ func TestSplitAndScore(t *testing.T) {
 		}
 	}
 }
+
+func TestDeriveStatus(t *testing.T) {
+	r, s := "x", 80
+	st := func(res *string, sc *int) *Stage { return &Stage{Result: res, Score: sc} }
+	for _, c := range []struct {
+		task Task
+		want string
+	}{
+		{Task{}, "planning"},
+		{Task{Stages: []*Stage{st(nil, nil), st(nil, nil)}}, "in_progress"},
+		{Task{Stages: []*Stage{st(&r, &s), st(nil, nil)}}, "in_progress"},
+		{Task{Stages: []*Stage{st(&r, nil), st(nil, nil)}}, "judging"},
+		{Task{Stages: []*Stage{st(&r, &s), st(&r, &s)}}, "judging"},
+		{Task{Stages: []*Stage{st(&r, &s), st(&r, &s)}, Split: []int{5000, 5000}, Txs: map[string]string{"proposeSplit": "0x1"}}, "split_proposed"},
+	} {
+		if got := deriveStatus(&c.task); got != c.want {
+			t.Errorf("deriveStatus(%+v) = %s, want %s", c.task, got, c.want)
+		}
+	}
+}
