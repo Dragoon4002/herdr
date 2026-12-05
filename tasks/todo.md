@@ -4,12 +4,12 @@
 - [x] ENSv2 + Enhanced Access Control on Sepolia (else custom AgentResolver)
 - [x] Bloxchain cloneBlox on anvil fork, custom role, meta-tx via relayer, allowed + rejected call
 - [x] v4 hook mined + deployed vs Sepolia PoolManager, dynamic fee pool, swap w/ hookData
-- [ ] A2A round-trip between two agents (Go vs TS)
+- [x] A2A round-trip between two agents (TS @a2a-js/sdk; docs/spikes/a2a.md)
 
 ## Build
 - [x] contracts: PlatformToken, AgentTokenFactory, AgentHook, AgentRegistry, TaskEscrow, ResolverStaking
-- [ ] services: [x] relayer (TS, Bloxchain SDK), orchestrator, api+indexer, keeper
-- [ ] agents: 3 demo workers, 3 resolvers (1 offline)
+- [ ] services: [x] relayer (TS, Bloxchain SDK), [x] orchestrator, api+indexer, keeper
+- [x] agents: 3 demo workers, 3 resolvers (1 offline)
 - [ ] infra: make dev
 - [ ] apps/client
 - [ ] FEEDBACK.md, README hook line refs

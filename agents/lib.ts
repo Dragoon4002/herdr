@@ -1,0 +1,190 @@
+// Shared runtime for orchestrator, demo agents, resolvers: chain, ENS, A2A, Claude, Bloxchain meta-tx.
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import express from "express";
+import Anthropic from "@anthropic-ai/sdk";
+import {
+  createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, keccak256,
+  namehash, parseAbi, toHex, zeroAddress, type Abi, type Address, type Hex, type WalletClient,
+} from "viem";
+import { mnemonicToAccount, privateKeyToAccount } from "viem/accounts";
+import { Role, type AgentCard, type Message, type Part } from "@a2a-js/sdk";
+import { ClientFactory } from "@a2a-js/sdk/client";
+import { AgentEvent, DefaultRequestHandler, InMemoryTaskStore } from "@a2a-js/sdk/server";
+import { agentCardHandler, jsonRpcHandler, UserBuilder } from "@a2a-js/sdk/server/express";
+import {
+  GUARD_CONTROLLER_FUNCTION_SELECTORS, GuardController, MetaTransactionSigner, TxAction, metaTxDeadlineFor,
+} from "@bloxchain/sdk";
+
+const env = process.env;
+export const ROOT = new URL("../", import.meta.url).pathname;
+
+// ---------------- chain ----------------
+export const dep = JSON.parse(readFileSync(env.DEPLOYMENTS ?? `${ROOT}contracts/deployments/anvil.json`, "utf8"));
+const abi = (n: string): Abi => JSON.parse(readFileSync(`${ROOT}contracts/out/${n}.sol/${n}.json`, "utf8")).abi;
+export const chain = defineChain({
+  id: Number(env.CHAIN_ID ?? dep.chainId),
+  name: "paycall",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: [env.RPC_URL ?? "http://127.0.0.1:8545"] } },
+});
+export const pub = createPublicClient({ chain, transport: http(), pollingInterval: 500 });
+export const C = {
+  escrow: { address: dep.escrow as Address, abi: abi("TaskEscrow") },
+  registry: { address: dep.registry as Address, abi: abi("AgentRegistry") },
+  staking: { address: dep.staking as Address, abi: abi("ResolverStaking") },
+  plat: { address: dep.plat as Address, abi: abi("PlatformToken") },
+  usdc: { address: dep.usdc as Address, abi: abi("MockUSDC") },
+};
+type Ct = (typeof C)[keyof typeof C];
+export const PARENT: string = env.ENS_PARENT_NAME ?? dep.ensParent ?? "paycall.eth";
+export const hash = (s: string) => keccak256(toHex(s));
+
+/** anvil default mnemonic account i, or explicit 0x key. */
+export function wallet(keyOrIndex: string | number): WalletClient {
+  const account = typeof keyOrIndex === "number"
+    ? mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex: keyOrIndex })
+    : privateKeyToAccount(keyOrIndex as Hex);
+  return createWalletClient({ chain, transport: http(), account });
+}
+
+export const read = (c: Ct, functionName: string, args: unknown[] = []) =>
+  pub.readContract({ ...c, functionName, args } as any) as Promise<any>;
+
+export async function send(w: WalletClient, c: Ct, functionName: string, args: unknown[]): Promise<Hex> {
+  const h = await w.writeContract({ ...c, functionName, args, account: w.account!, chain } as any);
+  const r = await pub.waitForTransactionReceipt({ hash: h });
+  if (r.status !== "success") throw new Error(`${functionName} reverted ${h}`);
+  return h;
+}
+
+/**
+ * Onchain call as `account` (Bloxchain governed account): EIP-712 meta-tx signed by runtime key `w`,
+ * broadcast by relayer. No account/relayer -> direct tx from runtime key (it is an operator too).
+ */
+export async function relay(w: WalletClient, account: string | undefined, c: Ct, functionName: string, args: unknown[]): Promise<Hex> {
+  if (!account || !env.RELAYER_URL) return send(w, c, functionName, args);
+  const data = encodeFunctionData({ abi: c.abi, functionName, args } as any);
+  const selector = data.slice(0, 10) as Hex;
+  const me = w.account!.address;
+  const gc = new GuardController(pub as any, w as any, account as Address, chain as any);
+  const schema = await gc.getFunctionSchema(selector); // operationType registered by relayer bootstrap
+  const mp = await gc.createMetaTxParams(
+    account as Address, GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
+    TxAction.SIGN_META_REQUEST_AND_APPROVE, await metaTxDeadlineFor(pub as any, 600n), 0n, me,
+  );
+  const signer = new MetaTransactionSigner(pub as any, w as any, account as Address, chain as any);
+  const unsigned = await signer.createUnsignedMetaTransactionForNew({
+    requester: me, target: c.address, value: 0n, gasLimit: 1_000_000n,
+    operationType: schema.operationType, executionSelector: selector, executionParams: `0x${data.slice(10)}`,
+  }, mp);
+  const metaTx = await signer.signMetaTransactionWithWallet(unsigned);
+  const res = await fetch(`${env.RELAYER_URL}/meta-tx`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ account, metaTx }, (_k, v) => (typeof v === "bigint" ? v.toString() : v)),
+  });
+  if (!res.ok) throw new Error(`relayer ${res.status}: ${await res.text()}`);
+  return (await res.json()).txHash;
+}
+
+// demo worker agents: anvil key index = owner = runtime
+export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; persona: string }> = {
+  researcher: { port: 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
+  analyst: { port: 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
+  writer: { port: 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
+};
+
+// ---------------- ENS (live resolution via ENS registry -> resolver) ----------------
+const ensAbi = parseAbi(["function resolver(bytes32) view returns (address)"]);
+const resAbi = parseAbi(["function text(bytes32,string) view returns (string)"]);
+
+export async function ensText(name: string, key: string): Promise<string> {
+  const node = namehash(name);
+  const r = await pub.readContract({ address: dep.ensRegistry, abi: ensAbi, functionName: "resolver", args: [node] });
+  if (r === zeroAddress) return "";
+  return pub.readContract({ address: r, abi: resAbi, functionName: "text", args: [node, key] });
+}
+export const agentName = (label: string) => `${label}.agents.${PARENT}`;
+export const resolverName = (label: string) => `${label}.resolvers.${PARENT}`;
+export const taskName = (id: number | bigint) => `task-${id}.tasks.${PARENT}`;
+
+// ---------------- A2A (JSON-RPC binding, one DataPart in, one DataPart out) ----------------
+const dataPart = (value: unknown): Part => ({ content: { $case: "data", value }, metadata: undefined, filename: "", mediaType: "application/json" });
+const msg = (role: Role, value: unknown, contextId = ""): Message => ({
+  messageId: randomUUID(), contextId, taskId: "", role, parts: [dataPart(value)], metadata: undefined, extensions: [], referenceTaskIds: [],
+});
+const dataOf = (parts: Part[] = []) => parts.find((p) => p.content?.$case === "data")?.content?.value as any;
+
+const baseUrl = (port: number) => `${env.PUBLIC_HOST ?? "http://127.0.0.1"}:${port}`;
+export const cardUrlFor = (port: number) => `${baseUrl(port)}/.well-known/agent-card.json`;
+
+/** A2A server. Agent card at /.well-known/agent-card.json; handler gets the DataPart, returns reply data. */
+export function serve(port: number, name: string, description: string, skills: string[], handle: (d: any) => Promise<any>) {
+  const base = baseUrl(port);
+  const card: AgentCard = {
+    name, description, version: "1", provider: undefined, iconUrl: undefined, documentationUrl: undefined,
+    supportedInterfaces: [{ url: `${base}/a2a/jsonrpc`, protocolBinding: "JSONRPC", protocolVersion: "1.0", tenant: "" }],
+    capabilities: { streaming: false, pushNotifications: false, extensions: [], extendedAgentCard: false } as any,
+    securitySchemes: {}, securityRequirements: [], signatures: [],
+    defaultInputModes: ["application/json"], defaultOutputModes: ["application/json"],
+    skills: skills.map((s) => ({ id: s, name: s, description: s, tags: [s], examples: [], inputModes: [], outputModes: [], securityRequirements: [] })),
+  };
+  const handler = new DefaultRequestHandler(card, new InMemoryTaskStore(), {
+    async execute(ctx, bus) {
+      let out: any;
+      try {
+        out = await handle(dataOf(ctx.userMessage.parts) ?? {});
+      } catch (e: any) {
+        out = { ok: false, error: e.message };
+      }
+      bus.publish(AgentEvent.message(msg(Role.ROLE_AGENT, out, ctx.contextId)));
+      bus.finished();
+    },
+    async cancelTask() {},
+  });
+  const app = express();
+  app.use(express.json({ limit: "5mb" }));
+  app.use("/.well-known/agent-card.json", agentCardHandler({ agentCardProvider: handler }));
+  app.use("/a2a/jsonrpc", jsonRpcHandler({ requestHandler: handler, userBuilder: UserBuilder.noAuthentication }));
+  const server = app.listen(port);
+  return { app, server, cardUrl: cardUrlFor(port) };
+}
+
+/** Send data to an A2A agent by card URL; returns reply data. */
+export async function a2a(cardUrl: string, data: unknown): Promise<any> {
+  const client = await new ClientFactory().createFromUrl(cardUrl, "");
+  const res: any = await client.sendMessage({ tenant: "", message: msg(Role.ROLE_USER, data), configuration: undefined, metadata: undefined });
+  return dataOf(res.parts ?? res.status?.message?.parts);
+}
+
+/** Send to an agent by ENS name: live `a2a` text record lookup. */
+export async function a2aName(name: string, data: unknown) {
+  const url = await ensText(name, "a2a");
+  if (!url) throw new Error(`no a2a record for ${name}`);
+  return a2a(url, data);
+}
+
+// ---------------- Claude ----------------
+const MODEL = env.LLM_MODEL ?? "claude-opus-5-5";
+const llm = env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ? new Anthropic() : null;
+if (!llm) console.warn("[llm] no ANTHROPIC_API_KEY: using stub outputs");
+
+/** One Claude call. With `schema`, returns parsed JSON (structured outputs). No key -> `stub`. */
+export async function claude<T = string>(system: string, prompt: string, schema: object | null, stub: T): Promise<T> {
+  if (!llm) return stub;
+  const r = await llm.beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    // refusal -> server reroutes to a fallback model
+    ...(/opus-5|fable|sonnet-5-5/.test(MODEL) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
+    system,
+    messages: [{ role: "user", content: prompt }],
+    ...(schema && { output_config: { format: { type: "json_schema", schema } } }),
+  } as any);
+  if (r.stop_reason === "refusal") throw new Error("llm refused");
+  const text = r.content.flatMap((b: any) => (b.type === "text" ? [b.text] : [])).join("");
+  return (schema ? JSON.parse(text) : text) as T;
+}
+
+export const log = (who: string, ...a: unknown[]) => console.log(`[${new Date().toISOString().slice(11, 19)} ${who}]`, ...a);
