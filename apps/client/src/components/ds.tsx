@@ -333,3 +333,25 @@ export function Spotlight({ children, className }: { children: ReactNode; classN
     </div>
   )
 }
+
+/** Page header row + padded body. */
+export function Page({ title, label, aside, children }: { title: ReactNode; label?: ReactNode; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="px-4 py-10 sm:px-6 md:px-10 md:py-14 lg:px-12">
+      <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-4">
+          {label && <Label>{label}</Label>}
+          <h1 className="text-[clamp(32px,3.5vw,52px)] font-light leading-none tracking-[-0.04em]">{title}</h1>
+        </div>
+        {aside}
+      </div>
+      <div className="flex flex-col gap-6">{children}</div>
+    </div>
+  )
+}
+
+/** Tx hash: explorer link if configured, else mono text. */
+export function TxLink({ hash, explorer }: { hash: string; explorer?: string }) {
+  const s = `${hash.slice(0, 10)}…${hash.slice(-6)}`
+  return explorer ? <a href={`${explorer}/tx/${hash}`} target="_blank" rel="noreferrer" className="font-mono text-xs underline underline-offset-4">{s}</a> : <span className="font-mono text-xs" title={hash}>{s}</span>
+}
