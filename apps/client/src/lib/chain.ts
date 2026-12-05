@@ -1,20 +1,22 @@
 import { keccak256, namehash, parseAbi, toHex, encodeAbiParameters, type Hex } from 'viem'
-import { anvil } from 'viem/chains'
+import { anvil, sepolia } from 'viem/chains'
 import { createConfig, http, injected } from 'wagmi'
 import { mock } from 'wagmi/connectors'
 import d from '@/deployments.json'
 
-// copied from contracts/deployments/anvil.json by `bun run sync`
+// copied from contracts/deployments/$NEXT_PUBLIC_CHAIN.json by `bun run sync`
 export const dep = d as typeof d & Record<string, string | number>
 export const parent = process.env.NEXT_PUBLIC_ENS_PARENT_NAME ?? dep.ensParent ?? 'paycall.eth'
-export const explorer = process.env.NEXT_PUBLIC_EXPLORER ?? '' // empty on anvil
+export const live = process.env.NEXT_PUBLIC_CHAIN === 'sepolia'
+export const explorer = process.env.NEXT_PUBLIC_EXPLORER || (live ? 'https://sepolia.etherscan.io' : '')
 export const A = (k: keyof typeof d) => d[k] as `0x${string}`
 
-const rpc = process.env.NEXT_PUBLIC_RPC_URL ?? 'http://127.0.0.1:8545'
-export const chain = { ...anvil, id: dep.chainId, rpcUrls: { default: { http: [rpc] } } } as const
+// public RPC on live: browser bundle must not carry the backend's keyed RPC
+const rpc = process.env.NEXT_PUBLIC_RPC_URL || (live ? 'https://ethereum-sepolia-rpc.publicnode.com' : 'http://127.0.0.1:8545')
+export const chain = { ...(live ? sepolia : anvil), id: dep.chainId, rpcUrls: { default: { http: [rpc] } } } as const
 
 // anvil default unlocked accounts; mock connector forwards eth_sendTransaction to anvil
-export const anvilAccounts = [
+export const anvilAccounts = live ? [] : [
   '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
   '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
   '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC',
@@ -23,7 +25,7 @@ export const anvilAccounts = [
   '0x9965a1C1E8ED7a7Dd7f88C6a8e2E2aA7aC3e22A5',
   '0x976EA74026E726554dB657fA54763abd0C3a0aa9',
   '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955',
-] as const
+] as `0x${string}`[]
 
 export const wagmiConfig = createConfig({
   chains: [chain],

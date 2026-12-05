@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# --skip-simulation: gas via eth_estimateGas; Sepolia (Glamsterdam) prices creates ~5x over local revm
 # idempotent: skips the deploy if sepolia.json exists, tops up only below FUND_ETH, bootstrap skips minted accounts
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,7 +17,9 @@ awk -v g="$gwei" -v m="$MAX_GWEI" 'BEGIN { exit !(g <= m) }' || { echo "gas > $M
 
 if [ ! -f "$DEPLOYMENTS" ]; then
   echo "deploy contracts"
-  (cd contracts && forge build -q && forge script script/Deploy.s.sol $R --broadcast --slow >"$LOGS/deploy.log" 2>&1) || { echo "deploy failed; see $LOGS/deploy.log"; exit 1; }
+  # script writes the json before broadcasting; keep it only if every tx landed
+  (cd contracts && forge build -q && DEPLOY_NAME=sepolia.pending forge script script/Deploy.s.sol $R --broadcast --slow --skip-simulation >"$LOGS/deploy.log" 2>&1) || { echo "deploy failed; see $LOGS/deploy.log"; exit 1; }
+  mv contracts/deployments/sepolia.pending.json "$DEPLOYMENTS"
 fi
 
 # 0 orchestrator, 1-3 agent owners, 4-6 resolvers, 7 creator, 8 keeper/recovery, 9 relayer; 10+ operators sign only

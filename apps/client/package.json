@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "sync": "cp ../../contracts/deployments/anvil.json src/deployments.json",
+    "sync": "cp ../../contracts/deployments/${NEXT_PUBLIC_CHAIN:-anvil}.json src/deployments.json",
     "dev": "bun run sync; next dev -p 3000",
     "build": "bun run sync; next build",
     "start": "next start -p 3000",
