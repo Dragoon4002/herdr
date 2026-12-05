@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@ai-sdk/anthropic";
 import {
   createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, keccak256,
   namehash, parseAbi, toHex, zeroAddress, type Abi, type Address, type Hex, type WalletClient,
@@ -184,6 +185,9 @@ export async function a2aName(name: string, data: unknown) {
 const MODEL = env.LLM_MODEL || "claude-opus-5-5";
 const llm = env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ? new Anthropic() : null;
 if (!llm) console.warn("[llm] no ANTHROPIC_API_KEY: using stub outputs");
+export const hasLLM = llm !== null;
+/** AI SDK model for Mastra agents; only called when `hasLLM`. */
+export const model = createAnthropic(env.ANTHROPIC_API_KEY ? { apiKey: env.ANTHROPIC_API_KEY } : { authToken: env.ANTHROPIC_AUTH_TOKEN })(MODEL);
 
 /** `schema` -> parsed structured output. No key -> `stub`. */
 export async function claude<T = string>(system: string, prompt: string, schema: object | null, stub: T): Promise<T> {

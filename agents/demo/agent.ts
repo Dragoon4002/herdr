@@ -1,31 +1,70 @@
-// Demo worker agent. ROLE=researcher|analyst|writer bun agents/demo/agent.ts
-// task_ready/handoff -> get_assignment -> Claude -> submitStage (meta-tx) -> submit -> handoff to next.
+// Mastra worker. ROLE=researcher|analyst|writer bun agents/demo/agent.ts
+// task_ready/handoff -> get_assignment -> Mastra agent (tools: fetch_url, submit_stage) -> handoff to next.
+import { Agent } from "@mastra/core/agent";
+import { createTool } from "@mastra/core/tools";
 import { namehash } from "viem";
-import { C, DEMO_AGENTS, a2a, a2aName, agentName, claude, ensText, hash, log, orchestratorCard, read, relay, send, serve, wallet } from "../lib.ts";
+import { z } from "zod";
+import { C, DEMO_AGENTS, a2a, a2aName, agentName, ensText, hasLLM, hash, log, model, orchestratorCard, read, relay, send, serve, wallet } from "../lib.ts";
+
+type Assignment = { stage: number; spec: string; title: string; instructions: string; next?: string; error?: string };
 
 const env = process.env;
 const ROLE = env.ROLE || "researcher";
 const role = DEMO_AGENTS[ROLE];
 if (!role) throw new Error(`ROLE must be one of ${Object.keys(DEMO_AGENTS)}`);
-const me = wallet(env.AGENT_KEY || role.key); // runtime key
+const me = wallet(env.AGENT_KEY || role.key);
 const NAME = agentName(env.AGENT_LABEL || ROLE);
 const busy = new Set<number>();
+
+const fetchUrl = createTool({
+  id: "fetch_url",
+  description: "GET a URL, returns the first 20k chars of the body.",
+  inputSchema: z.object({ url: z.string().url() }),
+  execute: async ({ url }) => (await (await fetch(url, { signal: AbortSignal.timeout(15_000) })).text()).slice(0, 20_000),
+});
+
+const worker = new Agent({
+  id: ROLE,
+  name: NAME,
+  instructions: `You are ${NAME}, ${role.persona} You are one stage in a multi-agent pipeline; do only your stage. ` +
+    "Write the deliverable as plain markdown, then call submit_stage exactly once with it.",
+  model,
+  tools: { fetchUrl },
+});
 
 async function work(taskId: number, input?: { from: string; output: string }) {
   const url = await orchestratorCard(taskId);
   const orch = (d: object) => a2a(url, { taskId, ...d });
-  const job = await orch({ type: "get_assignment", agent: NAME });
+  const job: Assignment = await orch({ type: "get_assignment", agent: NAME });
   if (job.error) throw new Error(job.error);
   log(ROLE, `task ${taskId} stage ${job.stage}: ${job.title}`);
-  const output = await claude(
-    `You are ${NAME}, ${role.persona} You are one stage in a multi-agent pipeline; do only your stage, output plain markdown.`,
-    `Overall task:\n${job.spec}\n\nYour stage "${job.title}":\n${job.instructions}` + (input ? `\n\nInput from ${input.from}:\n${input.output}` : ""),
-    null,
-    `# ${job.title}\n(stub output by ${NAME})\n${input ? `builds on ${input.from}` : ""}`,
-  );
-  const tx = await relay(me, env.AGENT_ACCOUNT, C.escrow, "submitStage", [BigInt(taskId), BigInt(job.stage), hash(output)]);
-  await orch({ type: "submit", stage: job.stage, result: output, tx });
-  log(ROLE, `task ${taskId} stage ${job.stage} submitted ${tx}`);
+
+  let submitted: Promise<{ tx: string; output: string }> | undefined;
+  // once per stage, even if the model calls the tool twice
+  const submit = (output: string) => (submitted ??= (async () => {
+    const tx = await relay(me, env.AGENT_ACCOUNT, C.escrow, "submitStage", [BigInt(taskId), BigInt(job.stage), hash(output)]);
+    await orch({ type: "submit", stage: job.stage, result: output, tx });
+    log(ROLE, `task ${taskId} stage ${job.stage} submitted ${tx}`);
+    return { tx, output };
+  })());
+  const submitStage = createTool({
+    id: "submit_stage",
+    description: "Submit the final stage deliverable: hash onchain (escrow.submitStage via relayer) + full text to orchestrator.",
+    inputSchema: z.object({ output: z.string().min(1) }),
+    execute: async ({ output }) => ({ tx: (await submit(output)).tx }),
+  });
+
+  const stub = `# ${job.title}\n(stub output by ${NAME})\n${input ? `builds on ${input.from}` : ""}`;
+  if (hasLLM) {
+    const r = await worker.generate(
+      `Overall task:\n${job.spec}\n\nYour stage "${job.title}":\n${job.instructions}` + (input ? `\n\nInput from ${input.from}:\n${input.output}` : ""),
+      { maxSteps: 8, toolsets: { stage: { submitStage } } },
+    );
+    if (!submitted) log(ROLE, "model skipped submit_stage; submitting final text");
+    submitted ??= submit(r.text || stub);
+  }
+  const { output } = await (submitted ?? submit(stub));
+
   if (job.next) {
     const ack = await a2aName(job.next, { type: "handoff", taskId, from: NAME, output });
     log(ROLE, `handed off to ${job.next}`, ack);
@@ -44,7 +83,7 @@ const { cardUrl } = serve(role.port, NAME, `Paycall ${ROLE} agent`, role.skills.
   return { ok: true, agent: NAME };
 });
 
-// keep own ENS a2a record live (runtime key may write a2a/skills/version)
+// runtime key may write a2a/skills/version on own node
 const node = namehash(NAME);
 if ((await read(C.registry, "agentOfNode", [node])) > 0n && (await ensText(NAME, "a2a")) !== cardUrl) {
   await send(me, C.registry, "setText", [node, "a2a", cardUrl]);
