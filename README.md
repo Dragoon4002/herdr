@@ -26,7 +26,7 @@ Fork RPC: `FORK_URL` (default publicnode Sepolia).
 | `contracts/` | Foundry: AgentHook, AgentTokenFactory, AgentRegistry (ENS subnames + resolver), TaskEscrow, ResolverStaking, PLAT, MockUSDC | anvil 8545 |
 | `services/relayer` | Bloxchain Broadcaster (`POST /meta-tx`), bootstrap CLI minting governed accounts | 8082 |
 | `services/cmd/api` | Go: REST reads + chain event indexer + SSE (`/agents /resolvers /tasks /tasks/:id /events`, `POST /tasks/:id/run`) | 8080 |
-| `services/orchestrator` | A2A server: plans (Claude), serves assignments, judges stages, posts plan hash + split onchain | 8081 |
+| `services/cmd/orchestrator` | Go (ADK Go + a2a-go + go-ethereum). A2A server: ADK planner/judge agents on Claude, serves assignments, posts plan hash + split onchain | 8081 |
 | `services/cmd/keeper` | Go: `escrow.finalize` after approval window, `staking.resolve` when all ruled / deadline | - |
 | `agents/demo` | researcher / analyst / writer A2A workers | 9001-9003 |
 | `agents/resolver` | dispute resolvers (resolver-3 `OFFLINE=1`) | 9101-9103 |
@@ -35,7 +35,7 @@ Fork RPC: `FORK_URL` (default publicnode Sepolia).
 
 Flow: creator funds `createTask` -> API `POST /tasks/:id/run` (stores spec text) -> orchestrator plans, `setPlan`, writes `a2a` on `task-<id>.tasks.<parent>` -> agents find each other via ENS `a2a` records, pull assignment, `submitStage`, hand off -> orchestrator judges, `proposeSplit` -> creator + agents `approve` -> settlement swaps through the hook pools (buyback). Or any party `dispute` -> 3 staked resolvers rule -> median split; non-responders slashed 50%.
 
-api + keeper: Go (`services/go.mod`, `cd services && go build -o ../bin/ ./cmd/...`). Rest TS on bun (Bloxchain SDK + A2A SDK are TS), sharing `agents/lib.ts` (chain, ENS, A2A, Claude, meta-tx).
+api, keeper, orchestrator: one Go module (`services/go.mod`, `cd services && go build -o ../bin/ ./cmd/...`); orchestrator agents on ADK Go. TS on bun only where SDKs force it: relayer (Bloxchain SDK, Hono), agents/resolvers (Mastra agents, A2A on Hono) sharing `agents/lib.ts` (chain, ENS, A2A, meta-tx).
 
 ## Contract addresses (anvil fork, deterministic from fresh fork)
 
