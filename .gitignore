@@ -1,0 +1,12 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+bin/
+*.log
+.claude/
