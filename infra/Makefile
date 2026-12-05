@@ -1,4 +1,3 @@
-# Paycall local stack (everything but the client). Plain processes; logs in ../.data/logs.
 ROOT := $(abspath ..)
 .DEFAULT_GOAL := help
 

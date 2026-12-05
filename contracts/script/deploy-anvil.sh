@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Deploy Paycall to an anvil Sepolia fork. Writes deployments/anvil.json.
-# anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --chain-id 31337 --gas-limit 60000000 --code-size-limit 50000
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

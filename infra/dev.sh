@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Start everything but the client as plain background processes. Logs: .data/logs, pids: .data/pids.
-# anvil Sepolia fork -> forge deploy -> relayer bootstrap -> relayer, api, keeper, orchestrator, 3 agents, 3 resolvers (#3 OFFLINE).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source infra/env.sh
@@ -8,11 +6,11 @@ LOGS=.data/logs PIDS=.data/pids
 mkdir -p $LOGS; : > $PIDS
 rm -f .data/orchestrator.json .data/api.json # fresh fork -> task ids restart; stale state would replay old plans
 
-start() { # name cmd...  (env prefix allowed via env)
+start() {
   local n=$1; shift
   nohup "$@" >"$LOGS/$n.log" 2>&1 & echo "$! $n" >>$PIDS
 }
-wait_http() { # url name
+wait_http() {
   for _ in $(seq 1 60); do curl -sf -o /dev/null "$1" && return 0; sleep 0.5; done
   echo "$2 did not come up; see $LOGS/$2.log"; exit 1
 }
