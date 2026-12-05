@@ -25,7 +25,7 @@ const worker = new Agent({
   id: ROLE,
   name: NAME,
   instructions: `You are ${NAME}, ${role.persona} You are one stage in a multi-agent pipeline; do only your stage. ` +
-    "Write the deliverable as plain markdown, then call submit_stage exactly once with it.",
+    "Write the complete deliverable as markdown, then call submit_stage exactly once with the full text as output. There is no later step.",
   model,
 });
 
@@ -46,8 +46,9 @@ async function work(taskId: number, input?: { from: string; output: string }) {
   })());
   const submitStage = createTool({
     id: "submit_stage",
-    description: "Submit the final stage deliverable: hash onchain (escrow.submitStage via relayer) + full text to orchestrator.",
-    inputSchema: z.object({ output: z.string().min(1) }),
+    description: "Submit the final stage deliverable: hash onchain (escrow.submitStage via relayer) + full text to orchestrator. Final, call once.",
+    // min length: models otherwise submit placeholders like "running research first"
+    inputSchema: z.object({ output: z.string().min(300).describe("the complete markdown deliverable") }),
     execute: async ({ output }) => ({ tx: (await submit(output)).tx }),
   });
 
@@ -55,7 +56,8 @@ async function work(taskId: number, input?: { from: string; output: string }) {
   if (hasLLM) {
     const prompt = `Overall task:\n${job.spec}\n\nYour stage "${job.title}":\n${job.instructions}` + (input ? `\n\nInput from ${input.from}:\n${input.output}` : "");
     // offering fetch_url without a URL in the job makes models hallucinate fetches (and Groq tool_use_failed)
-    const tools = { submitStage, ...(/https?:\/\//.test(job.spec + job.instructions) && { fetchUrl }) };
+    // Mastra sends the toolset key as the tool name; must match the prompt or models invent names
+    const tools = { submit_stage: submitStage, ...(/https?:\/\//.test(job.spec + job.instructions) && { fetch_url: fetchUrl }) };
     // long deliverables as tool args are where weak models break JSON; fall back to plain text
     const r = await worker.generate(prompt, { maxSteps: 8, toolsets: { stage: tools } }).catch((e) => {
       log(ROLE, `tool run failed (${e.message.slice(0, 120)}); text-only`);
