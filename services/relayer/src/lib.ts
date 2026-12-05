@@ -1,4 +1,3 @@
-// Shared: clients, keys, deployments, meta-tx signing + broadcast.
 import { BaseError, createPublicClient, createWalletClient, decodeErrorResult, defineChain, http, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
@@ -45,7 +44,6 @@ const BIG = new Set(['txId', 'releaseTime', 'value', 'gasLimit', 'nativeTokenAmo
 export const reviveMetaTx = (raw: string): { account?: string; kind?: Kind; metaTx?: MetaTransaction } => JSON.parse(raw, (k, v) => (BIG.has(k) && (typeof v === 'string' || typeof v === 'number') ? BigInt(v) : v));
 export const toJson = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
 
-/** Sign a request-and-approve meta-tx for `account` as `signerKey`. */
 export async function signMeta(opts: {
   account: Address; signerKey: Hex; handlerSelector: Hex; target: Address;
   operationType: Hex; executionSelector: Hex; executionParams: Hex; gasLimit: bigint;
