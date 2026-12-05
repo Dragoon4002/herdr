@@ -34,13 +34,19 @@
 All green. Hook address moved (comment edit -> bytecode metadata), deployments JSON committed.
 
 ## Live Sepolia (feat/sepolia)
-- [ ] contracts: approval/ruling windows via constructor (env at deploy), registry.setWriter (orchestrator != deployer)
-- [ ] Deploy.s.sol: DEPLOY_NAME json, MNEMONIC for test-token mints, ENS init only if parent owned
-- [ ] getLogs chunked to 10 blocks (Alchemy free tier): api indexer, resolver poll
-- [ ] MNEMONIC env everywhere (anvil default); bloxchain clone gas from catalog on Sepolia
-- [ ] infra: ENV=sepolia (SEPOLIA_* -> unprefixed), PORT_OFFSET, make deploy-live / live / check-live; e2e waits real time on live
-- [ ] client: NEXT_PUBLIC_CHAIN=sepolia, injected only, explorer links
-- [ ] keys: fresh mnemonic, fund minimal ETH
-- [ ] deploy + bloxchain bootstrap on Sepolia, commit sepolia.json + sepolia.accounts.json
-- [ ] ENS: wait for paycall.eth, unwrap if wrapped, setOwner(registry) + init
-- [ ] make check (anvil) + make check-live (Groq) green; README live section
+- [x] contracts: approval/ruling windows via constructor (env at deploy), registry.setWriter (orchestrator != deployer)
+- [x] Deploy.s.sol: DEPLOY_NAME json, MNEMONIC for test-token mints, ENS init only if parent owned
+- [x] getLogs chunked to 10 blocks (Alchemy free tier): api indexer, resolver poll
+- [x] MNEMONIC env everywhere (anvil default); bloxchain clone gas from catalog on Sepolia
+- [x] infra: ENV=sepolia (SEPOLIA_* -> unprefixed), PORT_OFFSET, make deploy-live / live / check-live; e2e waits real time on live
+- [x] client: NEXT_PUBLIC_CHAIN=sepolia, injected only, explorer links
+- [x] keys: fresh mnemonic, fund minimal ETH
+- [x] deploy + bloxchain bootstrap on Sepolia, commit sepolia.json + sepolia.accounts.json
+- [x] ENS: paycall.eth is ENSv2 -> setSubregistry(token, registry-owned UserRegistry); per-agent PermissionedResolver w/ EAC; UR reads
+- [x] make check (anvil) + make check-live (Groq) green; README live section
+
+### Review
+- check (anvil, PORT_OFFSET=20000) 10/10, check-live (Sepolia, Groq) 10/10. forge 8/8.
+- Sepolia gas quirks: creates ~5x local sim -> `--skip-simulation`; cloneBlox ~77M gas; receipts need 600s timeout.
+- Spend: deployer -0.0501 ETH (0.05 parked in 10 funded EOAs, ~0.0013 burned). Deployer left 0.4499.
+- Not done: Etherscan verify (no ETHERSCAN_API_KEY); ENS app subname display unchecked (no browser); `cast resolve-name` legacy-only.
