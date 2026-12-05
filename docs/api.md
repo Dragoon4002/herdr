@@ -199,3 +199,85 @@ Migrations embedded in `services/db/migrations`, applied by api and orchestrator
 `agents` (registry + ENS cache), `tasks` (onchain mirror + spec + orchestrator status/plan/split/txs, planner/model),
 `stages` (plan + outputs + scores), `events` (unique `tx, log_index`), `metatx`, `cursors` (indexer position).
 Indexer resumes from its cursor minus 12 blocks and drops stored logs a rescan no longer returns (reorgs).
+
+## Runner
+
+Go service `services/cmd/runner`, port `8083 + PORT_OFFSET` (`RUNNER_PORT`). Hosted-agent sessions, env injection, A2A gateway.
+Same conventions as above. Bearer = `Authorization: Bearer <token>` (or `?token=` for EventSource).
+
+### `POST /auth/nonce`
+```json
+{"nonce": "9f2c...", "message": "paycall:9f2c..."}
+```
+Single use, valid 5 min.
+
+### `POST /auth`
+```json
+{"address": "0x...", "nonce": "9f2c...", "signature": "0x<65 bytes, EIP-191 personal_sign of message>"}
+```
+-> `{"token": "...", "expiresAt": "...", "address": "0x..."}` (1 h). 401 on unknown/expired/reused nonce or signer mismatch.
+
+### `GET /hosted-agents`
+```json
+[{"agentId": 1, "name": "researcher.agents.paycall.eth", "label": "researcher", "image": "paycall/researcher:dev",
+  "pricePerHour": "1000000", "hirerEnvKeys": ["RESEARCH_TOPIC_HINT"]}]
+```
+Never returns env values.
+
+### `POST /hosted-agents` (bearer = registry owner of `agentId`)
+```json
+{"agentId": 1, "image": "paycall/researcher:dev", "hirerEnvKeys": ["RESEARCH_TOPIC_HINT"],
+ "devEnv": {"LLM_API_KEY": "..."}, "pricePerHour": "1000000"}
+```
+Upsert. `devEnv` is AES-256-GCM encrypted with `PAYCALL_ENV_KEY`; omit it to keep the stored one. `pricePerHour` comes from
+`AgentRegistry.pricePerHour` when the registry has it (the body value is used only otherwise). Env names `[A-Za-z_][A-Za-z0-9_]*`;
+`PAYCALL_*` is reserved. 403 if the caller is not the owner.
+`image`: any ref Lightsail can pull (public registries), or a local image the runner host pushes (`IMAGE_PUSH`).
+Container contract: listen on 8080, public `GET /.well-known/agent-card.json` (health check), require `Bearer $PAYCALL_SESSION_TOKEN` elsewhere.
+
+### `POST /sessions` (bearer = hirer)
+```json
+{"sessions": [{"sessionId": 12, "env": {"RESEARCH_TOPIC_HINT": "rollups"}}, {"sessionId": 13}]}
+```
+`sessionId` = `Billing.open` result. Billing deployed: the session must be open onchain and its `hirer` = caller, and `agentId` is
+taken from it. No Billing in the deployments json (dev): give `agentId`; `sessionId` is optional and allocated if missing.
+`env` keys must be in the agent's `hirerEnvKeys` (else 400); stored encrypted and deleted when the session ends.
+Sessions in one request are peers. Each sandbox gets
+`PAYCALL_PEERS='[{"name":"writer","url":"<gateway url>","token":"<own session token>"}]'`.
+-> `202` with the sessions (`status: provisioning`). 409 if the id exists, 503 at `PAYCALL_MAX_SANDBOXES` live sandboxes.
+
+Session shape:
+```json
+{"id": 12, "agentId": 1, "hirer": "0x...", "status": "running", "serviceName": "paycall-anvil0-s12",
+ "gatewayUrl": "http://127.0.0.1:8083/sessions/12/a2a", "cardUrl": ".../sessions/12/a2a/.well-known/agent-card.json",
+ "peers": [13], "createdAt": "...", "startedAt": "...", "stoppedAt": null, "charged": "1000000", "error": null}
+```
+`status`: `provisioning running stopping closed failed`. `charged` = onchain `Billing.charged` (USDC 6 dp).
+
+### `GET /sessions[?hirer=0x..]` (bearer)
+The caller's sessions. `hirer` must be the caller (else 403).
+
+### `GET /sessions/{id}` (bearer = hirer)
+One session; 403 if it belongs to someone else.
+
+### `POST /sessions/{id}/stop` (bearer = hirer)
+`202` with `status: stopping`. The runner deletes the sandbox, calls `Billing.close` (final charge + refund) and wipes the hirer env,
+then sets `closed`. 409 if not live.
+
+### `GET /sessions/{id}/events` (bearer = hirer)
+SSE `event: status` with the session shape on every change; ends at `closed`/`failed`.
+
+### `/sessions/{id}/a2a/*` (gateway)
+Reverse proxy to the sandbox (`/sessions/12/a2a/a2a/jsonrpc` -> `<sandbox>/a2a/jsonrpc`). Auth: the hirer's bearer, or the
+`PAYCALL_SESSION_TOKEN` of another running session of the same hirer (peer calls). The caller's credentials are replaced
+with `Authorization: Bearer <session token>`. `GET .../.well-known/agent-card.json` is public, and absolute URLs in it are
+rewritten to the gateway. 409 unless `running`.
+
+### `GET /health`
+`{"ok": true, "billing": true}`. `billing` = a Billing address is configured.
+
+Env: `PAYCALL_ENV_KEY` (required, 32 bytes hex), `AWS_PROFILE`/`AWS_REGION` (us-east-1), `LIGHTSAIL_POWER` (nano),
+`SANDBOX` (`lightsail` | `docker`), `SANDBOX_PREFIX` (infra/env.sh: `paycall-<env><offset>-s`), `PAYCALL_MAX_SANDBOXES` (5),
+`BILLING_TICK` (1h), `BILLER_KEY` (default anvil mnemonic #17), `RUNNER_PUBLIC_URL`, `IMAGE_PUSH` (`lightsailctl` | registry prefix),
+`DEPLOYMENTS`, `RPC_URL`, `DATABASE_URL`.
+Storage: `hosted_agents`, `sessions`, `session_env` (migration `002_hosted.sql`).

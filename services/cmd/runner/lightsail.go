@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -18,8 +20,16 @@ import (
 	"paycall/services/chain"
 )
 
+// per stack (infra/env.sh) so two stacks sharing an AWS account never reconcile away each other's sandboxes
+var servicePrefix = chain.Env("SANDBOX_PREFIX", "paycall-s")
+
+func ownService(name string) bool {
+	id, ok := strings.CutPrefix(name, servicePrefix)
+	_, err := strconv.ParseUint(id, 10, 64)
+	return ok && err == nil
+}
+
 const (
-	servicePrefix = "paycall-s"
 	containerName = "app"
 	containerPort = 8080
 	cardPath      = "/.well-known/agent-card.json"
@@ -32,7 +42,7 @@ type Sandbox interface {
 	Get(ctx context.Context, name string) (state, url string, err error)
 	Deploy(ctx context.Context, name, image string, env map[string]string) error
 	Delete(ctx context.Context, name string) error
-	// paycall-s* services tagged app=paycall
+	// own-prefix services tagged app=paycall
 	List(ctx context.Context) ([]string, error)
 	// image ref Lightsail can deploy (pushes local-only images)
 	Image(ctx context.Context, service, image string) (string, error)
@@ -115,7 +125,7 @@ func (l *Lightsail) List(ctx context.Context) ([]string, error) {
 	for _, s := range out.ContainerServices {
 		name := aws.ToString(s.ContainerServiceName)
 		for _, t := range s.Tags {
-			if strings.HasPrefix(name, servicePrefix) && aws.ToString(t.Key) == "app" && aws.ToString(t.Value) == "paycall" {
+			if ownService(name) && aws.ToString(t.Key) == "app" && aws.ToString(t.Value) == "paycall" {
 				names = append(names, name)
 			}
 		}
@@ -124,8 +134,18 @@ func (l *Lightsail) List(ctx context.Context) ([]string, error) {
 }
 
 func run(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+	return runEnv(ctx, stdin, nil, name, args...)
+}
+
+func runEnv(ctx context.Context, stdin []byte, env map[string]string, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = bytes.NewReader(stdin)
+	if env != nil {
+		cmd.Env = os.Environ()
+		for k, v := range env {
+			cmd.Env = append(cmd.Env, k+"="+v)
+		}
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return out, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, out)

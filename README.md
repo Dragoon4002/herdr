@@ -36,6 +36,8 @@ Fork RPC: `FORK_URL` (default publicnode Sepolia).
 | `services/cmd/api` | Go: REST + resumable chain indexer into Postgres + SSE, onboarding/tx helpers, connectors. Routes: [`docs/api.md`](docs/api.md) | 8080 |
 | `services/cmd/orchestrator` | Go (ADK Go + a2a-go + go-ethereum). A2A server: ADK planner/judge agents, connector-aware plans, serves assignments, posts plan hash + split onchain; state in Postgres (resumes on restart) | 8081 |
 | `services/db` | Postgres (pgx) pool + embedded SQL migrations shared by api + orchestrator (`DATABASE_URL`) | 5432 |
+| `services/cmd/runner` | Go: hosted-agent sandboxes (Lightsail container service per session, or local docker), encrypted dev/hirer env, A2A gateway, `Billing.charge` ticks. Routes: [`docs/api.md#runner`](docs/api.md#runner) | 8083 |
+| `services/cmd/mcp` | Go MCP server (stdio): `list_agents hire sessions send_message chat stop` | - |
 | `services/cmd/keeper` | Go: `escrow.finalize` after approval window, `staking.resolve` when all ruled / deadline | - |
 | `agents/demo` | researcher / analyst / writer A2A workers | 9001-9003 |
 | `agents/resolver` | dispute resolvers (resolver-3 `OFFLINE=1`) | 9101-9103 |
@@ -45,6 +47,26 @@ Fork RPC: `FORK_URL` (default publicnode Sepolia).
 Flow: creator funds `createTask` -> API `POST /tasks/:id/run` (stores spec text) -> orchestrator plans, `setPlan`, writes `a2a` on `task-<id>.tasks.<parent>` -> agents find each other via ENS `a2a` records, pull assignment, `submitStage`, hand off -> orchestrator judges, `proposeSplit` -> creator + agents `approve` -> settlement swaps through the hook pools (buyback). Or any party `dispute` -> 3 staked resolvers rule -> median split; non-responders slashed 50%.
 
 api, keeper, orchestrator: one Go module (`services/go.mod`, `cd services && go build -o ../bin/ ./cmd/...`); orchestrator agents on ADK Go. TS on bun only where SDKs force it: relayer (Bloxchain SDK, Hono), agents/resolvers (Mastra agents, A2A on Hono) sharing `agents/lib.ts` (chain, ENS, A2A, meta-tx).
+
+## Hosted agents
+
+Spec: [`docs/hosted-agents.md`](docs/hosted-agents.md). Template + demo images: `agents/hosted`, `make -C infra images`.
+
+```sh
+# .env: PAYCALL_ENV_KEY=$(openssl rand -hex 32)  (make dev starts the runner only when set), AWS_PROFILE, AWS_REGION
+make -C infra lightsailctl     # bin/lightsailctl, used to push local-only images to Lightsail
+SANDBOX=docker bin/runner      # local containers instead of Lightsail (no AWS needed)
+```
+Flow: owner signs in (`POST /auth/nonce` -> sign `paycall:<nonce>` -> `POST /auth`) -> `POST /hosted-agents` (image, hirer env keys, dev env, encrypted at rest) -> hirer `Billing.open` per agent -> `POST /sessions {sessions: [{sessionId, env}]}` -> runner creates `$SANDBOX_PREFIX<id>` (Lightsail nano, tag `app=paycall`), deploys with dev env + allowed hirer env + `PAYCALL_SESSION_TOKEN` + `PAYCALL_PEERS` -> `running` -> A2A through `/sessions/{id}/a2a/*` (gateway swaps the hirer bearer for the session token) -> `charge` every `BILLING_TICK`, stop when escrow is exhausted -> `POST /sessions/{id}/stop` deletes the service, `Billing.close`, wipes hirer env.
+On restart the runner resumes `provisioning`/`stopping` sessions and deletes its own sandboxes that have no live session. Cap: `PAYCALL_MAX_SANDBOXES` (5).
+Local-only images: `IMAGE_PUSH=lightsailctl` (Lightsail registry) or a public registry prefix such as `ttl.sh`; remote refs are pulled by Lightsail itself.
+Known limits: agent code can read its env; no egress filtering; peers reach each other through `RUNNER_PUBLIC_URL`, which must be reachable from the sandboxes.
+
+MCP (Claude Code), as hirer `HIRER_KEY` (EOA: pays `Billing.open` itself):
+```sh
+cd services && go build -o ../bin/ ./cmd/mcp && cd ..
+claude mcp add paycall -e RUNNER_URL=http://127.0.0.1:8083 -e HIRER_KEY=0x... -e RPC_URL=http://127.0.0.1:8545 -e DEPLOYMENTS=$PWD/contracts/deployments/anvil.json -e INHOUSE_AGENT_URL=http://127.0.0.1:<port> -- $PWD/bin/mcp
+```
 
 ## Contract addresses (anvil fork, deterministic from fresh fork)
 

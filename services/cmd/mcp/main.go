@@ -19,7 +19,6 @@ import (
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
-	"github.com/a2aproject/a2a-go/v2/a2aclient/agentcard"
 	"github.com/ethereum/go-ethereum/accounts"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -115,29 +114,47 @@ func (a authTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func text(parts []*a2a.Part) string {
-	var b strings.Builder
+	out := []string{}
 	for _, p := range parts {
 		if s := p.Text(); s != "" {
-			b.WriteString(s)
-		} else if d := p.Data(); d != nil {
-			j, _ := json.Marshal(d)
-			b.Write(j)
+			out = append(out, s)
 		}
 	}
-	return b.String()
+	if len(out) == 0 {
+		for _, p := range parts {
+			if d := p.Data(); d != nil {
+				j, _ := json.Marshal(d)
+				out = append(out, string(j))
+			}
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func sendMessage(ctx context.Context, id int64, msg string) (string, error) {
 	hc := &http.Client{Transport: authTransport{ctx}, Timeout: 5 * time.Minute}
-	card, err := agentcard.NewResolver(hc).Resolve(ctx, fmt.Sprintf("%s/sessions/%d/a2a%s", runner, id, cardPath))
+	return a2aSend(ctx, fmt.Sprintf("%s/sessions/%d/a2a%s", runner, id, cardPath), hc, msg)
+}
+
+// Reads only the JSON-RPC interface from the card: a2a-go's full card parser rejects some a2a-js cards
+// (oneof securitySchemes serialized as {scheme: {$case}}).
+func a2aSend(ctx context.Context, cardURL string, hc *http.Client, msg string) (string, error) {
+	if hc == nil {
+		hc = &http.Client{Timeout: 5 * time.Minute}
+	}
+	if !strings.HasSuffix(cardURL, ".json") {
+		cardURL = strings.TrimSuffix(cardURL, "/") + cardPath
+	}
+	cres, err := hc.Get(cardURL)
 	if err != nil {
 		return "", err
 	}
-	return a2aSend(ctx, card, hc, msg)
-}
-
-func a2aSend(ctx context.Context, card *a2a.AgentCard, hc *http.Client, msg string) (string, error) {
-	c, err := a2aclient.NewFromCard(ctx, card, a2aclient.WithJSONRPCTransport(hc))
+	defer cres.Body.Close()
+	var card struct{ SupportedInterfaces []*a2a.AgentInterface }
+	if err := json.NewDecoder(cres.Body).Decode(&card); err != nil {
+		return "", fmt.Errorf("card %s: %d %w", cardURL, cres.StatusCode, err)
+	}
+	c, err := a2aclient.NewFromEndpoints(ctx, card.SupportedInterfaces, a2aclient.WithJSONRPCTransport(hc))
 	if err != nil {
 		return "", err
 	}
@@ -258,11 +275,7 @@ func chat(ctx context.Context, msg string) (string, error) {
 	if u == "" {
 		return "", errors.New("INHOUSE_AGENT_URL not set")
 	}
-	card, err := agentcard.DefaultResolver.Resolve(ctx, u)
-	if err != nil {
-		return "", err
-	}
-	return a2aSend(ctx, card, nil, msg)
+	return a2aSend(ctx, u, nil, msg)
 }
 
 type IDIn struct {

@@ -15,6 +15,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -248,7 +249,8 @@ func hire(r *http.Request) (int, any) {
 				return httpErr{400, fmt.Sprintf("agent %d: %v", it.AgentID, err)}
 			}
 			if billing == nil && it.SessionID == 0 {
-				tx.QueryRow(ctx, `select coalesce(max(id), 0) + 1 from sessions`).Scan(&b.Sessions[i].SessionID)
+				// rows are inserted after this loop, so max(id) alone would hand every item the same id
+				tx.QueryRow(ctx, `select greatest(coalesce(max(id), 0), $1::bigint) + 1 from sessions`, slices.Max(append([]int64{0}, ids...))).Scan(&b.Sessions[i].SessionID)
 			}
 			ids = append(ids, b.Sessions[i].SessionID)
 		}
@@ -459,11 +461,11 @@ func main() {
 	}
 	port := chain.Env("RUNNER_PORT", "8083")
 	publicURL = strings.TrimSuffix(chain.Env("RUNNER_PUBLIC_URL", "http://127.0.0.1:"+port), "/")
-	ls, err := newLightsail(ctx)
-	if err != nil {
+	if chain.Env("SANDBOX", "lightsail") == "docker" {
+		sb = Docker{}
+	} else if sb, err = newLightsail(ctx); err != nil {
 		panic(err)
 	}
-	sb = ls
 	if err := startup(ctx); err != nil {
 		panic(fmt.Sprint("reconcile: ", err))
 	}
