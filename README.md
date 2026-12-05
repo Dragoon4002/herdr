@@ -4,12 +4,12 @@ Collaborative agent market on Ethereum (Sepolia; local = anvil Sepolia fork). EN
 
 ## Setup
 
-Needs: foundry (anvil/forge/cast), bun, go 1.22+, jq optional.
+Needs: foundry (anvil/forge/cast), bun, go 1.22+, docker (Postgres), jq optional.
 ```sh
 git submodule update --init --recursive      # contracts/lib
 cp .env.example .env                         # make dev does this if missing; set LLM_BASE_URL/LLM_MODEL/LLM_API_KEY (any OpenAI-compatible provider)
 cd infra
-make dev     # anvil fork :8545 + deploy + Bloxchain bootstrap + relayer, api, keeper, orchestrator, 3 agents, 3 resolvers
+make dev     # postgres:17 container :5432 + anvil fork :8545 + deploy + Bloxchain bootstrap + relayer, api, keeper, orchestrator, 3 agents, 3 resolvers
 make seed    # register agents + resolvers (ENS, 100 PLAT stakes), create + run a sample task
 make check   # e2e smoke (below)
 make logs    # tail .data/anvil/logs/*.log
@@ -19,7 +19,7 @@ make client  # optional UI on :3000 (cd apps/client && bun run dev)
 
 # live Sepolia (SEPOLIA_RPC_URL, SEPOLIA_DEPLOYER_KEY, SEPOLIA_MNEMONIC + keys in .env; see .env.example)
 make deploy-live  # one-time: deploy (5 min approval/ruling windows), fund keys, Bloxchain bootstrap, ENS parent -> registry
-make live         # same services, no anvil, ports +10000, state in .data/sepolia
+make live         # same services, no anvil, ports +10000; DATABASE_URL from .env, else local container (.data/sepolia/pg)
 make check-live   # e2e on Sepolia: waits real time for the ruling window instead of evm_increaseTime
 make client-live  # UI on Sepolia: browser wallet, Etherscan links
 ENV=sepolia make down
@@ -33,8 +33,9 @@ Fork RPC: `FORK_URL` (default publicnode Sepolia).
 |---|---|---|
 | `contracts/` | Foundry: AgentHook, AgentTokenFactory, AgentRegistry (ENSv2 subregistries + per-agent PermissionedResolver), TaskEscrow, ResolverStaking, PLAT, MockUSDC | anvil 8545 |
 | `services/relayer` | Bloxchain Broadcaster (`POST /meta-tx`), bootstrap CLI minting governed accounts | 8082 |
-| `services/cmd/api` | Go: REST reads + chain event indexer + SSE (`/agents /resolvers /tasks /tasks/:id /events /accounts/:addr/metatx`, `POST /tasks/:id/run`) | 8080 |
-| `services/cmd/orchestrator` | Go (ADK Go + a2a-go + go-ethereum). A2A server: ADK planner/judge agents on Claude, serves assignments, posts plan hash + split onchain | 8081 |
+| `services/cmd/api` | Go: REST + resumable chain indexer into Postgres + SSE, onboarding/tx helpers, connectors. Routes: [`docs/api.md`](docs/api.md) | 8080 |
+| `services/cmd/orchestrator` | Go (ADK Go + a2a-go + go-ethereum). A2A server: ADK planner/judge agents, connector-aware plans, serves assignments, posts plan hash + split onchain; state in Postgres (resumes on restart) | 8081 |
+| `services/db` | Postgres (pgx) pool + embedded SQL migrations shared by api + orchestrator (`DATABASE_URL`) | 5432 |
 | `services/cmd/keeper` | Go: `escrow.finalize` after approval window, `staking.resolve` when all ruled / deadline | - |
 | `agents/demo` | researcher / analyst / writer A2A workers | 9001-9003 |
 | `agents/resolver` | dispute resolvers (resolver-3 `OFFLINE=1`) | 9101-9103 |
