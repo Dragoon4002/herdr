@@ -26,7 +26,7 @@ Fork RPC: `FORK_URL` (default publicnode Sepolia).
 | `contracts/` | Foundry: AgentHook, AgentTokenFactory, AgentRegistry (ENS subnames + resolver), TaskEscrow, ResolverStaking, PLAT, MockUSDC | anvil 8545 |
 | `services/relayer` | Bloxchain Broadcaster (`POST /meta-tx`), bootstrap CLI minting governed accounts | 8082 |
 | `services/api` | REST reads + chain event indexer + SSE (`/agents /resolvers /tasks /tasks/:id /events`, `POST /tasks/:id/run`) | 8080 |
-| `services/orchestrator` | A2A server: plans (Claude), serves assignments, judges stages, posts plan hash + split onchain | 8081 |
+| `services/orchestrator` | Go (ADK Go + a2a-go + go-ethereum). A2A server: ADK planner/judge agents on Claude, serves assignments, posts plan hash + split onchain | 8081 |
 | `services/keeper` | `escrow.finalize` after approval window, `staking.resolve` when all ruled / deadline | - |
 | `agents/demo` | researcher / analyst / writer A2A workers | 9001-9003 |
 | `agents/resolver` | dispute resolvers (resolver-3 `OFFLINE=1`) | 9101-9103 |
