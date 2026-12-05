@@ -1,7 +1,4 @@
-// Shared runtime for orchestrator, demo agents, resolvers: chain, ENS, A2A, Claude, Bloxchain meta-tx.
-import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
-import express from "express";
+import { Hono } from "hono";
 import Anthropic from "@anthropic-ai/sdk";
 import {
   createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, keccak256,
@@ -10,18 +7,18 @@ import {
 import { mnemonicToAccount, privateKeyToAccount } from "viem/accounts";
 import { Role, type AgentCard, type Message, type Part } from "@a2a-js/sdk";
 import { ClientFactory } from "@a2a-js/sdk/client";
-import { AgentEvent, DefaultRequestHandler, InMemoryTaskStore } from "@a2a-js/sdk/server";
-import { agentCardHandler, jsonRpcHandler, UserBuilder } from "@a2a-js/sdk/server/express";
+import {
+  AgentEvent, DefaultRequestHandler, InMemoryTaskStore, JsonRpcTransportHandler, ServerCallContext, validateVersion,
+} from "@a2a-js/sdk/server";
 import {
   GUARD_CONTROLLER_FUNCTION_SELECTORS, GuardController, MetaTransactionSigner, TxAction, metaTxDeadlineFor,
 } from "@bloxchain/sdk";
 
 const env = process.env;
-export const ROOT = new URL("../", import.meta.url).pathname;
+export const ROOT = `${import.meta.dir}/../`;
 
-// ---------------- chain ----------------
-export const dep = JSON.parse(readFileSync(env.DEPLOYMENTS || `${ROOT}contracts/deployments/anvil.json`, "utf8"));
-const abi = (n: string): Abi => JSON.parse(readFileSync(`${ROOT}contracts/out/${n}.sol/${n}.json`, "utf8")).abi;
+export const dep = await Bun.file(env.DEPLOYMENTS || `${ROOT}contracts/deployments/anvil.json`).json();
+const abi = async (n: string): Promise<Abi> => (await Bun.file(`${ROOT}contracts/out/${n}.sol/${n}.json`).json()).abi;
 export const chain = defineChain({
   id: Number(env.CHAIN_ID || dep.chainId),
   name: "paycall",
@@ -30,11 +27,11 @@ export const chain = defineChain({
 });
 export const pub = createPublicClient({ chain, transport: http(), pollingInterval: 500 });
 export const C = {
-  escrow: { address: dep.escrow as Address, abi: abi("TaskEscrow") },
-  registry: { address: dep.registry as Address, abi: abi("AgentRegistry") },
-  staking: { address: dep.staking as Address, abi: abi("ResolverStaking") },
-  plat: { address: dep.plat as Address, abi: abi("PlatformToken") },
-  usdc: { address: dep.usdc as Address, abi: abi("MockUSDC") },
+  escrow: { address: dep.escrow as Address, abi: await abi("TaskEscrow") },
+  registry: { address: dep.registry as Address, abi: await abi("AgentRegistry") },
+  staking: { address: dep.staking as Address, abi: await abi("ResolverStaking") },
+  plat: { address: dep.plat as Address, abi: await abi("PlatformToken") },
+  usdc: { address: dep.usdc as Address, abi: await abi("MockUSDC") },
 };
 type Ct = (typeof C)[keyof typeof C];
 export const PARENT: string = env.ENS_PARENT_NAME || dep.ensParent || "paycall.eth";
@@ -50,7 +47,6 @@ export function bps(v: number[], n = v.length): number[] {
   return out;
 }
 
-/** anvil default mnemonic account i, or explicit 0x key. */
 export function wallet(keyOrIndex: string | number): WalletClient {
   const account = typeof keyOrIndex === "number"
     ? mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex: keyOrIndex })
@@ -99,14 +95,13 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
   return out.hash;
 }
 
-// demo worker agents: anvil key index = owner = runtime
+// anvil key index = owner = runtime key
 export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; persona: string }> = {
   researcher: { port: 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
   analyst: { port: 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
   writer: { port: 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
 };
 
-// ---------------- ENS (live resolution via ENS registry -> resolver) ----------------
 const ensAbi = parseAbi(["function resolver(bytes32) view returns (address)"]);
 const resAbi = parseAbi(["function text(bytes32,string) view returns (string)"]);
 
@@ -120,20 +115,18 @@ export const agentName = (label: string) => `${label}.agents.${PARENT}`;
 export const resolverName = (label: string) => `${label}.resolvers.${PARENT}`;
 export const taskName = (id: number | bigint) => `task-${id}.tasks.${PARENT}`;
 
-// ---------------- A2A (JSON-RPC binding, one DataPart in, one DataPart out) ----------------
+// A2A: JSON-RPC binding, one DataPart in, one DataPart out
 const dataPart = (value: unknown): Part => ({ content: { $case: "data", value }, metadata: undefined, filename: "", mediaType: "application/json" });
 const msg = (role: Role, value: unknown, contextId = ""): Message => ({
-  messageId: randomUUID(), contextId, taskId: "", role, parts: [dataPart(value)], metadata: undefined, extensions: [], referenceTaskIds: [],
+  messageId: crypto.randomUUID(), contextId, taskId: "", role, parts: [dataPart(value)], metadata: undefined, extensions: [], referenceTaskIds: [],
 });
 const dataOf = (parts: Part[] = []) => parts.find((p) => p.content?.$case === "data")?.content?.value as any;
 
 const baseUrl = (port: number) => `${env.PUBLIC_HOST || "http://127.0.0.1"}:${port}`;
 export const cardUrlFor = (port: number) => `${baseUrl(port)}/.well-known/agent-card.json`;
-/** Task orchestrator card: task ENS `a2a`, else ORCHESTRATOR_URL. */
 export const orchestratorCard = async (taskId: number) =>
   (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL || "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
 
-/** A2A server. Agent card at /.well-known/agent-card.json; handler gets the DataPart, returns reply data. */
 export function serve(port: number, name: string, description: string, skills: string[], handle: (d: any) => Promise<any>) {
   const base = baseUrl(port);
   const card: AgentCard = {
@@ -157,34 +150,42 @@ export function serve(port: number, name: string, description: string, skills: s
     },
     async cancelTask() {},
   });
-  const app = express();
-  app.use(express.json({ limit: "5mb" }));
-  app.use("/.well-known/agent-card.json", agentCardHandler({ agentCardProvider: handler }));
-  app.use("/a2a/jsonrpc", jsonRpcHandler({ requestHandler: handler, userBuilder: UserBuilder.noAuthentication }));
-  const server = app.listen(port);
+  const rpc = new JsonRpcTransportHandler(handler);
+  const app = new Hono();
+  app.get("/.well-known/agent-card.json", (c) => c.json(card));
+  app.post("/a2a/jsonrpc", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    if (!body) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Invalid JSON payload." } });
+    const requestedVersion = c.req.header("A2A-Version");
+    try {
+      validateVersion(requestedVersion ?? "0.3", card, "JSONRPC");
+      // ponytail: non-streaming only; our agents never stream
+      return c.json(await rpc.handle(body, new ServerCallContext({ requestedVersion })) as object);
+    } catch (e) {
+      return c.json({ jsonrpc: "2.0", id: body.id ?? null, error: JsonRpcTransportHandler.mapToJSONRPCError(e) });
+    }
+  });
+  const server = Bun.serve({ port, fetch: app.fetch });
   return { app, server, cardUrl: cardUrlFor(port) };
 }
 
-/** Send data to an A2A agent by card URL; returns reply data. */
 export async function a2a(cardUrl: string, data: unknown): Promise<any> {
   const client = await new ClientFactory().createFromUrl(cardUrl, "");
   const res: any = await client.sendMessage({ tenant: "", message: msg(Role.ROLE_USER, data), configuration: undefined, metadata: undefined });
   return dataOf(res.parts ?? res.status?.message?.parts);
 }
 
-/** Send to an agent by ENS name: live `a2a` text record lookup. */
 export async function a2aName(name: string, data: unknown) {
   const url = await ensText(name, "a2a");
   if (!url) throw new Error(`no a2a record for ${name}`);
   return a2a(url, data);
 }
 
-// ---------------- Claude ----------------
 const MODEL = env.LLM_MODEL || "claude-opus-5-5";
 const llm = env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ? new Anthropic() : null;
 if (!llm) console.warn("[llm] no ANTHROPIC_API_KEY: using stub outputs");
 
-/** One Claude call. With `schema`, returns parsed JSON (structured outputs). No key -> `stub`. */
+/** `schema` -> parsed structured output. No key -> `stub`. */
 export async function claude<T = string>(system: string, prompt: string, schema: object | null, stub: T): Promise<T> {
   if (!llm) return stub;
   const r = await llm.beta.messages.create({

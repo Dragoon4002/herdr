@@ -6,11 +6,12 @@
     "start": "bun src/server.ts",
     "bootstrap": "bun src/bootstrap.ts",
     "demo": "bun src/demo.ts",
-    "check": "tsc --noEmit --strict --target esnext --module esnext --moduleResolution bundler --resolveJsonModule --types bun --skipLibCheck src/*.ts"
+    "check": "tsc"
   },
   "dependencies": {
     "@bloxchain/contracts": "2.0.0",
     "@bloxchain/sdk": "2.0.2",
+    "hono": "^4.13.23",
     "viem": "^2.58.10"
   },
   "devDependencies": {
