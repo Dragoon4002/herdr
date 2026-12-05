@@ -39,7 +39,7 @@ contract TaskEscrow is Ownable, IUnlockCallback {
     uint256 public constant BUYBACK_BPS = 1500; // agent token buyback -> locked POL
     uint256 public constant PLAT_BPS = 500; // PLAT buyback -> treasury
     // remainder (5% + dust) -> resolver reward pool
-    uint256 public constant APPROVAL_WINDOW = 1 days;
+    uint256 public immutable approvalWindow;
     uint256 public constant MAX_AGENTS = 16;
 
     struct Task {
@@ -88,8 +88,10 @@ contract TaskEscrow is Ownable, IUnlockCallback {
         AgentRegistry registry_,
         IStaking staking_,
         address orchestrator_,
-        address owner_
+        address owner_,
+        uint256 approvalWindow_
     ) Ownable(owner_) {
+        approvalWindow = approvalWindow_;
         poolManager = pm;
         usdc = IERC20(usdc_);
         plat = plat_;
@@ -166,7 +168,7 @@ contract TaskEscrow is Ownable, IUnlockCallback {
         t.scores = scores;
         t.split = split;
         t.state = State.SplitProposed;
-        t.deadline = uint64(block.timestamp + APPROVAL_WINDOW);
+        t.deadline = uint64(block.timestamp + approvalWindow);
         emit SplitProposed(id, scores, split, t.deadline);
     }
 

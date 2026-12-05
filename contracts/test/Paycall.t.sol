@@ -51,8 +51,9 @@ contract PaycallTest is Test, Deployer {
 
     function setUp() public {
         ens = new MockENS();
-        d = _deployCore(new PoolManager(address(this)), address(ens), parentNode, "PLAT", address(this), orch, address(this));
+        d = _deployCore(new PoolManager(address(this)), address(ens), parentNode, "PLAT", address(this), orch, address(this), 1 days, 1 days);
         ens.setOwner(parentNode, address(d.registry));
+        d.registry.init(address(d.factory), address(d.escrow), address(d.staking));
         _finish(d);
         router = new PoolSwapTest(d.pm);
 

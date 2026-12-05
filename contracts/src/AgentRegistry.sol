@@ -104,6 +104,11 @@ contract AgentRegistry is Ownable {
         emit AgentRegistered(id, label, node, msg.sender, wallet, token, poolId);
     }
 
+    /// orchestrator writes task a2a records
+    function setWriter(address w, bool on) external onlyOwner {
+        writers[w] = on;
+    }
+
     /// insider set for hook lock
     function setOperator(uint256 id, address op, bool on) external {
         Agent storage a = _agents[id - 1];
