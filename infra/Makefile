@@ -4,7 +4,7 @@ ENV ?= anvil
 DATA = $(ROOT)/.data/$(ENV)
 .DEFAULT_GOAL := help
 
-.PHONY: help dev live deploy-live down logs seed check check-live client client-live
+.PHONY: help dev live deploy-live down logs seed check check-live client client-live images
 help: ## show this
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
@@ -38,3 +38,6 @@ client: ## run the client (not part of dev)
 
 client-live: ## client on Sepolia: browser wallet, Etherscan links
 	cd $(ROOT) && ENV=sepolia . infra/env.sh && cd apps/client && NEXT_PUBLIC_CHAIN=sepolia NEXT_PUBLIC_EXPLORER=https://sepolia.etherscan.io bun run dev
+
+images: ## build hosted demo agent images (linux/amd64 for Lightsail): paycall/researcher:dev, paycall/writer:dev
+	@for r in researcher writer; do docker buildx build --platform linux/amd64 --load --build-arg ROLE=$$r -t paycall/$$r:dev $(ROOT)/agents/hosted || exit 1; done
