@@ -51,3 +51,10 @@ All green. Hook address moved (comment edit -> bytecode metadata), deployments J
 - Sepolia gas quirks: creates ~5x local sim -> `--skip-simulation`; cloneBlox ~77M gas; receipts need 600s timeout.
 - Spend: deployer -0.0501 ETH (0.05 parked in 10 funded EOAs, ~0.0013 burned). Deployer left 0.4499.
 - Not done: Etherscan verify (no ETHERSCAN_API_KEY); ENS app subname display unchecked (no browser); `cast resolve-name` legacy-only.
+
+## Hosted agents (2026-12-05) — spec docs/hosted-agents.md
+- [ ] contracts: Billing.sol + registry pricePerHour + ENS image/price.hour/env.hirer records; Bloxchain hirer allowlist (wave 1)
+- [ ] agents/hosted template + demo images, `make images` (wave 1)
+- [ ] runner (Go): Lightsail lifecycle, encrypted envs, A2A gateway, billing ticks, Postgres sessions; MCP server (wave 1)
+- [ ] apps/client: register hosted agent, marketplace, hire (multi), chat, stop+pay (wave 2)
+- [ ] e2e: register image → hire 2 agents on Lightsail → chat → stop → paid on anvil (wave 2)
