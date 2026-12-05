@@ -131,7 +131,7 @@ function GovernedWallet({ wallet, runtime }: { wallet: Address; runtime: Address
       return { owner, broadcasters, timelock, roleInfo, fnRows }
     },
   })
-  const { data: rows } = useQuery({ queryKey: ['metatx', wallet], queryFn: () => api<MetaRow[]>(`/accounts/${wallet}/metatx`), retry: false })
+  const { data: rows, isError: apiDown } = useQuery({ queryKey: ['metatx', wallet], queryFn: () => api<MetaRow[]>(`/accounts/${wallet}/metatx`), retry: false })
 
   const fnName = (s: Hex) => g?.fnRows.find((f) => f.s === s)?.sig.split('(')[0] ?? s
   const grant = (s: Hex) => g?.roleInfo.flatMap((ro) => ro.perms.filter((p) => p.functionSelector === s).map((p) => `${ro.name}: ${actions(p.grantedActionsBitmap)}`))
@@ -187,7 +187,7 @@ function GovernedWallet({ wallet, runtime }: { wallet: Address; runtime: Address
             <span key="e" className="font-mono text-xs">{m.ok ? 'executed' : m.err}</span>,
             <TxLink key="t" hash={m.tx} explorer={explorer} />,
           ])}
-          empty={rows ? 'No meta-txs yet' : 'API offline'}
+          empty={apiDown ? 'API offline' : rows ? 'No meta-txs yet' : 'Loading…'}
         />
       </Panel>
     </div>
