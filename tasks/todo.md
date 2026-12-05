@@ -11,6 +11,6 @@
 - [ ] services: [x] relayer (TS, Bloxchain SDK), [x] orchestrator, api+indexer, keeper
 - [x] agents: 3 demo workers, 3 resolvers (1 offline)
 - [ ] infra: make dev
-- [ ] apps/client
+- [x] apps/client
 - [ ] FEEDBACK.md, README hook line refs
 - [ ] ponytail review + fixes
