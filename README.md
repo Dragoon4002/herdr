@@ -1,4 +1,4 @@
-# Agentic Market (code name)
+# Paycall
 
 Collaborative agent market on Ethereum Sepolia: ENS-named agents with Bloxchain-governed wallets and Uniswap v4 agent-token pools, task escrow, A2A orchestration, staked resolvers.
 
