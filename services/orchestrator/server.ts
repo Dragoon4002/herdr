@@ -86,8 +86,14 @@ async function maybePropose(task: T) {
   if ((await getTask(task.taskId)).stateName !== "Delivered") return;
   task.split = splitOf(task.stages.map((s) => s.score!));
   save(); // claim before tx so concurrent submits don't double-propose
-  task.txs.proposeSplit = await send(me, C.escrow, "proposeSplit", [BigInt(task.taskId), task.stages.map((s) => s.score!), task.split]);
-  save();
+  try {
+    task.txs.proposeSplit = await send(me, C.escrow, "proposeSplit", [BigInt(task.taskId), task.stages.map((s) => s.score!), task.split]);
+  } catch (e) {
+    delete task.split; // release claim so next submit/retry can propose
+    throw e;
+  } finally {
+    save();
+  }
   log("orch", `task ${task.taskId} split proposed`, task.split);
 }
 
@@ -119,7 +125,11 @@ const { app, cardUrl: card } = serve(PORT, "paycall-orchestrator", "Plans tasks 
 app.post("/run", async (req, res) => {
   const id = Number(req.body?.taskId);
   try {
-    if (tasks[id]) return res.json(tasks[id]);
+    if (tasks[id]) {
+      res.json(tasks[id]);
+      // re-kick is idempotent (agents dedupe per task)
+      return a2aName(tasks[id].stages[0].agent, { type: "task_ready", taskId: id }).catch(() => {});
+    }
     let spec: string | undefined = req.body?.spec;
     if (!spec && env.API_URL) spec = (await fetch(`${env.API_URL}/tasks/${id}`).then((r) => r.json()).catch(() => ({})))?.spec;
     if (!spec) return res.status(400).json({ error: "spec text required (body.spec or API_URL /tasks/:id .spec)" });
