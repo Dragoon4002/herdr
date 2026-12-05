@@ -12,8 +12,7 @@ import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {AgentToken} from "./AgentToken.sol";
 import {PoolLib} from "./PoolLib.sol";
 
-/// Deploys agent ERC20s and launches TOKEN/USDC dynamic-fee pools on AgentHook,
-/// seeded with single-sided token liquidity owned (and locked) by this factory.
+/// single-sided token liquidity, owned and locked by this factory
 contract AgentTokenFactory is Ownable, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
 
@@ -57,7 +56,7 @@ contract AgentTokenFactory is Ownable, IUnlockCallback {
         poolId = _launch(token, seed);
     }
 
-    /// Launch a pool for an existing token (PLAT). Pulls `amount` from caller.
+    /// existing token (PLAT); pulls `amount` from caller
     function launch(address token, uint256 amount) external onlyOwner returns (bytes32) {
         IERC20(token).transferFrom(msg.sender, address(this), amount);
         return _launch(token, amount);

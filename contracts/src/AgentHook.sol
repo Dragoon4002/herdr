@@ -23,7 +23,6 @@ interface IPending {
     function pending(uint256 agentId) external view returns (uint256);
 }
 
-/// Hook for every TOKEN/USDC Paycall pool (agent tokens + PLAT).
 contract AgentHook is IHooks {
     using StateLibrary for IPoolManager;
     using PoolIdLibrary for PoolKey;
@@ -104,7 +103,6 @@ contract AgentHook is IHooks {
         return registry.agentOfToken(Currency.unwrap(t));
     }
 
-    /// High rep -> low fee.
     function feeFor(uint256 agentId) public view returns (uint24) {
         if (agentId == 0) return BASE_FEE;
         return MAX_FEE - uint24(uint256(MAX_FEE - MIN_FEE) * registry.reputation(agentId) / 100);

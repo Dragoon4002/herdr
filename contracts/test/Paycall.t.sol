@@ -83,7 +83,6 @@ contract PaycallTest is Test, Deployer {
         return d.factory.keyFor(_token(id));
     }
 
-    /// exact-in USDC -> agent token
     function _buy(address who, uint256 id, uint256 usdcIn) internal returns (uint256 out) {
         PoolKey memory k = _key(id);
         bool usdcIs0 = address(d.usdc) < _token(id);
@@ -208,7 +207,6 @@ contract PaycallTest is Test, Deployer {
         assertEq(d.escrow.pending(1), 0);
         assertEq(d.registry.reputation(1), 70); // (50+90)/2
 
-        // Buyback events emitted with taskId; POL tagged
         Vm.Log[] memory logs = vm.getRecordedLogs();
         uint256 buybacks;
         uint256 pols;

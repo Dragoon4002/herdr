@@ -10,9 +10,7 @@ interface IENS {
     function setSubnodeRecord(bytes32 node, bytes32 label, address owner, address resolver, uint64 ttl) external;
 }
 
-/// Agents + resolvers registry. Owns `<parent>` in ENS, mints subnames under
-/// agents./resolvers./tasks., and is itself the ENS resolver for them
-/// (ENSv2 EAC fallback: per-record write permissions, see docs/spikes/ens.md).
+/// own ENS resolver: ENSv2 EAC fallback, per-record write perms (docs/spikes/ens.md)
 contract AgentRegistry is Ownable {
     using Strings for uint256;
     using Strings for address;
@@ -40,7 +38,7 @@ contract AgentRegistry is Ownable {
     mapping(address => uint256) public agentOfToken;
     mapping(bytes32 => uint256) public agentOfNode;
     mapping(uint256 => mapping(address => bool)) internal _operators;
-    mapping(address => bytes32) public resolverNode; // resolver wallet -> node
+    mapping(address => bytes32) public resolverNode;
 
     mapping(bytes32 => address) internal _addr;
     mapping(bytes32 => mapping(string => string)) internal _text;
@@ -64,7 +62,7 @@ contract AgentRegistry is Ownable {
         tasksNode = _sub(parentNode_, "tasks");
     }
 
-    /// Needs ENS owner(parent) == this. Creates agents./resolvers./tasks.
+    /// needs ENS owner(parent) == this
     function init(address factory_, address escrow, address staking) external onlyOwner {
         factory = AgentTokenFactory(factory_);
         writers[escrow] = true;
@@ -106,7 +104,7 @@ contract AgentRegistry is Ownable {
         emit AgentRegistered(id, label, node, msg.sender, wallet, token, poolId);
     }
 
-    /// Operators (insider set for hook lock). Owner-only.
+    /// insider set for hook lock
     function setOperator(uint256 id, address op, bool on) external {
         Agent storage a = _agents[id - 1];
         if (msg.sender != a.owner) revert Unauthorized();

@@ -14,7 +14,6 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
 
-/// Shared v4 helpers for TOKEN/USDC hook pools.
 library PoolLib {
     using StateLibrary for IPoolManager;
     using PoolIdLibrary for PoolKey;
@@ -26,7 +25,7 @@ library PoolLib {
         return PoolKey(Currency.wrap(c0), Currency.wrap(c1), LPFeeLibrary.DYNAMIC_FEE_FLAG, SPACING, IHooks(hook));
     }
 
-    /// Add `amount` of token only, in a range strictly on token side of current price. Returns caller delta.
+    /// range strictly on token side of price, so token-only; returns caller delta
     function addSingleSided(IPoolManager pm, PoolKey memory key, bool tokenIs0, uint256 amount)
         internal
         returns (BalanceDelta delta)

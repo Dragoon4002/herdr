@@ -98,7 +98,6 @@ contract Deploy is Script, Deployer {
         D memory d = _deployCore(IPoolManager(pmAddr), ens, parentNode, platSymbol, deployer, orchestrator, CREATE2);
         IENS(ens).setOwner(parentNode, address(d.registry));
         _finish(d);
-        // demo funds: USDC + PLAT to anvil accounts 0..9
         string memory mnemonic = "test test test test test test test test test test test junk";
         for (uint32 i; i < 10; i++) {
             address a = vm.addr(vm.deriveKey(mnemonic, i));

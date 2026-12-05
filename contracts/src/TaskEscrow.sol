@@ -18,7 +18,6 @@ interface IStaking {
     function openDispute(uint256 taskId, uint256 nAgents) external;
 }
 
-/// Task lifecycle + settlement through AgentHook pools.
 /// Funded -> Planned -> InProgress -> Delivered -> SplitProposed -> Settled | Disputed -> Resolved
 contract TaskEscrow is Ownable, IUnlockCallback {
     using Strings for uint256;

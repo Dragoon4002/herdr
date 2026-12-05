@@ -8,8 +8,6 @@ interface IEscrowResolve {
     function resolveDispute(uint256 id, uint16[] calldata split) external;
 }
 
-/// Resolvers stake 100 PLAT; 3 assigned per dispute; median split executes;
-/// non-responders slashed, slash + USDC reward pool share -> responders.
 contract ResolverStaking is Ownable {
     uint256 public constant STAKE = 100 ether;
     uint256 public constant RESOLVERS = 3;
@@ -56,7 +54,6 @@ contract ResolverStaking is Ownable {
         escrow = e;
     }
 
-    /// Stake or top up after a slash back to STAKE.
     function stake() external {
         uint256 need = STAKE - stakeOf[msg.sender];
         require(need > 0, "staked");
