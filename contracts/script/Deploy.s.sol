@@ -10,6 +10,11 @@ import {PlatformToken} from "../src/PlatformToken.sol";
 import {AgentHook} from "../src/AgentHook.sol";
 import {AgentTokenFactory} from "../src/AgentTokenFactory.sol";
 import {AgentRegistry} from "../src/AgentRegistry.sol";
+
+interface IENS {
+    function owner(bytes32 node) external view returns (address);
+    function setOwner(bytes32 node, address owner) external;
+}
 import {TaskEscrow, IStaking} from "../src/TaskEscrow.sol";
 import {ResolverStaking} from "../src/ResolverStaking.sol";
 
@@ -86,20 +91,12 @@ contract Deploy is Script, Deployer {
         address ens = vm.envOr("ENS_REGISTRY", SEPOLIA_ENS);
         bytes32 parentNode = vm.ensNamehash(parent);
 
+        // parent must be owned (unwrapped) by deployer; on anvil script/deploy-anvil.sh forces it
+        require(IENS(ens).owner(parentNode) == deployer, "deployer must own ENS parent");
+
         vm.startBroadcast(pk);
         D memory d = _deployCore(IPoolManager(pmAddr), ens, parentNode, platSymbol, deployer, orchestrator, CREATE2);
-        vm.stopBroadcast();
-
-        // anvil fork only: hand ENS parent to registry by writing ENSRegistry.records[node].owner (slot 0)
-        bytes32 slot = keccak256(abi.encode(parentNode, uint256(0)));
-        bytes32 val = bytes32(uint256(uint160(address(d.registry))));
-        vm.store(ens, slot, val); // local simulation
-        vm.rpc(
-            "anvil_setStorageAt",
-            string.concat('["', vm.toString(ens), '","', vm.toString(slot), '","', vm.toString(val), '"]')
-        );
-
-        vm.startBroadcast(pk);
+        IENS(ens).setOwner(parentNode, address(d.registry));
         _finish(d);
         // demo funds: USDC + PLAT to anvil accounts 0..9
         string memory mnemonic = "test test test test test test test test test test test junk";
