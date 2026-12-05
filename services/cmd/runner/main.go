@@ -155,6 +155,10 @@ func registerHosted(r *http.Request) (int, any) {
 	if a.Owner != me {
 		return errf(403, "agent %d is owned by %s", b.AgentID, a.Owner.Hex())
 	}
+	// onchain price is what Billing charges; the body value only counts on registries without pricePerHour
+	if p, err := chain.Read[*big.Int](registry, "pricePerHour", big.NewInt(b.AgentID)); err == nil {
+		b.PricePerHour = p.String()
+	}
 	if b.HirerEnvKeys == nil {
 		b.HirerEnvKeys = []string{}
 	}

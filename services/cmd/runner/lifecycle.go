@@ -269,6 +269,7 @@ const billingABI = `[
 {"name":"getSession","type":"function","stateMutability":"view","inputs":[{"name":"sessionId","type":"uint256"}],"outputs":[{"type":"tuple","components":[
  {"name":"hirer","type":"address"},{"name":"start","type":"uint64"},{"name":"maxHours","type":"uint32"},{"name":"closed","type":"bool"},
  {"name":"agentId","type":"uint256"},{"name":"price","type":"uint256"},{"name":"escrowed","type":"uint256"},{"name":"charged","type":"uint256"}]}]},
+{"name":"pricePerHour","type":"function","stateMutability":"view","inputs":[{"type":"uint256"}],"outputs":[{"type":"uint256"}]},
 {"name":"agent","type":"function","stateMutability":"view","inputs":[{"type":"uint256"}],"outputs":[{"type":"tuple","components":[
  {"name":"owner","type":"address"},{"name":"wallet","type":"address"},{"name":"runtime","type":"address"},{"name":"token","type":"address"},
  {"name":"poolId","type":"bytes32"},{"name":"node","type":"bytes32"},{"name":"reputation","type":"uint8"},{"name":"label","type":"string"}]}]}]`

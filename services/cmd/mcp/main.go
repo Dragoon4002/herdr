@@ -25,6 +25,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"paycall/services/chain"
@@ -132,6 +133,10 @@ func sendMessage(ctx context.Context, id int64, msg string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return a2aSend(ctx, card, hc, msg)
+}
+
+func a2aSend(ctx context.Context, card *a2a.AgentCard, hc *http.Client, msg string) (string, error) {
 	c, err := a2aclient.NewFromCard(ctx, card, a2aclient.WithJSONRPCTransport(hc))
 	if err != nil {
 		return "", err
@@ -161,6 +166,7 @@ const cardPath = "/.well-known/agent-card.json"
 var hireABI = func() abi.ABI {
 	a, err := abi.JSON(strings.NewReader(`[
 {"name":"approve","type":"function","inputs":[{"type":"address"},{"type":"uint256"}],"outputs":[{"type":"bool"}]},
+{"name":"pricePerHour","type":"function","stateMutability":"view","inputs":[{"type":"uint256"}],"outputs":[{"type":"uint256"}]},
 {"name":"open","type":"function","inputs":[{"type":"uint256"},{"type":"uint32"}],"outputs":[{"type":"uint256"}]}]`))
 	if err != nil {
 		panic(err)
@@ -168,18 +174,19 @@ var hireABI = func() abi.ABI {
 	return a
 }()
 
+var sessionOpened = crypto.Keccak256Hash([]byte("SessionOpened(uint256,uint256,address,uint256,uint32,uint256)"))
+
 type HireIn struct {
 	Agents []struct {
 		AgentID int64             `json:"agentId"`
 		Env     map[string]string `json:"env,omitempty" jsonschema:"hirer env; only the agent's hirerEnvKeys"`
 	} `json:"agents"`
-	Hours      uint32  `json:"hours,omitempty" jsonschema:"max hours escrowed per agent (default 1)"`
-	SessionIDs []int64 `json:"sessionIds,omitempty" jsonschema:"Billing session ids from Billing.open, same order as agents (onchain billing only)"`
+	Hours uint32 `json:"hours,omitempty" jsonschema:"max hours escrowed per agent (default 1)"`
 }
 
-// No Billing deployed: the runner allocates session ids. Otherwise the hirer's wallet must send approve + open
-// first (returned as calldata), then call hire again with the resulting sessionIds.
-// TODO(contracts): send via the hirer's Bloxchain governed account through the relayer once that path exists.
+// Onchain billing: HIRER_KEY's EOA approves USDC and calls Billing.open per agent, then hands the session ids to the runner.
+// No Billing deployed: the runner allocates session ids.
+// ponytail: plain EOA hirer; the governed-account path (Bloxchain meta-tx via relayer) is the web UI's, needs the TS SDK
 func hire(ctx context.Context, in HireIn) (any, error) {
 	if len(in.Agents) == 0 {
 		return nil, errors.New("agents required")
@@ -192,47 +199,70 @@ func hire(ctx context.Context, in HireIn) (any, error) {
 		return nil, err
 	}
 	items := []map[string]any{}
-	if health.Billing && len(in.SessionIDs) == 0 {
-		var dep struct{ Billing, Usdc common.Address }
-		b, err := os.ReadFile(chain.Env("DEPLOYMENTS", "contracts/deployments/anvil.json"))
-		if err != nil {
-			return nil, err
-		}
-		json.Unmarshal(b, &dep)
-		var agents []struct {
-			AgentID      int64
-			PricePerHour string
-		}
-		if err := call(ctx, "GET", "/hosted-agents", "", nil, &agents); err != nil {
-			return nil, err
-		}
-		txs := []map[string]string{}
-		for _, a := range in.Agents {
-			price := new(big.Int)
-			for _, h := range agents {
-				if h.AgentID == a.AgentID {
-					price.SetString(h.PricePerHour, 10)
-				}
-			}
-			approve, _ := hireABI.Pack("approve", dep.Billing, new(big.Int).Mul(price, big.NewInt(int64(in.Hours))))
-			open, _ := hireABI.Pack("open", big.NewInt(a.AgentID), in.Hours)
-			txs = append(txs, map[string]string{"to": dep.Usdc.Hex(), "data": hexutil.Encode(approve)},
-				map[string]string{"to": dep.Billing.Hex(), "data": hexutil.Encode(open)})
-		}
-		return map[string]any{"needsSignature": true, "txs": txs,
-			"next": "send these from the hirer wallet, then call hire again with sessionIds from the SessionOpened events"}, nil
-	}
-	if len(in.SessionIDs) > 0 && len(in.SessionIDs) != len(in.Agents) {
-		return nil, errors.New("sessionIds must match agents")
-	}
-	for i, a := range in.Agents {
+	for _, a := range in.Agents {
 		it := map[string]any{"agentId": a.AgentID, "env": a.Env}
-		if len(in.SessionIDs) > 0 {
-			it["sessionId"] = in.SessionIDs[i]
+		if health.Billing {
+			id, err := openSession(a.AgentID, in.Hours)
+			if err != nil {
+				return nil, fmt.Errorf("agent %d: %w", a.AgentID, err)
+			}
+			it["sessionId"] = id
 		}
 		items = append(items, it)
 	}
 	return authed(ctx, "POST", "/sessions", map[string]any{"sessions": items})
+}
+
+func openSession(agentID int64, hours uint32) (int64, error) {
+	if chain.Client == nil {
+		b, err := os.ReadFile(chain.Env("DEPLOYMENTS", "contracts/deployments/anvil.json"))
+		if err != nil {
+			return 0, err
+		}
+		json.Unmarshal(b, &chain.Dep)
+		json.Unmarshal(b, &dep)
+		if chain.Client, err = ethclient.Dial(chain.Env("RPC_URL", "http://127.0.0.1:8545")); err != nil {
+			return 0, err
+		}
+	}
+	reg, bill, usdc := chain.Contract{Addr: chain.Dep.Registry, ABI: hireABI}, chain.Contract{Addr: dep.Billing, ABI: hireABI}, chain.Contract{Addr: chain.Dep.Usdc, ABI: hireABI}
+	price, err := chain.Read[*big.Int](reg, "pricePerHour", big.NewInt(agentID))
+	if err != nil {
+		return 0, err
+	}
+	hexKey := hexutil.Encode(crypto.FromECDSA(key))
+	if _, err := chain.Send(hexKey, usdc, "approve", dep.Billing, new(big.Int).Mul(price, big.NewInt(int64(hours)))); err != nil {
+		return 0, err
+	}
+	h, err := chain.Send(hexKey, bill, "open", big.NewInt(agentID), hours)
+	if err != nil {
+		return 0, err
+	}
+	r, err := chain.Client.TransactionReceipt(context.Background(), h)
+	if err != nil {
+		return 0, err
+	}
+	for _, l := range r.Logs {
+		if l.Address == dep.Billing && len(l.Topics) > 1 && l.Topics[0] == sessionOpened {
+			return l.Topics[1].Big().Int64(), nil
+		}
+	}
+	return 0, fmt.Errorf("no SessionOpened in %s", h.Hex())
+}
+
+var dep struct{ Billing common.Address }
+
+// In-house platform assistant (A2A, INHOUSE_AGENT_URL = base or card URL).
+func chat(ctx context.Context, msg string) (string, error) {
+	u := os.Getenv("INHOUSE_AGENT_URL")
+	if u == "" {
+		return "", errors.New("INHOUSE_AGENT_URL not set")
+	}
+	card, err := agentcard.DefaultResolver.Resolve(ctx, u)
+	if err != nil {
+		return "", err
+	}
+	return a2aSend(ctx, card, nil, msg)
 }
 
 type IDIn struct {
@@ -252,7 +282,7 @@ func main() {
 			var out any
 			return nil, out, call(ctx, "GET", "/hosted-agents", "", nil, &out)
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "hire", Description: "Hire hosted agents: each gets its own sandbox; returns sessions (status provisioning, ready in a few minutes) or calldata to sign when billing is onchain"},
+	mcp.AddTool(s, &mcp.Tool{Name: "hire", Description: "Hire hosted agents: escrows price x hours in Billing (from HIRER_KEY), each agent gets its own sandbox; returns sessions (status provisioning, running in a few minutes)"},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in HireIn) (*mcp.CallToolResult, any, error) {
 			out, err := hire(ctx, in)
 			return nil, out, err
@@ -268,6 +298,13 @@ func main() {
 			Text      string `json:"text"`
 		}) (*mcp.CallToolResult, any, error) {
 			out, err := sendMessage(ctx, in.SessionID, in.Text)
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "chat", Description: "Ask the Paycall platform assistant (finding agents, hiring, pricing, how things work)"},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+			Text string `json:"text"`
+		}) (*mcp.CallToolResult, any, error) {
+			out, err := chat(ctx, in.Text)
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "stop", Description: "Stop a session: deletes the sandbox, final charge, refunds unused escrow"},
