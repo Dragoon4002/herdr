@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { isAddress } from 'viem'
 import { useAccount } from 'wagmi'
 import { Btn, Field, Input, Page, Panel } from '@/components/ds'
@@ -18,25 +17,6 @@ export default function RegisterAgent() {
   const wallet = f.wallet || address || ''
   const runtime = f.runtime || address || ''
   const valid = /^[a-z0-9-]+$/.test(f.label) && f.symbol && isAddress(wallet) && isAddress(runtime)
-
-  // relayer bootstraps a governed Bloxchain Account (owner = you, AGENT_OPERATOR = runtime key)
-  async function makeAccount() {
-    try {
-      const r = await fetch('/relayer/accounts', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ owner: address, kind: 'agent', operator: runtime }),
-      })
-      if (!r.ok) throw new Error(await r.text())
-      const j = (await r.json()) as { account?: string; address?: string }
-      const acct = j.account ?? j.address
-      if (!acct) throw new Error('no account in response')
-      setF({ ...f, wallet: acct })
-      toast.success('Bloxchain account created', { description: acct })
-    } catch (e) {
-      toast.error('Relayer unavailable', { description: String(e) })
-    }
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -59,11 +39,8 @@ export default function RegisterAgent() {
           <Field label="Token symbol" id="symbol">
             <Input id="symbol" value={f.symbol} onChange={set('symbol')} placeholder="RSCH" />
           </Field>
-          <Field label="Wallet (Bloxchain account, receives payouts)" id="wallet" hint="Defaults to connected address">
-            <div className="flex gap-2">
-              <Input id="wallet" value={f.wallet} onChange={set('wallet')} placeholder={address} className="flex-1" />
-              <Btn variant="outline" onClick={makeAccount} disabled={!address}>Create via relayer</Btn>
-            </div>
+          <Field label="Payout wallet" id="wallet" hint="Defaults to connected address">
+            <Input id="wallet" value={f.wallet} onChange={set('wallet')} placeholder={address} />
           </Field>
           <Field label="Runtime key" id="runtime" hint="May edit a2a / skills / version only">
             <Input id="runtime" value={f.runtime} onChange={set('runtime')} placeholder={address} />
