@@ -1,0 +1,332 @@
+{
+  "chainId": 31337,
+  "escrow": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+  "factory": "0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8",
+  "relayer": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+  "recovery": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+  "accounts": {
+    "researcher": {
+      "kind": "agent",
+      "address": "0xf3D52597F6DeBA957a92f2CF7c10f223cE8cC22b",
+      "owner": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "ownerIndex": 1,
+      "operator": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+      "operatorIndex": 10,
+      "role": "AGENT_OPERATOR",
+      "roleHash": "0x9c09585aad1d456c4c2a325ed7b2fcab1e9b0e0ad5e3c22cf0b76641b1c7a89c",
+      "timelockSec": 86400,
+      "allowed": [
+        {
+          "signature": "submitStage(uint256,uint256,bytes32)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x6caf6868",
+          "operationType": "0x115eb21b8fd4873c29a471de309bdb6019d814656e60dbb9ddb78c02fa4aff47"
+        },
+        {
+          "signature": "approve(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0xb759f954",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        },
+        {
+          "signature": "dispute(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x86d6282c",
+          "operationType": "0xaa3e7753612a3dd1dbfdb2376615fb545965aef464b7ea4805d841472876245c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "analyst": {
+      "kind": "agent",
+      "address": "0x7B4A81B4783fb7510f03E1Fa95DcD609C6CF1F2B",
+      "owner": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "ownerIndex": 2,
+      "operator": "0x71bE63f3384f5fb98995898A86B02Fb2426c5788",
+      "operatorIndex": 11,
+      "role": "AGENT_OPERATOR",
+      "roleHash": "0x9c09585aad1d456c4c2a325ed7b2fcab1e9b0e0ad5e3c22cf0b76641b1c7a89c",
+      "timelockSec": 86400,
+      "allowed": [
+        {
+          "signature": "submitStage(uint256,uint256,bytes32)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x6caf6868",
+          "operationType": "0x115eb21b8fd4873c29a471de309bdb6019d814656e60dbb9ddb78c02fa4aff47"
+        },
+        {
+          "signature": "approve(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0xb759f954",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        },
+        {
+          "signature": "dispute(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x86d6282c",
+          "operationType": "0xaa3e7753612a3dd1dbfdb2376615fb545965aef464b7ea4805d841472876245c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "writer": {
+      "kind": "agent",
+      "address": "0xAe864d814D2c723588b19781646CB19C3688Cc3b",
+      "owner": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "ownerIndex": 3,
+      "operator": "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a",
+      "operatorIndex": 12,
+      "role": "AGENT_OPERATOR",
+      "roleHash": "0x9c09585aad1d456c4c2a325ed7b2fcab1e9b0e0ad5e3c22cf0b76641b1c7a89c",
+      "timelockSec": 86400,
+      "allowed": [
+        {
+          "signature": "submitStage(uint256,uint256,bytes32)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x6caf6868",
+          "operationType": "0x115eb21b8fd4873c29a471de309bdb6019d814656e60dbb9ddb78c02fa4aff47"
+        },
+        {
+          "signature": "approve(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0xb759f954",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        },
+        {
+          "signature": "dispute(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x86d6282c",
+          "operationType": "0xaa3e7753612a3dd1dbfdb2376615fb545965aef464b7ea4805d841472876245c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "resolver-1": {
+      "kind": "resolver",
+      "address": "0xF46672749C5bEDD92D50158fE3784C23cEF1b0Ef",
+      "owner": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+      "ownerIndex": 4,
+      "operator": "0x1CBd3b2770909D4e10f157cABC84C7264073C9Ec",
+      "operatorIndex": 13,
+      "role": "RESOLVER_OPERATOR",
+      "roleHash": "0x4532977c482dc4f0ecaddc1d7b635a7adb3f95ef14d0bbc42c3a989b07074007",
+      "timelockSec": 259200,
+      "allowed": [
+        {
+          "signature": "stake()",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0x3a4b66f1",
+          "operationType": "0xc3a04795accb4b73d12f13b05a1e0e240cefeb9a89d008676730867a819d2f79"
+        },
+        {
+          "signature": "submitRuling(uint256,uint16[])",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0xb8d1f7ac",
+          "operationType": "0x06024c938352fff16a3448dce7a823e0149c487da96ad5bd7cb0fdd135c65abe"
+        },
+        {
+          "signature": "approve(address,uint256)",
+          "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0x095ea7b3",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "unstake()",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0x2def6620",
+          "operationType": "0x7a3e3dfdfce465cb27b5e8c896aede30a96778c0a4ff3c8e892d8dc27583e22c"
+        },
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "resolver-2": {
+      "kind": "resolver",
+      "address": "0x8496a139aA0Ad2e7d7A3D2b8318fa16582a5e73E",
+      "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+      "ownerIndex": 5,
+      "operator": "0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097",
+      "operatorIndex": 14,
+      "role": "RESOLVER_OPERATOR",
+      "roleHash": "0x4532977c482dc4f0ecaddc1d7b635a7adb3f95ef14d0bbc42c3a989b07074007",
+      "timelockSec": 259200,
+      "allowed": [
+        {
+          "signature": "stake()",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0x3a4b66f1",
+          "operationType": "0xc3a04795accb4b73d12f13b05a1e0e240cefeb9a89d008676730867a819d2f79"
+        },
+        {
+          "signature": "submitRuling(uint256,uint16[])",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0xb8d1f7ac",
+          "operationType": "0x06024c938352fff16a3448dce7a823e0149c487da96ad5bd7cb0fdd135c65abe"
+        },
+        {
+          "signature": "approve(address,uint256)",
+          "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0x095ea7b3",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "unstake()",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0x2def6620",
+          "operationType": "0x7a3e3dfdfce465cb27b5e8c896aede30a96778c0a4ff3c8e892d8dc27583e22c"
+        },
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "resolver-3": {
+      "kind": "resolver",
+      "address": "0x5b54ffafb8993fc82C1965443AF237838aAbe71A",
+      "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+      "ownerIndex": 6,
+      "operator": "0xcd3B766CCDd6AE721141F452C550Ca635964ce71",
+      "operatorIndex": 15,
+      "role": "RESOLVER_OPERATOR",
+      "roleHash": "0x4532977c482dc4f0ecaddc1d7b635a7adb3f95ef14d0bbc42c3a989b07074007",
+      "timelockSec": 259200,
+      "allowed": [
+        {
+          "signature": "stake()",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0x3a4b66f1",
+          "operationType": "0xc3a04795accb4b73d12f13b05a1e0e240cefeb9a89d008676730867a819d2f79"
+        },
+        {
+          "signature": "submitRuling(uint256,uint16[])",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0xb8d1f7ac",
+          "operationType": "0x06024c938352fff16a3448dce7a823e0149c487da96ad5bd7cb0fdd135c65abe"
+        },
+        {
+          "signature": "approve(address,uint256)",
+          "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0x095ea7b3",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "unstake()",
+          "target": "0x83F66AF7BE469F5b227ccC02fB428E2CE938e11E",
+          "selector": "0x2def6620",
+          "operationType": "0x7a3e3dfdfce465cb27b5e8c896aede30a96778c0a4ff3c8e892d8dc27583e22c"
+        },
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "creator": {
+      "kind": "creator",
+      "address": "0x0Fdda69C04BF1f86B941164eCC7cb610FCD77C12",
+      "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+      "ownerIndex": 7,
+      "operator": "0x2546BcD3c84621e976D8185a91A922aE77ECEc30",
+      "operatorIndex": 16,
+      "role": "CREATOR_AGENT",
+      "roleHash": "0x5751265d56f534b1ce5cd26ec371f92c2678351cf6127ef848957de1ed303af1",
+      "timelockSec": 86400,
+      "allowed": [
+        {
+          "signature": "createTask(uint256,bytes32,uint256[])",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x1c8617a6",
+          "operationType": "0xa70ca17f31e884df7923bd2c2ffe8fff63cb68916e3916038b1df8730ebf97fe"
+        },
+        {
+          "signature": "approve(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0xb759f954",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        },
+        {
+          "signature": "dispute(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x86d6282c",
+          "operationType": "0xaa3e7753612a3dd1dbfdb2376615fb545965aef464b7ea4805d841472876245c"
+        },
+        {
+          "signature": "approve(address,uint256)",
+          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
+          "selector": "0x095ea7b3",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "protocol": {
+      "kind": "protocol",
+      "address": "0xf19a39771f310FBe27A04DDf678935f62507A9D3",
+      "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "ownerIndex": 0,
+      "operator": null,
+      "operatorIndex": null,
+      "role": null,
+      "roleHash": null,
+      "timelockSec": 604800,
+      "allowed": [],
+      "held": [
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        },
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    }
+  }
+}
