@@ -34,7 +34,7 @@ func initLLM() {
 }
 
 // stub[i]: i-th model call's function call when no LLM.
-// done: the required tool landed; weaker models sometimes answer in text instead, so rerun (max 3)
+// done: the required tool landed; weaker models answer in text or exhaust tool_use_failed retries, so rerun (max 3)
 func runAgent(name, instruction, prompt string, tools []tool.Tool, done func() bool, stub ...func() *genai.FunctionCall) error {
 	m := llm
 	if m == nil {
@@ -48,20 +48,24 @@ func runAgent(name, instruction, prompt string, tools []tool.Tool, done func() b
 	if err != nil {
 		return err
 	}
+	var last error
 	for try := 1; try <= 3 && !done(); try++ {
 		if try > 1 {
-			logf("%s did not call its tool, rerun %d", name, try)
+			logf("%s did not call its tool (%v), rerun %d", name, last, try)
 		}
 		for ev, err := range r.Run(ctx, "orch", fmt.Sprint(name, try), genai.NewContentFromText(prompt, genai.RoleUser), agent.RunConfig{}) {
-			if err != nil {
-				return err
+			if err == nil && ev.ErrorMessage != "" {
+				err = errors.New(ev.ErrorMessage)
 			}
-			if ev.ErrorMessage != "" {
-				return errors.New(ev.ErrorMessage)
+			if last = err; err != nil {
+				break
 			}
 		}
 	}
-	return nil
+	if done() {
+		return nil
+	}
+	return last
 }
 
 type member struct {
