@@ -84,12 +84,14 @@ const { cardUrl } = serve(role.port, NAME, `Paycall ${ROLE} agent`, role.skills.
     log(ROLE, `task ${id} failed`, e.shortMessage ?? e.message);
   });
   return { ok: true, agent: NAME };
-});
+}, role.connectors.split(","));
 
-// runtime key may write a2a/skills/version on own node
-const node = namehash(NAME);
-if ((await read(C.registry, "agentOfNode", [node])) > 0n && (await ensText(NAME, "a2a")) !== cardUrl) {
-  await setOwnText(me, NAME, "a2a", cardUrl);
-  log(ROLE, `ENS ${NAME} a2a -> ${cardUrl}`);
+// runtime key may write a2a/skills/version/connectors on own node; keep ENS in step with the card
+if ((await read(C.registry, "agentOfNode", [namehash(NAME)])) > 0n) {
+  for (const [k, v] of [["a2a", cardUrl], ["connectors", role.connectors]]) {
+    if ((await ensText(NAME, k)) === v) continue;
+    await setOwnText(me, NAME, k, v);
+    log(ROLE, `ENS ${NAME} ${k} -> ${v}`);
+  }
 }
 log(ROLE, `${NAME} up on ${cardUrl} runtime ${me.account!.address}`);

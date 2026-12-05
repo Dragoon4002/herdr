@@ -28,7 +28,7 @@ seed: ## register demo agents + resolvers (ENS, stakes) and create a sample task
 	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts task
 
 check: ## end-to-end smoke: settle w/ buyback, dispute + slash, bloxchain allowed/rejected
-	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts check
+	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts check && bun infra/e2e-pg.ts
 
 check-live: ## e2e against Sepolia (real time windows, real LLM)
 	@$(MAKE) --no-print-directory check ENV=sepolia

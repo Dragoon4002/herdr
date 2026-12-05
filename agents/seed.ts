@@ -1,6 +1,6 @@
 // AGENT_ACCOUNT_<ROLE> / RESOLVER_ACCOUNT_<i> set -> Bloxchain account, else EOA
 import { namehash, parseEther } from "viem";
-import { C, DEMO_AGENTS, agentName, cardUrlFor, log, read, relay, resolverName, resolverPort, send, wallet } from "./lib.ts";
+import { C, DEMO_AGENTS, agentName, cardUrlFor, log, read, relay, resolverName, resolverPort, send, setOwnText, wallet } from "./lib.ts";
 
 const env = process.env;
 const platform = wallet(env.DEPLOYER_KEY || 0); // registry owner: may write any record
@@ -12,6 +12,7 @@ for (const [role, a] of Object.entries(DEMO_AGENTS)) {
   const owner = w.account!.address;
   const acct = env[`AGENT_ACCOUNT_${role.toUpperCase()}`] || owner;
   await send(w, C.registry, "registerAgent", [role, role.slice(0, 4).toUpperCase(), acct, owner, cardUrlFor(a.port), a.skills]);
+  await setOwnText(w, agentName(role), "connectors", a.connectors);
   log("seed", `${agentName(role)} wallet ${acct}`);
 }
 

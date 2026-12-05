@@ -97,10 +97,11 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
 export const PORT_OFFSET = Number(env.PORT_OFFSET || 0);
 export const resolverPort = (i: number) => PORT_OFFSET + 9100 + i;
 // MNEMONIC index = owner = runtime key
-export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; persona: string }> = {
-  researcher: { port: PORT_OFFSET + 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
-  analyst: { port: PORT_OFFSET + 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
-  writer: { port: PORT_OFFSET + 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
+// connectors: external accounts the agent can operate (ENS `connectors` record + agent card extension)
+export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; connectors: string; persona: string }> = {
+  researcher: { port: PORT_OFFSET + 9001, key: 1, skills: "research,sources,facts", connectors: "web", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
+  analyst: { port: PORT_OFFSET + 9002, key: 2, skills: "analysis,data,tradeoffs", connectors: "postgres,google-drive", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
+  writer: { port: PORT_OFFSET + 9003, key: 3, skills: "writing,summaries,reports", connectors: "github,notion", persona: "a clear writer. Produce the final polished deliverable from prior work." },
 };
 
 // ENSv2 UniversalResolver; unresolvable name -> ""
@@ -108,7 +109,7 @@ export const ensText = (name: string, key: string): Promise<string> =>
   pub.getEnsText({ name, key, universalResolverAddress: dep.universalResolver }).then((v) => v ?? "", () => "");
 
 const resolverAbi = parseAbi(["function setText(bytes name, string key, string value)"]);
-// agent keys hold EAC setter roles (a2a/skills/version) on their own PermissionedResolver
+// agent keys hold EAC setter roles (a2a/skills/version/connectors) on their own PermissionedResolver
 export async function setOwnText(w: WalletClient, name: string, key: string, value: string): Promise<Hex> {
   const node = namehash(name);
   const [address, dns] = await Promise.all([read(C.registry, "resolverOf", [node]), read(C.registry, "dnsOf", [node])]);
@@ -131,12 +132,18 @@ export const cardUrlFor = (port: number) => `${baseUrl(port)}/.well-known/agent-
 export const orchestratorCard = async (taskId: number) =>
   (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL || "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
 
-export function serve(port: number, name: string, description: string, skills: string[], handle: (d: any) => Promise<any>) {
+// same URI as services/connectors.CardExtension
+export const CONNECTORS_EXT = "https://paycall.dev/a2a/ext/connectors/v1";
+
+export function serve(port: number, name: string, description: string, skills: string[], handle: (d: any) => Promise<any>, connectors: string[] = []) {
   const base = baseUrl(port);
   const card: AgentCard = {
     name, description, version: "1", provider: undefined, iconUrl: undefined, documentationUrl: undefined,
     supportedInterfaces: [{ url: `${base}/a2a/jsonrpc`, protocolBinding: "JSONRPC", protocolVersion: "1.0", tenant: "" }],
-    capabilities: { streaming: false, pushNotifications: false, extensions: [], extendedAgentCard: false } as any,
+    capabilities: {
+      streaming: false, pushNotifications: false, extendedAgentCard: false,
+      extensions: connectors.length ? [{ uri: CONNECTORS_EXT, description: "external accounts this agent can operate", required: false, params: { connectors } }] : [],
+    } as any,
     securitySchemes: {}, securityRequirements: [], signatures: [],
     defaultInputModes: ["application/json"], defaultOutputModes: ["application/json"],
     skills: skills.map((s) => ({ id: s, name: s, description: s, tags: [s], examples: [], inputModes: [], outputModes: [], securityRequirements: [] })),

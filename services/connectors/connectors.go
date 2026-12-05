@@ -60,7 +60,7 @@ func Validate(ids []string) error {
 func FromSpec(spec string) []string {
 	var s struct{ Connectors []string }
 	if json.Unmarshal([]byte(spec), &s) != nil {
-		return nil
+		return []string{}
 	}
 	return Parse(strings.Join(s.Connectors, ","))
 }

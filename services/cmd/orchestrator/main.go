@@ -453,7 +453,7 @@ func resume() {
 	mu.Lock()
 	var todo []*Task
 	for _, t := range tasks {
-		if t.Status != "split_proposed" {
+		if t.Status != "split_proposed" || t.Txs["proposeSplit"] == "" {
 			todo = append(todo, t)
 		}
 	}
@@ -466,6 +466,12 @@ func resume() {
 		}
 		mu.Lock()
 		if on.State >= 5 { // SplitProposed or later: nothing left for us
+			if t.Txs["proposeSplit"] == "" { // crashed between the tx mining and recording it; the API indexed the event
+				var h string
+				if pool.QueryRow(ctx, `select tx from events where name = 'SplitProposed' and task_id = $1`, t.TaskID).Scan(&h) == nil {
+					t.Txs["proposeSplit"] = h
+				}
+			}
 			setStatus(t, "split_proposed", nil)
 			mu.Unlock()
 			continue
