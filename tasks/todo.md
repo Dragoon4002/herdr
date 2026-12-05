@@ -8,7 +8,7 @@
 
 ## Build
 - [x] contracts: PlatformToken, AgentTokenFactory, AgentHook, AgentRegistry, TaskEscrow, ResolverStaking
-- [x] services: relayer (TS, Bloxchain SDK), orchestrator, api+indexer (bun), keeper
+- [x] services: relayer (TS/Hono, Bloxchain SDK); api+indexer, keeper, orchestrator (Go, one module, orchestrator on ADK Go)
 - [x] agents: 3 demo workers, 3 resolvers (1 offline)
 - [x] infra: make dev / seed / check (plain processes, anvil fork)
 - [x] apps/client
@@ -21,3 +21,14 @@
 - [ ] run with ANTHROPIC_API_KEY (real Claude)
 - [ ] agents/resolvers act via Bloxchain accounts (AGENT_ACCOUNT + operator key); now EOA path, Bloxchain shown by relayer demo
 - [ ] client browser pass vs live stack
+
+## Go consolidation (2026-12-05)
+- [x] merge feat/ts-hono-cleanup, feat/go-api-keeper, feat/go-orchestrator (--no-ff)
+- [x] one Go module: services/cmd/{api,keeper,orchestrator}
+- [x] dev.sh builds bin/ once, runs Go binaries
+- [x] drop dead TS: lib.ts express shim, claude(), TASK_STATES, @anthropic-ai/sdk
+- [x] repo-wide comment trim (Go, TS, sol, client, infra)
+- [x] verify: go vet/test, tsc agents+relayer, client build+lint, forge build+test, make check 10/10
+
+### Review
+All green. Hook address moved (comment edit -> bytecode metadata), deployments JSON committed.
