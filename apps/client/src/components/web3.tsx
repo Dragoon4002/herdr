@@ -23,7 +23,6 @@ export function Providers({ children }: { children: ReactNode }) {
 
 export type Ev = { type?: string; event?: string; [k: string]: unknown }
 const listeners = new Set<(e: Ev) => void>()
-/** Subscribe to API SSE events (indexed chain events). */
 export function useEvents(fn: (e: Ev) => void) {
   useEffect(() => {
     listeners.add(fn)
@@ -50,7 +49,7 @@ function Live() {
 const noop = () => () => {}
 const errMsg = (e: unknown) => (e as { shortMessage?: string }).shortMessage ?? (e instanceof Error ? e.message : String(e))
 
-/** writeContract + wait + toast. Returns receipt or undefined on failure. */
+/** undefined on failure (already toasted). */
 export function useTx() {
   const config = useConfig()
   const qc = useQueryClient()
@@ -74,7 +73,6 @@ export function useTx() {
   return { send, busy }
 }
 
-/** Injected wallet or anvil demo account picker. */
 export function Wallet() {
   const { address, isConnected } = useAccount()
   const { connectors, connect } = useConnect()
@@ -102,7 +100,7 @@ export function Wallet() {
   )
 }
 
-/** All registered agents (id = index + 1) with live pool price + hook fee. */
+/** id = index + 1. */
 export function useAgents() {
   const { data: n } = useReadContract({ address: A('registry'), abi: abi.registry, functionName: 'agentCount' })
   const ids = Array.from({ length: Number(n ?? 0) }, (_, i) => BigInt(i + 1))

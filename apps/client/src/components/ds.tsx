@@ -16,7 +16,7 @@ import { Table as STable, TableBody, TableCell, TableHead, TableHeader, TableRow
 const MLink = motion.create(Link)
 const mono = 'font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
 
-/** `+` crosshair mark centered on its position (needs relative parent). */
+/** Needs relative parent. */
 export function Cross({ className }: { className?: string }) {
   return (
     <span aria-hidden className={cn('pointer-events-none absolute z-10 size-[11px] -translate-1/2', className)}>
@@ -34,7 +34,6 @@ export function Cross({ className }: { className?: string }) {
   )
 }
 
-/** Full-bleed horizontal hairline with crosshairs where it meets the frame rails. */
 export function Rule({ className }: { className?: string }) {
   return (
     <div aria-hidden className={cn('relative mx-[calc(var(--rail)*-1)]', className)}>
@@ -45,7 +44,7 @@ export function Rule({ className }: { className?: string }) {
   )
 }
 
-/** Page frame: inset vertical rails, optional nav on top; sets reduced-motion policy. */
+/** Sets reduced-motion policy. */
 export function Frame({ nav, children }: { nav?: ReactNode; children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
@@ -57,7 +56,6 @@ export function Frame({ nav, children }: { nav?: ReactNode; children: ReactNode 
   )
 }
 
-/** Sticky nav: centered wordmark, `left`/`right` slots. */
 export function Nav({ left, right }: { left?: ReactNode; right?: ReactNode }) {
   const [scrolled, setScrolled] = useState(false)
   useMotionValueEvent(useScroll().scrollY, 'change', (y) => setScrolled(y > 8))
@@ -75,7 +73,6 @@ export function Nav({ left, right }: { left?: ReactNode; right?: ReactNode }) {
   )
 }
 
-/** Wraps children with L-shaped hairline corner brackets. */
 export function Brackets({ children, className, size = 10 }: { children: ReactNode; className?: string; size?: number }) {
   const c = 'pointer-events-none absolute z-10 border-foreground/70'
   const corners = [
@@ -111,7 +108,7 @@ type BtnProps = {
   className?: string
 } & Omit<HTMLMotionProps<'button'>, 'children' | 'className'>
 
-/** Square shadcn Button. primary = filled label + `+` cell; `href` → Link. */
+/** `href` → Link. */
 export function Btn({ children, variant = 'primary', size = 'md', href, className, disabled, type = 'button', ...rest }: BtnProps) {
   const h = size === 'sm' ? 'h-8 text-[13px]' : 'h-11 text-sm'
   const inner =
@@ -146,12 +143,10 @@ export function Btn({ children, variant = 'primary', size = 'md', href, classNam
   )
 }
 
-/** Mono bracket label: `[ Live ledger ]`. */
 export function Label({ children, className }: { children: ReactNode; className?: string }) {
   return <span className={cn(mono, className)}>[&nbsp;{children}&nbsp;]</span>
 }
 
-/** Bracketed hairline box (shadcn Card) with optional `[ title ]` and right `aside`. */
 export function Panel({ title, aside, children, className, bodyClassName }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
   return (
     <Brackets className={className}>
@@ -168,7 +163,6 @@ export function Panel({ title, aside, children, className, bodyClassName }: { ti
   )
 }
 
-/** Mono label over a big light tabular number. */
 export function Stat({ label, value, hint, className, ...rest }: { label: ReactNode; value: ReactNode; hint?: ReactNode; className?: string } & Omit<ComponentProps<'div'>, 'children'>) {
   return (
     <div className={cn('flex flex-col gap-2', className)} {...rest}>
@@ -179,7 +173,6 @@ export function Stat({ label, value, hint, className, ...rest }: { label: ReactN
   )
 }
 
-/** Mono uppercase tag (shadcn Badge); tone `live` = pulsing blue, `muted` = dim. */
 export function Badge({ children, tone = 'default', className }: { children: ReactNode; tone?: 'default' | 'live' | 'muted'; className?: string }) {
   return (
     <SBadge
@@ -196,7 +189,6 @@ export function Badge({ children, tone = 'default', className }: { children: Rea
   )
 }
 
-/** Hairline-row table (shadcn Table). `head` = titles, `rows` = cells, `align` per column. */
 export function Table({ head, rows, align, empty = 'Nothing yet' }: { head: ReactNode[]; rows: ReactNode[][]; align?: ('left' | 'right')[]; empty?: ReactNode }) {
   const a = (i: number) => (align?.[i] === 'right' ? 'text-right' : 'text-left')
   return (
@@ -227,7 +219,6 @@ export function Table({ head, rows, align, empty = 'Nothing yet' }: { head: Reac
   )
 }
 
-/** Square hairline text input (shadcn Input). */
 export function Input({ className, ...rest }: ComponentProps<'input'>) {
   return (
     <SInput
@@ -240,7 +231,7 @@ export function Input({ className, ...rest }: ComponentProps<'input'>) {
   )
 }
 
-/** Square select matching Input (shadcn Select). `name` submits via radix hidden select. */
+/** `name` submits via radix hidden select. */
 export function Select({ opts, id, className, placeholder, ...rest }: ComponentProps<typeof SSelect> & { opts: { v: string; label: string }[]; id?: string; className?: string; placeholder?: string }) {
   return (
     <SSelect {...rest}>
@@ -254,7 +245,6 @@ export function Select({ opts, id, className, placeholder, ...rest }: ComponentP
   )
 }
 
-/** Labelled form row with optional hint / error; `id` links label to control. */
 export function Field({ label, id, hint, error, children }: { label: ReactNode; id?: string; hint?: ReactNode; error?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -265,7 +255,6 @@ export function Field({ label, id, hint, error, children }: { label: ReactNode; 
   )
 }
 
-/** Stagger container: children `Item`s reveal in sequence (on mount, or `inView`). */
 export function Stagger({ children, className, inView, gap = 0.09, delay = 0 }: { children: ReactNode; className?: string; inView?: boolean; gap?: number; delay?: number }) {
   const v = { hidden: {}, show: { transition: { staggerChildren: gap, delayChildren: delay } } }
   return inView ? (
@@ -275,7 +264,6 @@ export function Stagger({ children, className, inView, gap = 0.09, delay = 0 }: 
   )
 }
 
-/** Child of `Stagger`: fades/slides up with blur. */
 export function Item({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <motion.div
@@ -287,7 +275,6 @@ export function Item({ children, className }: { children: ReactNode; className?:
   )
 }
 
-/** Dark surface with dot grid + cursor-following soft spotlight. */
 export function Spotlight({ children, className }: { children: ReactNode; className?: string }) {
   const x = useMotionValue(-999)
   const y = useMotionValue(-999)
@@ -304,7 +291,6 @@ export function Spotlight({ children, className }: { children: ReactNode; classN
   )
 }
 
-/** Page header row + padded body. */
 export function Page({ title, label, aside, children }: { title: ReactNode; label?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
     <div className="px-4 py-10 sm:px-6 md:px-10 md:py-14 lg:px-12">
@@ -320,7 +306,6 @@ export function Page({ title, label, aside, children }: { title: ReactNode; labe
   )
 }
 
-/** Tx hash: explorer link if configured, else mono text. */
 export function TxLink({ hash, explorer }: { hash: string; explorer?: string }) {
   const s = `${hash.slice(0, 10)}…${hash.slice(-6)}`
   return explorer ? <a href={`${explorer}/tx/${hash}`} target="_blank" rel="noreferrer" className="font-mono text-xs underline underline-offset-4">{s}</a> : <span className="font-mono text-xs" title={hash}>{s}</span>
