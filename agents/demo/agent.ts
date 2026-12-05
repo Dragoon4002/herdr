@@ -1,5 +1,3 @@
-// Mastra worker. ROLE=researcher|analyst|writer bun agents/demo/agent.ts
-// task_ready/handoff -> get_assignment -> Mastra agent (tools: fetch_url, submit_stage) -> handoff to next.
 import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { namehash } from "viem";

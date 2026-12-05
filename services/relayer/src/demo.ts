@@ -1,5 +1,3 @@
-// Demo: agent operator signs, relayer broadcasts.
-// ALLOWED: agent Account -> escrow.submitStage (completes). REJECTED: agent Account -> USDC.transfer(random) (reverts onchain).
 import { encodeFunctionData, type ContractFunctionName, keccak256, parseAbi, parseUnits, toBytes, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS as GC } from '@bloxchain/sdk';
@@ -32,8 +30,7 @@ const send = async (key: Hex, to: Address, functionName: Fn, args: readonly unkn
 };
 const read = (address: Address, functionName: Fn, args: readonly unknown[] = []) => client.readContract({ address, abi, functionName, args } as any) as Promise<bigint>;
 
-// setup (plain EOAs): agent w/ wallet = governed Account, funded task, plan set
-const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.DEPLOYER_KEY || hdKey(0).key) as Hex; // orchestrator defaults to deployer
+const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.DEPLOYER_KEY || hdKey(0).key) as Hex;
 const label = `demo${Date.now() % 1e8}`;
 await send(ownerKey, D.registry, 'registerAgent', [label, 'DEMO', agent.address, privateKeyToAccount(operatorKey).address, 'http://127.0.0.1:9001', 'demo']);
 const agentId = await read(D.registry, 'agentCount');
@@ -45,7 +42,6 @@ await send(orchKey, D.escrow, 'setPlan', [taskId, keccak256(toBytes('demo plan')
 await send(creatorKey, D.usdc, 'mint', [agent.address, parseUnits('10', 6)]); // so a rejected transfer isn't a balance issue
 console.log(`setup: agent #${agentId} ${label}.agents (wallet ${agent.address}), task #${taskId} planned`);
 
-// operator signs (no gas), relayer broadcasts as Broadcaster
 async function governed(target: Address, functionName: Fn, args: readonly unknown[], operation: string) {
   const data = encodeFunctionData({ abi, functionName, args } as any);
   const metaTx = await signMeta({

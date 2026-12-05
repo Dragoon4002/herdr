@@ -1,4 +1,3 @@
-// A2A round-trip, no chain: A receives, calls B, returns B's answer. bun agents/roundtrip.ts
 import { a2a, serve } from "./lib.ts";
 
 const b = serve(9201, "echo-b", "test agent B", ["echo"], async (d) => ({ from: "b", echo: d.text }));

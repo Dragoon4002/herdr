@@ -1,4 +1,3 @@
-// Bloxchain Broadcaster. POST /meta-tx {account, metaTx, kind?} -> broadcasts signed EIP-712 meta-tx.
 import { Hono } from 'hono';
 import { isAddress } from 'viem';
 import { ACCOUNTS_FILE, broadcast, loadJson, relayer, reviveMetaTx, toJson, type Kind } from './lib';

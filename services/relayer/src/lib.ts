@@ -64,7 +64,7 @@ export async function signMeta(opts: {
 
 export type Kind = 'execute' | 'guardConfig' | 'roleConfig';
 
-/** Broadcast a signed meta-tx as Broadcaster. No simulation: rejected calls still land onchain (demo). */
+// no simulation: rejected calls still land onchain (demo)
 export async function broadcast(account: Address, metaTx: MetaTransaction, kind: Kind = 'execute') {
   const w = wallet(RELAYER_KEY);
   const opts = { from: relayer.address, gas: metaTx.txRecord.params.gasLimit + 1_500_000n, simulationMode: 'skip' as const };

@@ -1,5 +1,3 @@
-// Demo driver. bun infra/e2e.ts task [n agents]  -> create+fund+run a task
-//              bun infra/e2e.ts check            -> full end-to-end smoke (settle w/ buyback, dispute+slash, Bloxchain allowed/rejected)
 import { C, ROOT, hash, log, pub, read, send, wallet } from "../agents/lib.ts";
 
 const API = process.env.API_URL || "http://127.0.0.1:8080";
@@ -35,7 +33,6 @@ async function check() {
   const agents = await get("/agents");
   step("agents registered (ENS)", agents.length >= 3, agents.map((a: any) => `${a.name} a2a=${a.records.a2a}`).join("; "));
 
-  // task 1: happy path -> settle w/ buyback
   const t1 = await createTask(3, "Write a short market brief on agent-to-agent payment protocols in 2026.");
   let t = await waitState(t1, "SplitProposed");
   step("plan + stages + split proposed", t.stages.every((s: any) => s.status === "submitted"),
@@ -47,7 +44,6 @@ async function check() {
   step("approvals -> settled w/ buyback", pays.length === t.agents.length && pays.every((p: any) => BigInt(p.args.buybackUsdc) > 0n),
     `approvals ${t.approvals.length}, settle tx ${pays[0]?.tx}, payouts ${pays.map((p: any) => `${p.args.usdc}+buyback ${p.args.buybackUsdc}`).join(", ")}`);
 
-  // task 2: reject -> dispute -> resolvers -> offline slashed
   const t2 = await createTask(2, "Compare three approaches to onchain dispute resolution for AI agents.");
   await waitState(t2, "SplitProposed");
   const dtx = await send(creator, C.escrow, "dispute", [BigInt(t2)]);
@@ -64,7 +60,6 @@ async function check() {
   step("offline resolver slashed + task resolved", slash?.args.resolver === offline && (await read(C.staking, "stakeOf", [offline])) === before / 2n,
     `slash tx ${slash?.tx} resolver ${slash?.args.resolver} amount ${slash?.args.amount}; split ${t.split}`);
 
-  // Bloxchain: operator meta-tx via relayer, allowed + rejected
   const p = Bun.spawnSync(["bun", `${ROOT}services/relayer/src/demo.ts`], { stdout: "pipe", stderr: "pipe" });
   const out = p.stdout.toString() + p.stderr.toString();
   step("bloxchain allowed + rejected", p.exitCode === 0, out.split("\n").filter((l) => /ALLOWED|REJECTED|error/i.test(l)).join(" | "));

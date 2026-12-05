@@ -1,6 +1,4 @@
-// Idempotent demo seed: register researcher/analyst/writer + resolver-1..3 in AgentRegistry (ENS subnames),
-// set a2a records, resolvers stake 100 PLAT. bun agents/seed.ts
-// Bloxchain: AGENT_ACCOUNT_<ROLE> = agent wallet, RESOLVER_ACCOUNT_<i> = resolver staker (else EOA).
+// AGENT_ACCOUNT_<ROLE> / RESOLVER_ACCOUNT_<i> set -> Bloxchain account, else EOA
 import { namehash, parseEther } from "viem";
 import { C, DEMO_AGENTS, agentName, cardUrlFor, log, read, relay, resolverName, send, wallet } from "./lib.ts";
 

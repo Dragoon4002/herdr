@@ -37,7 +37,7 @@ type Ct = (typeof C)[keyof typeof C];
 export const PARENT: string = env.ENS_PARENT_NAME || dep.ensParent || "paycall.eth";
 export const hash = (s: string) => keccak256(toHex(s));
 
-/** Weights -> n non-negative bps summing to 10_000 (dust to last; all-zero -> even). */
+// dust to last; all-zero -> even
 export function bps(v: number[], n = v.length): number[] {
   const x = Array.from({ length: n }, (_, i) => Math.max(0, Math.round(v[i] ?? 0)));
   const s = x.reduce((a, b) => a + b, 0);
@@ -63,10 +63,7 @@ export async function send(w: WalletClient, c: Ct, functionName: string, args: u
   return h;
 }
 
-/**
- * Onchain call as `account` (Bloxchain governed account): EIP-712 meta-tx signed by runtime key `w`,
- * broadcast by relayer. No account/relayer -> direct tx from runtime key (it is an operator too).
- */
+// no account/relayer -> direct tx (runtime key is an operator too)
 export async function relay(w: WalletClient, account: string | undefined, c: Ct, functionName: string, args: unknown[]): Promise<Hex> {
   if (!account || !env.RELAYER_URL) return send(w, c, functionName, args);
   const data = encodeFunctionData({ abi: c.abi, functionName, args } as any);
@@ -89,7 +86,7 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ account, metaTx }, (_k, v) => (typeof v === "bigint" ? v.toString() : v)),
   });
-  const out = await res.json(); // relayer: {hash, status, inner[], error}
+  const out = await res.json();
   if (!res.ok || out.status !== "success" || !out.inner?.some((o: any) => o.status === "COMPLETED")) throw new Error(`relayer ${res.status}: ${JSON.stringify(out)}`);
   return out.hash;
 }
@@ -114,7 +111,6 @@ export const agentName = (label: string) => `${label}.agents.${PARENT}`;
 export const resolverName = (label: string) => `${label}.resolvers.${PARENT}`;
 export const taskName = (id: number | bigint) => `task-${id}.tasks.${PARENT}`;
 
-// A2A: JSON-RPC binding, one DataPart in, one DataPart out
 const dataPart = (value: unknown): Part => ({ content: { $case: "data", value }, metadata: undefined, filename: "", mediaType: "application/json" });
 const msg = (role: Role, value: unknown, contextId = ""): Message => ({
   messageId: crypto.randomUUID(), contextId, taskId: "", role, parts: [dataPart(value)], metadata: undefined, extensions: [], referenceTaskIds: [],

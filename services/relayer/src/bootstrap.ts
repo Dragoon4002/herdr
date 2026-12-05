@@ -1,5 +1,4 @@
-// Bootstrap CLI: mint governed Bloxchain Accounts (official BasicFactory), configure roles/allowlists/timelocks,
-// fund, write contracts/deployments/anvil.accounts.json. Re-run skips accounts already in the file.
+// re-run skips accounts already in anvil.accounts.json
 import { encodeFunctionData, keccak256, parseAbi, parseUnits, toBytes, toFunctionSelector, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
@@ -20,7 +19,7 @@ const TRANSFER = 'transfer(address,uint256)'; // built-in schema, never re-regis
 type Call = { signature: string; target: Address };
 type Spec = { name: string; kind: string; ownerIdx: number; operatorIdx?: number; role?: string; timelock: bigint; allowed: Call[]; held: Call[] };
 
-// plan §2. allowed = operator signs, relayer broadcasts, instant. held = owner only, timelocked (executeWithTimeLock).
+// allowed = operator signs, instant; held = owner only, timelocked
 const agent = (name: string, ownerIdx: number, operatorIdx: number): Spec => ({
   name, kind: 'agent', ownerIdx, operatorIdx, role: 'AGENT_OPERATOR', timelock: DAY,
   allowed: ['submitStage(uint256,uint256,bytes32)', 'approve(uint256)', 'dispute(uint256)'].map((signature) => ({ signature, target: D.escrow })),
@@ -44,7 +43,7 @@ const SPECS: Spec[] = [
       { signature: 'createTask(uint256,bytes32,uint256[])', target: D.escrow }, // ponytail: bounty threshold not enforced (guard can't read amounts)
       { signature: 'approve(uint256)', target: D.escrow },
       { signature: 'dispute(uint256)', target: D.escrow },
-      { signature: 'approve(address,uint256)', target: D.usdc }, // USDC approve -> escrow
+      { signature: 'approve(address,uint256)', target: D.usdc },
     ],
     held: [{ signature: TRANSFER, target: D.usdc }],
   },

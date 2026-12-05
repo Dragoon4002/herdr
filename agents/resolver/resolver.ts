@@ -1,5 +1,3 @@
-// Mastra resolver. INDEX=1|2|3 bun agents/resolver/resolver.ts  (OFFLINE=1 -> never rules, gets slashed)
-// Polls DisputeOpened; agent tools read_evidence (orchestrator A2A) + submit_ruling (relayer).
 import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
