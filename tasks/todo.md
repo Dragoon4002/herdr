@@ -8,9 +8,16 @@
 
 ## Build
 - [x] contracts: PlatformToken, AgentTokenFactory, AgentHook, AgentRegistry, TaskEscrow, ResolverStaking
-- [ ] services: [x] relayer (TS, Bloxchain SDK), [x] orchestrator, api+indexer, keeper
+- [x] services: relayer (TS, Bloxchain SDK), orchestrator, api+indexer (bun), keeper
 - [x] agents: 3 demo workers, 3 resolvers (1 offline)
-- [ ] infra: make dev
+- [x] infra: make dev / seed / check (plain processes, anvil fork)
 - [x] apps/client
-- [ ] FEEDBACK.md, README hook line refs
+- [x] README hook line refs; [ ] FEEDBACK.md content (skeleton only)
 - [ ] ponytail review + fixes
+
+## Integration (main)
+- [x] merge contracts, relayer, agents, client (backend branch empty -> api+keeper written in integration)
+- [x] make check e2e green on anvil fork (stub LLM)
+- [ ] run with ANTHROPIC_API_KEY (real Claude)
+- [ ] agents/resolvers act via Bloxchain accounts (AGENT_ACCOUNT + operator key); now EOA path, Bloxchain shown by relayer demo
+- [ ] client browser pass vs live stack
