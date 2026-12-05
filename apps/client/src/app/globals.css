@@ -49,7 +49,7 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* PayCall dark tokens (dark only; .dark on <html> enables shadcn dark: variants) */
+/* dark only; .dark on <html> enables shadcn dark: variants */
 :root {
   color-scheme: dark;
   --rail: 12px; /* frame rail inset */
@@ -72,7 +72,6 @@
   --input: #2b2b2b;
   --ring: #e8e4dc;
   --live: #8fb0f5;
-  /* code tokens (sugar-high) */
   --sh-keyword: #8fb0f5;
   --sh-string: #d9c48f;
   --sh-class: #e8a87c;
@@ -119,7 +118,6 @@
   ::selection { background: var(--foreground); color: var(--background); }
 }
 
-/* panel surface: soft top vignette + faint dot grid */
 .pc-dots {
   background-image:
     radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.025), transparent 70%),
@@ -128,7 +126,6 @@
   background-position: 0 0, -8px -8px;
 }
 
-/* film grain over everything */
 body::after {
   content: "";
   position: fixed;

@@ -14,7 +14,6 @@ const keys = ['role', 'a2a', 'skills', 'token', 'pool', 'pay.asset', 'reputation
 export default function AgentProfile() {
   const { name } = useParams<{ name: string }>()
   const node = agentNode(name)
-  // live ENS: registry → resolver → records
   const { data: resolver } = useReadContract({ address: A('ensRegistry'), abi: abi.ens, functionName: 'resolver', args: [node] })
   const r = resolver && resolver !== zeroAddress ? resolver : undefined
   const { data: addr } = useReadContract({ address: r, abi: abi.resolver, functionName: 'addr', args: [node], query: { enabled: !!r } })
@@ -36,7 +35,7 @@ export default function AgentProfile() {
     ] as const,
     query: { enabled: !!a },
   })
-  // off-chain extras (Bloxchain roles etc.) from API; optional
+  // optional
   const { data: extra } = useQuery({ queryKey: ['agent', name], queryFn: () => api<Record<string, unknown>>(`/agents/${name}`), retry: false })
 
   const price = m?.[0].result ? tokenPrice(m[0].result, a!.token) : undefined

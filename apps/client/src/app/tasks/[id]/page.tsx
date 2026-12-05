@@ -10,7 +10,7 @@ import { Badge, Btn, Page, Panel, Stat, Table, TxLink } from '@/components/ds'
 import { useAgents, useEvents, useTx, type Ev } from '@/components/web3'
 import { A, abi, agentName, api, dep, explorer, short, states, usdc } from '@/lib/chain'
 
-// loose: API shape owned by services/api
+// loose: API shape owned by services/cmd/api
 type Stage = { index?: number; title?: string; status?: string; output?: string; result?: string; score?: number }
 type Msg = { from?: string; to?: string; text?: string; kind?: string; ts?: string | number }
 type ApiTask = { spec?: string; plan?: unknown; stages?: Stage[]; messages?: Msg[]; a2a?: Msg[] }
@@ -29,11 +29,9 @@ export default function TaskDetail() {
   const { data: info } = useQuery({ queryKey: ['task', raw], queryFn: () => api<ApiTask>(`/tasks/${raw}`), retry: false })
   const localSpec = useSyncExternalStore(() => () => {}, () => localStorage.getItem(`spec-${raw}`), () => null)
 
-  // live A2A / chain events for this task from API SSE
   const [feed, setFeed] = useState<Ev[]>([])
   useEvents(useCallback((e: Ev) => { if (e.taskId === undefined || String(e.taskId) === raw) setFeed((f) => [e, ...f].slice(0, 50)) }, [raw]))
 
-  // settlement + buyback txs straight from chain logs
   const fromBlock = BigInt(dep.startBlock ?? 0)
   const { data: logs } = useQuery({
     queryKey: ['task-logs', raw],

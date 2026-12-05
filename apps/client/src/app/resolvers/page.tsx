@@ -36,7 +36,6 @@ export default function Resolvers() {
   const addrs = (stakers ?? []).flatMap((r) => (r.result ? [r.result] : []))
   const { data: stakes } = useReadContracts({ contracts: addrs.map((a) => ({ address: A('staking'), abi: abi.staking, functionName: 'stakeOf', args: [a] }) as const) })
 
-  // assignments, rulings, slashes, names: chain logs
   const fromBlock = BigInt(dep.startBlock ?? 0)
   const { data: logs } = useQuery({
     queryKey: ['resolver-logs'],
@@ -125,7 +124,6 @@ export default function Resolvers() {
   )
 }
 
-/** Submit split vector (bps, sum 10000) or trigger resolve. */
 function Assignment({ taskId, deadline, ruled }: { taskId: bigint; deadline: bigint; ruled: boolean }) {
   const { send, busy } = useTx()
   const { data: d } = useReadContract({ address: A('staking'), abi: abi.staking, functionName: 'getDispute', args: [taskId] })

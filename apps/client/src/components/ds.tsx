@@ -44,7 +44,6 @@ export function Rule({ className }: { className?: string }) {
   )
 }
 
-/** Sets reduced-motion policy. */
 export function Frame({ nav, children }: { nav?: ReactNode; children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
@@ -108,7 +107,6 @@ type BtnProps = {
   className?: string
 } & Omit<HTMLMotionProps<'button'>, 'children' | 'className'>
 
-/** `href` → Link. */
 export function Btn({ children, variant = 'primary', size = 'md', href, className, disabled, type = 'button', ...rest }: BtnProps) {
   const h = size === 'sm' ? 'h-8 text-[13px]' : 'h-11 text-sm'
   const inner =
