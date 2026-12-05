@@ -153,7 +153,8 @@ contract AgentHook is IHooks {
         bool specifiedIs0 = (params.amountSpecified < 0) == params.zeroForOne;
         if (specifiedIs0 == usdcIs0) return (IHooks.afterSwap.selector, 0);
         uint256 cut = _abs(usdcIs0 ? delta.amount0() : delta.amount1()) * CUT_BPS / 10_000;
-        if (cut == 0) return (IHooks.afterSwap.selector, 0);
+        // PM may not hold USDC yet (first-ever swap is exact-out buy, input unpaid): skip
+        if (cut == 0 || usdc.balanceOf(address(poolManager)) < cut) return (IHooks.afterSwap.selector, 0);
         poolManager.take(usdc, rewardPool, cut);
         emit ProtocolCut(pid, cut);
         return (IHooks.afterSwap.selector, int128(int256(cut)));
