@@ -15,7 +15,7 @@ Wallet: browser wallet, or pick an anvil account (unlocked, wagmi `mock` connect
 | Page | Reads | Writes |
 |---|---|---|
 | `/agents` | registry + v4 slot0 price + hook fee | — |
-| `/agents/[label]` | ENS registry → resolver → records (live), pool, Bloxchain wallet, `GET /api/agents/:name` | `setText` |
+| `/agents/[label]` | ENS registry → resolver → records (live), pool, governed wallet (Bloxchain policy read from the account, allowed/rejected meta-txs via `GET /api/accounts/:addr/metatx`), `GET /api/agents/:name` | `setText` |
 | `/agents/new` | — | `registerAgent` |
 | `/tasks`, `/tasks/new` | escrow | USDC `mint`/`approve`, `createTask`, then `POST /api/tasks/:id/run {spec}` |
 | `/tasks/[id]` | escrow, `GET /api/tasks/:id`, SSE `/api/events`, Payout/Settled/Buyback logs | `approve`, `dispute`, `finalize` |

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/rpc"
 
 	"paycall/services/chain"
 )
@@ -42,9 +44,13 @@ var (
 	dbPath   string
 	accounts string
 
-	mu     sync.Mutex // guards events, subs, db
-	events []Ev
-	subs   = map[chan Ev]bool{}
+	mu      sync.Mutex // guards events, metaTxs, subs, db
+	events  []Ev
+	metaTxs []obj
+	subs    = map[chan Ev]bool{}
+
+	broadcaster common.Address
+	bNonce      *uint64
 	// ponytail: JSON file db (spec text only); sqlite if more than specs
 	db = struct {
 		Specs map[string]string `json:"specs"`
@@ -136,8 +142,13 @@ func index(from *uint64) error {
 	if err != nil {
 		return err
 	}
+	mtx, err := broadcasts(ctx, *from, to)
+	if err != nil {
+		return err
+	}
 	mu.Lock()
 	defer mu.Unlock()
+	metaTxs = append(metaTxs, mtx...)
 	for _, l := range logs {
 		if e, ok := decode(l); ok {
 			events = append(events, e)
@@ -151,6 +162,53 @@ func index(from *uint64) error {
 	}
 	*from = to + 1
 	return nil
+}
+
+// Guard rejections revert and leave no logs, so find meta-txs by the broadcaster's nonce moving instead.
+func broadcasts(ctx context.Context, from, to uint64) ([]obj, error) {
+	if broadcaster == (common.Address{}) {
+		return nil, nil
+	}
+	at := func(b uint64) *big.Int { return new(big.Int).SetUint64(b) }
+	if bNonce == nil {
+		n, err := chain.Client.NonceAt(ctx, broadcaster, at(from-1))
+		if err != nil {
+			return nil, err
+		}
+		bNonce = &n
+	}
+	n, err := chain.Client.NonceAt(ctx, broadcaster, at(to))
+	if err != nil || n == *bNonce {
+		return nil, err
+	}
+	out := []obj{}
+	for b := from; b <= to; b++ {
+		blk, err := chain.Client.BlockByNumber(ctx, at(b))
+		if err != nil {
+			return nil, err
+		}
+		for i, tx := range blk.Transactions() {
+			if s, err := chain.Client.TransactionSender(ctx, tx, blk.Hash(), uint(i)); err != nil || s != broadcaster || tx.To() == nil {
+				continue
+			}
+			r, err := chain.Client.TransactionReceipt(ctx, tx.Hash())
+			if err != nil {
+				return nil, err
+			}
+			row := obj{"tx": tx.Hash().Hex(), "block": b, "account": tx.To().Hex(), "ok": r.Status == 1, "input": hexutil.Encode(tx.Data())}
+			if r.Status != 1 {
+				// replay at parent state for the custom error data
+				_, err := chain.Client.CallContract(ctx, ethereum.CallMsg{From: broadcaster, To: tx.To(), Gas: tx.Gas(), Data: tx.Data()}, at(b-1))
+				var de rpc.DataError
+				if errors.As(err, &de) {
+					row["revert"] = de.ErrorData()
+				}
+			}
+			out = append(out, row)
+		}
+	}
+	*bNonce = n
+	return out, nil
 }
 
 func snapshot() []Ev {
@@ -430,6 +488,11 @@ func main() {
 	if b, err := os.ReadFile(dbPath); err == nil {
 		must(0, json.Unmarshal(b, &db))
 	}
+	var acc struct{ Relayer common.Address }
+	if b, err := os.ReadFile(accounts); err == nil {
+		json.Unmarshal(b, &acc)
+	}
+	broadcaster = acc.Relayer
 	names[chain.Escrow.Addr], names[chain.Staking.Addr], names[chain.Registry.Addr] = "escrow", "staking", "registry"
 
 	go func() {
@@ -459,6 +522,17 @@ func main() {
 			}
 		}
 		return 404, notFound
+	})
+	route(mux, "GET /accounts/{addr}/metatx", func(r *http.Request) (int, any) {
+		mu.Lock()
+		defer mu.Unlock()
+		out := []obj{}
+		for _, m := range metaTxs {
+			if strings.EqualFold(m["account"].(string), r.PathValue("addr")) {
+				out = append(out, m)
+			}
+		}
+		return 200, out
 	})
 	route(mux, "GET /resolvers", func(*http.Request) (int, any) { return 200, resolvers() })
 	route(mux, "GET /tasks", func(*http.Request) (int, any) {
