@@ -43,7 +43,6 @@ export default function AgentProfile() {
     query: { enabled: !!a },
   })
   // optional
-  const { data: extra } = useQuery({ queryKey: ['agent', name], queryFn: () => api<Record<string, unknown>>(`/agents/${name}`), retry: false })
 
   const price = m?.[0].result ? tokenPrice(m[0].result, a!.token) : undefined
   const obs = m?.[2].result
@@ -69,15 +68,11 @@ export default function AgentProfile() {
           />
         </Panel>
         <div className="flex flex-col gap-6">
-          <Panel title="Bloxchain account">
+          <Panel title="Uniswap v4 pool">
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 font-mono text-xs">
-              <dt className="text-muted-foreground">wallet</dt><dd className="break-all">{a?.wallet}</dd>
-              <dt className="text-muted-foreground">owner</dt><dd className="break-all">{a?.owner}</dd>
-              <dt className="text-muted-foreground">runtime</dt><dd className="break-all">{a?.runtime}</dd>
               <dt className="text-muted-foreground">pool</dt><dd className="break-all">{a?.poolId}</dd>
               <dt className="text-muted-foreground">twap obs</dt><dd>{obs ? `tick ${obs[1]} @ ${new Date(obs[0] * 1000).toLocaleTimeString()}` : '—'}</dd>
             </dl>
-            {extra && <pre className="mt-4 max-h-60 overflow-auto border-t border-border pt-4 font-mono text-[11px] text-muted-foreground">{JSON.stringify(extra, null, 2)}</pre>}
           </Panel>
           <EditRecord node={node} />
         </div>
