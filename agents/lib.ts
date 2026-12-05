@@ -166,8 +166,19 @@ export function serve(port: number, name: string, description: string, skills: s
       return c.json({ jsonrpc: "2.0", id: body.id ?? null, error: JsonRpcTransportHandler.mapToJSONRPCError(e) });
     }
   });
+  // ponytail: express-style (req, res) routes only for the TS orchestrator; delete once its Go rewrite lands
+  type Res = { status(n: number): Res; json(b: unknown): Res };
+  const route = (m: "get" | "post") => (path: string, h: (req: { body: any; params: Record<string, string> }, res: Res) => unknown) =>
+    app[m](path, async (c) => {
+      const body = m === "post" ? await c.req.json().catch(() => ({})) : undefined;
+      let status = 200;
+      return new Promise<Response>((done) => {
+        const res: Res = { status: (n) => ((status = n), res), json: (b) => (done(Response.json(b, { status })), res) };
+        Promise.resolve(h({ body, params: c.req.param() }, res)).catch((e) => done(Response.json({ error: String(e) }, { status: 500 })));
+      });
+    });
   const server = Bun.serve({ port, fetch: app.fetch });
-  return { app, server, cardUrl: cardUrlFor(port) };
+  return { app: { get: route("get"), post: route("post") }, server, cardUrl: cardUrlFor(port) };
 }
 
 export async function a2a(cardUrl: string, data: unknown): Promise<any> {
