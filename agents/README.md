@@ -25,7 +25,7 @@ No `LLM_API_KEY` -> deterministic stub LLM outputs (flow still runs end to end).
 3. Orchestrator checks onchain hash, scores with Claude judge (0-100), when all delivered `proposeSplit(scores, bps ∝ scores)`.
 4. Dispute: resolvers poll `DisputeOpened`, pull `get_evidence` over A2A, Claude rules split, `staking.submitRuling` via `relay()`. Keeper/anyone calls `staking.resolve`.
 
-Orchestrator also: `GET /tasks/:id` (plan, stage outputs, scores, rationales, split, txs). State persisted to `.data/orchestrator.json`.
+Orchestrator also: `GET /tasks/:id` (plan, stage outputs, scores, rationales, split, txs). State persisted in Postgres (`DATABASE_URL`, shared with the API).
 
 ## A2A messages (one DataPart each way, JSON-RPC binding, card at `/.well-known/agent-card.json`)
 | To | Data | Reply |

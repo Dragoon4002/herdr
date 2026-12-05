@@ -18,7 +18,8 @@ deploy-live: ## one-time Sepolia: deploy, fund keys, bloxchain bootstrap, ENS pa
 	@ENV=sepolia $(ROOT)/infra/deploy-live.sh
 
 down: ## stop everything started by dev (ENV=sepolia make down for live)
-	@test -f $(DATA)/pids && awk '{print $$1}' $(DATA)/pids | xargs kill 2>/dev/null; rm -f $(DATA)/pids; echo down $(ENV)
+	@test -f $(DATA)/pids && awk '{print $$1}' $(DATA)/pids | xargs kill 2>/dev/null; rm -f $(DATA)/pids
+	@test -f $(DATA)/pg.container && docker stop $$(cat $(DATA)/pg.container) >/dev/null; rm -f $(DATA)/pg.container; echo down $(ENV)
 
 logs: ## tail all logs (ENV=sepolia for live)
 	@tail -n 20 -F $(DATA)/logs/*.log
