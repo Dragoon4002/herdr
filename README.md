@@ -45,7 +45,7 @@ From `contracts/deployments/anvil.json`; Bloxchain accounts in `contracts/deploy
 |---|---|
 | PoolManager (Sepolia v4) | `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543` |
 | ENS registry (Sepolia) | `0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e` |
-| AgentHook | `0x39fAE1A7364D82746AE9e850fD3b5e107b8C0AC4` |
+| AgentHook | `0x5ce4a87E32e230025719D806FE57b23E819ECAC4` |
 | AgentTokenFactory | `0xF9d2E4351D917f6DB9068777A5F84098b27e8ECF` |
 | AgentRegistry (ENS resolver) | `0x92010f6212CF92aD9331da7c921b89525f1aD628` |
 | TaskEscrow | `0x0a9f15dD01430aEcC30ac51e0517962766d5EE16` |
