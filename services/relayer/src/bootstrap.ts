@@ -91,7 +91,7 @@ async function configure(s: Spec, account: Address, ownerKey: Hex, operator?: Ad
   assertDone(`${s.name} guard batch (${guard.length} actions)`, await broadcast(account, await signMeta({
     account, signerKey: ownerKey, target: account, handlerSelector: GC.GUARD_CONFIG_BATCH_META_SELECTOR,
     operationType: GC_OP.CONTROLLER_CONFIG_BATCH, executionSelector: GC.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
-    executionParams: guardConfigBatchExecutionParams(client, GUARD_DEFS, guard), gasLimit: 5_000_000n,
+    executionParams: guardConfigBatchExecutionParams(client, GUARD_DEFS, guard), gasLimit: 15_000_000n,
   }), 'guardConfig'));
 
   const add = (role: Hex, sel: Hex, bitmap: number, handlerForSelectors?: Hex[]) => ({
@@ -115,7 +115,7 @@ async function configure(s: Spec, account: Address, ownerKey: Hex, operator?: Ad
   assertDone(`${s.name} role batch (${roles.length} actions)`, await broadcast(account, await signMeta({
     account, signerKey: ownerKey, target: account, handlerSelector: RB.ROLE_CONFIG_BATCH_META_SELECTOR,
     operationType: RB_OP.ROLE_CONFIG_BATCH, executionSelector: RB.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
-    executionParams: roleConfigBatchExecutionParams(client, RBAC_DEFS, roles), gasLimit: 5_000_000n,
+    executionParams: roleConfigBatchExecutionParams(client, RBAC_DEFS, roles), gasLimit: 15_000_000n,
   }), 'roleConfig'));
 }
 

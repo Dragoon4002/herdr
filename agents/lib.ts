@@ -77,7 +77,7 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
   );
   const signer = new MetaTransactionSigner(pub as any, w as any, account as Address, chain as any);
   const unsigned = await signer.createUnsignedMetaTransactionForNew({
-    requester: me, target: c.address, value: 0n, gasLimit: 1_000_000n,
+    requester: me, target: c.address, value: 0n, gasLimit: 3_000_000n,
     operationType: schema.operationType, executionSelector: selector, executionParams: `0x${data.slice(10)}`,
   }, mp);
   const metaTx = await signer.signMetaTransactionWithWallet(unsigned);

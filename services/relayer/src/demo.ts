@@ -46,7 +46,7 @@ async function governed(target: Address, functionName: Fn, args: readonly unknow
   const data = encodeFunctionData({ abi, functionName, args } as any);
   const metaTx = await signMeta({
     account: agent.address, signerKey: operatorKey, handlerSelector: GC.REQUEST_AND_APPROVE_EXECUTION_SELECTOR, target,
-    operationType: keccak256(toBytes(operation)), executionSelector: data.slice(0, 10) as Hex, executionParams: `0x${data.slice(10)}`, gasLimit: 500_000n,
+    operationType: keccak256(toBytes(operation)), executionSelector: data.slice(0, 10) as Hex, executionParams: `0x${data.slice(10)}`, gasLimit: 3_000_000n,
   });
   const res = await fetch(`${RELAYER_URL}/meta-tx`, { method: 'POST', body: toJson({ account: agent.address, metaTx }) });
   const out = await res.json();

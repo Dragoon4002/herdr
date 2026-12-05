@@ -66,10 +66,10 @@ export async function signMeta(opts: {
 
 export type Kind = 'execute' | 'guardConfig' | 'roleConfig';
 
-// no simulation: rejected calls still land onchain (demo)
+// no simulation: rejected calls still land onchain (demo). Gas limits are caps: live Sepolia state gas runs ~4x anvil's
 export async function broadcast(account: Address, metaTx: MetaTransaction, kind: Kind = 'execute') {
   const w = wallet(RELAYER_KEY);
-  const opts = { from: relayer.address, gas: metaTx.txRecord.params.gasLimit + 1_500_000n, simulationMode: 'skip' as const };
+  const opts = { from: relayer.address, gas: metaTx.txRecord.params.gasLimit + 10_000_000n, simulationMode: 'skip' as const };
   const gc = new GuardController(client, w, account, chain);
   const res = kind === 'roleConfig' ? await new RuntimeRBAC(client, w, account, chain).roleConfigBatchRequestAndApprove(metaTx, opts)
     : kind === 'guardConfig' ? await gc.guardConfigBatchRequestAndApprove(metaTx, opts)
