@@ -1,4 +1,3 @@
-// Package chain: Go port of the chain bits of agents/lib.ts (deployments, ABIs, reads, sends).
 package chain
 
 import (
@@ -47,7 +46,7 @@ var (
 	ctx                             = context.Background()
 )
 
-// Env var, empty = unset (bun .env semantics).
+// empty = unset, like bun .env
 func Env(k, def string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -55,7 +54,7 @@ func Env(k, def string) string {
 	return def
 }
 
-// findRoot: TS resolved ROOT from file location; binaries have none, so walk up from cwd.
+// binaries have no source dir; walk up from cwd
 func findRoot() string {
 	d, _ := os.Getwd()
 	for p := d; ; p = filepath.Dir(p) {
@@ -121,7 +120,7 @@ func (c Contract) Call(method string, args ...any) ([]any, error) {
 	return c.ABI.Unpack(method, res)
 }
 
-// Read: single return value converted to T (struct field order must match the ABI tuple).
+// struct field order must match the ABI tuple
 func Read[T any](c Contract, method string, args ...any) (T, error) {
 	var zero T
 	out, err := c.Call(method, args...)
@@ -166,7 +165,6 @@ type Agent struct {
 func GetTask(id *big.Int) (Task, error)       { return Read[Task](Escrow, "getTask", id) }
 func GetDispute(id *big.Int) (Dispute, error) { return Read[Dispute](Staking, "getDispute", id) }
 
-// Send: tx from key, wait for receipt, error on revert.
 func Send(key string, c Contract, method string, args ...any) (common.Hash, error) {
 	pk, err := crypto.HexToECDSA(strings.TrimPrefix(key, "0x"))
 	if err != nil {

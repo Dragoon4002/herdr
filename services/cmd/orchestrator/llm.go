@@ -1,5 +1,4 @@
-// Planner + judge as Google ADK LLM agents. Claude via a small model.LLM adapter over anthropic-sdk-go;
-// no API key -> scripted stub model that makes the same tool calls with the old stub outputs.
+// no API key -> scripted stub model making the same tool calls
 package main
 
 import (
@@ -34,7 +33,7 @@ func initLLM() {
 	llm = claude{anthropic.NewClient(), or(env("LLM_MODEL"), "claude-opus-5-5")}
 }
 
-// runAgent runs one ADK agent turn to completion. stub[i] is the i-th model call's function call when no LLM.
+// stub[i]: i-th model call's function call when no LLM
 func runAgent(name, instruction, prompt string, tools []tool.Tool, stub ...func() *genai.FunctionCall) error {
 	m := llm
 	if m == nil {
@@ -127,7 +126,7 @@ func plan(id int, spec string) (*Task, error) {
 				return nil, err
 			}
 			nt.Txs["setPlan"] = h
-			// publish own A2A endpoint on the task's ENS name (platform-writable record)
+			// task ENS a2a record is platform-writable
 			if node, err := call[[32]byte](registry, "taskNode", big.NewInt(int64(id))); err != nil {
 				logf("ens a2a write failed (agents fall back to ORCHESTRATOR_URL) %v", err)
 			} else if h, err := send(registry, "setText", node, "a2a", cardURL); err != nil {
@@ -207,8 +206,6 @@ func common32ToBytes(h string) (out [32]byte) {
 	return
 }
 
-// ---- stub model: i-th call -> stub[i] function call, then a final text turn
-
 type stubLLM []func() *genai.FunctionCall
 
 func (stubLLM) Name() string { return "stub" }
@@ -228,8 +225,6 @@ func (s stubLLM) GenerateContent(_ context.Context, req *model.LLMRequest, _ boo
 		yield(&model.LLMResponse{Content: &genai.Content{Role: genai.RoleModel, Parts: []*genai.Part{part}}, TurnComplete: true}, nil)
 	}
 }
-
-// ---- Claude adapter (non-streaming, text + tool use + thinking passthrough)
 
 type claude struct {
 	c     anthropic.Client

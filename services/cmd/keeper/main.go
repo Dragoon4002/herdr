@@ -1,4 +1,3 @@
-// Keeper: every 3s, finalize SplitProposed tasks past approval window; resolve disputes once all ruled or past ruling window.
 package main
 
 import (

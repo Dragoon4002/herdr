@@ -1,5 +1,3 @@
-// API :8080. Reads: chain (indexed events) + orchestrator state + stored spec text. SSE of indexed events.
-// GET /agents /agents/{name} /resolvers /tasks /tasks/{id} /events  POST /tasks/{id}/run {spec?}
 package main
 
 import (
@@ -44,7 +42,7 @@ var (
 	dbPath   string
 	accounts string
 
-	mu     sync.Mutex // events, subs, db
+	mu     sync.Mutex // guards events, subs, db
 	events []Ev
 	subs   = map[chan Ev]bool{}
 	// ponytail: JSON file db (spec text only); sqlite if more than specs
@@ -60,9 +58,7 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// ---------------- indexer ----------------
-
-// plain mirrors viem decoding + bigint->string: ints >48 bits as decimal strings, checksummed addresses, hex bytes.
+// viem-compatible JSON: big ints as strings, checksummed addrs, hex bytes
 func plain(t abi.Type, v any) any {
 	if h, ok := v.(common.Hash); ok { // indexed dynamic arg = topic hash
 		return h.Hex()
@@ -161,8 +157,6 @@ func snapshot() []Ev {
 	defer mu.Unlock()
 	return slices.Clone(events)
 }
-
-// ---------------- reads ----------------
 
 var ensABI = must(abi.JSON(strings.NewReader(`[
 {"name":"resolver","type":"function","stateMutability":"view","inputs":[{"type":"bytes32"}],"outputs":[{"type":"address"}]},
@@ -271,7 +265,6 @@ func orchTask(id int64) obj {
 	return o
 }
 
-// or: JS `a ?? b` over a JSON object.
 func or(o obj, k string, def any) any {
 	if v := o[k]; v != nil {
 		return v
@@ -357,8 +350,6 @@ func task(id int64) obj {
 }
 
 func taskCount() int64 { return must(chain.Read[*big.Int](chain.Escrow, "taskCount")).Int64() }
-
-// ---------------- http ----------------
 
 func writeJSON(w http.ResponseWriter, status int, b any) {
 	w.Header().Set("content-type", "application/json")

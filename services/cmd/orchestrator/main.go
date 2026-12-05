@@ -1,7 +1,4 @@
-// Orchestrator: A2A server :8081. POST /run {taskId, spec} -> ADK planner agent -> setPlan onchain -> kick stage 0.
-// A2A data msgs: get_assignment {taskId, agent} | submit {taskId, stage, result} | get_evidence {taskId}.
-// ADK judge agent scores each stage; split proposed onchain when all delivered.
-// Run from repo root (contracts/ and .data/ are cwd-relative, like dev.sh).
+// run from repo root: contracts/ and .data/ are cwd-relative
 package main
 
 import (
@@ -140,7 +137,7 @@ func save() {
 	}
 }
 
-// bps: weights -> non-negative bps summing to 10_000 (dust to last; all-zero -> even).
+// dust to last; all-zero -> even
 func bps(v []int) []int {
 	n, s := len(v), 0
 	x := make([]int, n)
@@ -161,10 +158,7 @@ func bps(v []int) []int {
 	return out
 }
 
-// Math.round then clamp 0..100.
 func clampScore(f float64) int { return max(0, min(100, int(math.Floor(f+0.5)))) }
-
-// ---- chain
 
 func contract(addr, name string) *bind.BoundContract {
 	var art struct{ ABI json.RawMessage }
@@ -225,8 +219,6 @@ func ensText(name, k string) (string, error) {
 }
 
 func agentName(label string) string { return label + ".agents." + parent }
-
-// ---- A2A (JSON-RPC binding, one DataPart in, one DataPart out)
 
 func dataPart(v any) *a2a.Part {
 	return &a2a.Part{Content: a2a.Data{Value: v}, MediaType: "application/json"}
@@ -389,8 +381,6 @@ func maybePropose(task *Task) error {
 	return nil
 }
 
-// ---- http
-
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
@@ -455,7 +445,9 @@ func main() {
 	port := or(env("ORCHESTRATOR_PORT"), "8081")
 	base := or(env("PUBLIC_HOST"), "http://127.0.0.1") + ":" + port
 	cardURL = base + "/.well-known/agent-card.json"
-	skill := func(s string) a2a.AgentSkill { return a2a.AgentSkill{ID: s, Name: s, Description: s, Tags: []string{s}} }
+	skill := func(s string) a2a.AgentSkill {
+		return a2a.AgentSkill{ID: s, Name: s, Description: s, Tags: []string{s}}
+	}
 	card := &a2a.AgentCard{
 		Name: "paycall-orchestrator", Description: "Plans tasks into stages, serves assignments, judges results", Version: "1",
 		SupportedInterfaces: []*a2a.AgentInterface{{URL: base + "/a2a/jsonrpc", ProtocolBinding: a2a.TransportProtocolJSONRPC, ProtocolVersion: "1.0"}},
