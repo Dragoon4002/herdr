@@ -1,4 +1,4 @@
-import { encodeFunctionData, type ContractFunctionName, keccak256, parseAbi, parseUnits, toBytes, type Address, type Hex } from 'viem';
+import { encodeFunctionData, type ContractFunctionName, keccak256, namehash, parseAbi, parseUnits, toBytes, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS as GC } from '@bloxchain/sdk';
 import { ACCOUNTS_FILE, DEPLOYMENTS, chain, client, hdKey, loadJson, signMeta, toJson, wallet } from './lib';
@@ -6,12 +6,14 @@ import { ACCOUNTS_FILE, DEPLOYMENTS, chain, client, hdKey, loadJson, signMeta, t
 const RELAYER_URL = process.env.RELAYER_URL ?? 'http://127.0.0.1:8082';
 const D = await loadJson(DEPLOYMENTS);
 const A = await loadJson(ACCOUNTS_FILE);
-const agent = A.accounts[process.env.DEMO_AGENT ?? 'researcher'];
+const role = process.env.DEMO_AGENT ?? 'researcher';
+const agent = A.accounts[role];
 const operatorKey = hdKey(agent.operatorIndex).key;
 
 const abi = parseAbi([
-  'function registerAgent(string,string,address,address,string,string) returns (uint256)',
-  'function agentCount() view returns (uint256)',
+  'function agentOfNode(bytes32) view returns (uint256)',
+  'struct Agent { address owner; address wallet; address runtime; address token; bytes32 poolId; bytes32 node; uint8 reputation; string label; }',
+  'function agent(uint256) view returns (Agent)',
   'function mint(address,uint256)',
   'function approve(address,uint256) returns (bool)',
   'function balanceOf(address) view returns (uint256)',
@@ -30,17 +32,18 @@ const send = async (key: Hex, to: Address, functionName: Fn, args: readonly unkn
 };
 const read = (address: Address, functionName: Fn, args: readonly unknown[] = []) => client.readContract({ address, abi, functionName, args } as any) as Promise<bigint>;
 
-const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.ORCHESTRATOR_KEY || process.env.DEPLOYER_KEY || hdKey(0).key) as Hex;
-const label = `demo${Date.now() % 1e8}`;
-await send(ownerKey, D.registry, 'registerAgent', [label, 'DEMO', agent.address, privateKeyToAccount(operatorKey).address, 'http://127.0.0.1:9001', 'demo']);
-const agentId = await read(D.registry, 'agentCount');
+const creatorKey = hdKey(7).key, orchKey = (process.env.ORCHESTRATOR_KEY || process.env.DEPLOYER_KEY || hdKey(0).key) as Hex;
+const label = `${role}.agents.${D.ensParent}`;
+const agentId = await read(D.registry, 'agentOfNode', [namehash(label)]);
+const reg = agentId ? ((await client.readContract({ address: D.registry, abi, functionName: 'agent', args: [agentId] })) as { wallet: Address }) : undefined;
+if (reg?.wallet.toLowerCase() !== agent.address.toLowerCase()) throw new Error(`${label} not registered with governed account ${agent.address}: run seed`);
 await send(creatorKey, D.usdc, 'mint', [privateKeyToAccount(creatorKey).address, parseUnits('100', 6)]);
 await send(creatorKey, D.usdc, 'approve', [D.escrow, parseUnits('100', 6)]);
 await send(creatorKey, D.escrow, 'createTask', [parseUnits('100', 6), keccak256(toBytes('demo spec')), [agentId]]);
 const taskId = await read(D.escrow, 'taskCount');
 await send(orchKey, D.escrow, 'setPlan', [taskId, keccak256(toBytes('demo plan'))]);
 await send(creatorKey, D.usdc, 'mint', [agent.address, parseUnits('10', 6)]); // so a rejected transfer isn't a balance issue
-console.log(`setup: agent #${agentId} ${label}.agents (wallet ${agent.address}), task #${taskId} planned`);
+console.log(`setup: agent #${agentId} ${label} (wallet ${agent.address}), task #${taskId} planned`);
 
 async function governed(target: Address, functionName: Fn, args: readonly unknown[], operation: string) {
   const data = encodeFunctionData({ abi, functionName, args } as any);
