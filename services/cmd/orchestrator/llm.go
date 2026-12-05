@@ -33,8 +33,9 @@ func initLLM() {
 	llm = oai{strings.TrimSuffix(or(env("LLM_BASE_URL"), "https://api.groq.com/openai/v1"), "/"), env("LLM_API_KEY"), or(env("LLM_MODEL"), "qwen/qwen3.8-27b")}
 }
 
-// stub[i]: i-th model call's function call when no LLM
-func runAgent(name, instruction, prompt string, tools []tool.Tool, stub ...func() *genai.FunctionCall) error {
+// stub[i]: i-th model call's function call when no LLM.
+// done: the required tool landed; weaker models sometimes answer in text instead, so rerun (max 3)
+func runAgent(name, instruction, prompt string, tools []tool.Tool, done func() bool, stub ...func() *genai.FunctionCall) error {
 	m := llm
 	if m == nil {
 		m = stubLLM(stub)
@@ -47,12 +48,17 @@ func runAgent(name, instruction, prompt string, tools []tool.Tool, stub ...func(
 	if err != nil {
 		return err
 	}
-	for ev, err := range r.Run(ctx, "orch", name, genai.NewContentFromText(prompt, genai.RoleUser), agent.RunConfig{}) {
-		if err != nil {
-			return err
+	for try := 1; try <= 3 && !done(); try++ {
+		if try > 1 {
+			logf("%s did not call its tool, rerun %d", name, try)
 		}
-		if ev.ErrorMessage != "" {
-			return errors.New(ev.ErrorMessage)
+		for ev, err := range r.Run(ctx, "orch", fmt.Sprint(name, try), genai.NewContentFromText(prompt, genai.RoleUser), agent.RunConfig{}) {
+			if err != nil {
+				return err
+			}
+			if ev.ErrorMessage != "" {
+				return errors.New(ev.ErrorMessage)
+			}
 		}
 	}
 	return nil
@@ -142,9 +148,9 @@ func plan(id int, spec string) (*Task, error) {
 			return map[string]any{"planHash": nt.PlanHash}, nil
 		}))
 	err = runAgent("planner",
-		"You are the planner of an agent marketplace. Split the task into sequential stages, exactly one per agent, in the given order. Each stage's output is handed to the next agent. Instructions must be concrete and self-contained. Call get_team, then post_plan once.",
+		"You are the planner of an agent marketplace. Split the task into sequential stages, exactly one per agent, in the given order. Each stage's output is handed to the next agent. Instructions must be concrete and self-contained. Call get_team, then post_plan once. Never answer in plain text: your only output is the post_plan call.",
 		fmt.Sprintf("Task spec:\n%s", spec),
-		[]tool.Tool{getTeam, postPlan},
+		[]tool.Tool{getTeam, postPlan}, func() bool { return task != nil },
 		func() *genai.FunctionCall { return &genai.FunctionCall{Name: "get_team", Args: map[string]any{}} },
 		func() *genai.FunctionCall {
 			st := []any{}
@@ -176,9 +182,9 @@ func judge(task *Task, i int) error {
 			return map[string]any{"ok": true}, nil
 		}))
 	err := runAgent("judge",
-		"You are a strict judge scoring one stage of a multi-agent task. Score 0-100 for how well the output fulfils the stage instructions and serves the overall task. Call post_score once.",
+		"You are a strict judge scoring one stage of a multi-agent task. Score 0-100 for how well the output fulfils the stage instructions and serves the overall task. Always respond by calling post_score exactly once; never answer in plain text.",
 		fmt.Sprintf("Task spec:\n%s\n\nStage %d (%s) \"%s\":\n%s\n\nOutput:\n%s", task.Spec, i, s.Agent, s.Title, s.Instructions, deref(s.Result)),
-		[]tool.Tool{postScore},
+		[]tool.Tool{postScore}, func() bool { mu.Lock(); defer mu.Unlock(); return task.Stages[i].Score != nil },
 		func() *genai.FunctionCall {
 			return &genai.FunctionCall{Name: "post_score", Args: map[string]any{"score": 80, "rationale": "stub judge"}}
 		})
@@ -312,7 +318,7 @@ func (o oai) generate(ctx context.Context, req *model.LLMRequest) (*model.LLMRes
 			}
 			break
 		}
-		fmt.Println("[llm] tool_use_failed, retrying")
+		logf("llm tool_use_failed, retrying: %.200s", err)
 	}
 	if len(res.Choices) == 0 {
 		return nil, errors.New("llm returned no choices")

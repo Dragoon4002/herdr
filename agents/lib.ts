@@ -188,7 +188,7 @@ async function retry<T>(f: () => PromiseLike<T>): Promise<T> {
       return await f();
     } catch (e: any) {
       if (i === 3 || !String(e?.responseBody ?? e?.message).includes("tool_use_failed")) throw e;
-      console.warn("[llm] tool_use_failed, retrying");
+      console.warn("[llm] tool_use_failed, retrying:", String(e?.responseBody ?? e?.message).slice(0, 300));
     }
   }
 }

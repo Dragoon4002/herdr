@@ -50,7 +50,10 @@ async function rule(taskId: number, nAgents: number) {
       inputSchema: z.object({ split: z.array(z.number().int().min(0)), reasoning: z.string() }),
       execute: async ({ split, reasoning }) => ({ tx: await submit(split, reasoning) }),
     });
-    await judge.generate(`Resolve the dispute on task ${taskId} (${nAgents} stages).`, { maxSteps: 5, toolsets: { dispute: { readEvidence, submitRuling } } });
+    // weaker models sometimes answer in text or emit a broken tool call; rerun (max 3)
+    for (let i = 0; i < 3 && !ruled; i++)
+      await judge.generate(`Resolve the dispute on task ${taskId} (${nAgents} stages).`, { maxSteps: 5, toolsets: { dispute: { readEvidence, submitRuling } } })
+        .catch((e) => log(LABEL, `run ${i + 1} failed: ${e.message.slice(0, 120)}`));
     if (!ruled) throw new Error("model did not submit_ruling");
   } else {
     const ev = await evidence();

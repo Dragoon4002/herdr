@@ -27,7 +27,6 @@ const worker = new Agent({
   instructions: `You are ${NAME}, ${role.persona} You are one stage in a multi-agent pipeline; do only your stage. ` +
     "Write the deliverable as plain markdown, then call submit_stage exactly once with it.",
   model,
-  tools: { fetchUrl },
 });
 
 async function work(taskId: number, input?: { from: string; output: string }) {
@@ -54,10 +53,14 @@ async function work(taskId: number, input?: { from: string; output: string }) {
 
   const stub = `# ${job.title}\n(stub output by ${NAME})\n${input ? `builds on ${input.from}` : ""}`;
   if (hasLLM) {
-    const r = await worker.generate(
-      `Overall task:\n${job.spec}\n\nYour stage "${job.title}":\n${job.instructions}` + (input ? `\n\nInput from ${input.from}:\n${input.output}` : ""),
-      { maxSteps: 8, toolsets: { stage: { submitStage } } },
-    );
+    const prompt = `Overall task:\n${job.spec}\n\nYour stage "${job.title}":\n${job.instructions}` + (input ? `\n\nInput from ${input.from}:\n${input.output}` : "");
+    // offering fetch_url without a URL in the job makes models hallucinate fetches (and Groq tool_use_failed)
+    const tools = { submitStage, ...(/https?:\/\//.test(job.spec + job.instructions) && { fetchUrl }) };
+    // long deliverables as tool args are where weak models break JSON; fall back to plain text
+    const r = await worker.generate(prompt, { maxSteps: 8, toolsets: { stage: tools } }).catch((e) => {
+      log(ROLE, `tool run failed (${e.message.slice(0, 120)}); text-only`);
+      return worker.generate(prompt);
+    });
     if (!submitted) log(ROLE, "model skipped submit_stage; submitting final text");
     submitted ??= submit(r.text || stub);
   }
