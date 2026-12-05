@@ -18,7 +18,7 @@ wait_http() {
 rpc_up() { cast block-number --rpc-url "$RPC_URL" >/dev/null 2>&1; }
 A=$((9001 + PORT_OFFSET)) R=$((9101 + PORT_OFFSET))
 LOCAL_PG=$([ "$DATABASE_URL" = "$LOCAL_DATABASE_URL" ] && echo 1 || true)
-PORTS="${LOCAL_PG:+$PG_PORT }$API_PORT $ORCHESTRATOR_PORT $RELAYER_PORT $A $((A + 1)) $((A + 2)) $R $((R + 1)) $((R + 2))"
+PORTS="${LOCAL_PG:+$PG_PORT }$API_PORT $ORCHESTRATOR_PORT $RELAYER_PORT $RUNNER_PORT $A $((A + 1)) $((A + 2)) $R $((R + 1)) $((R + 2))"
 for p in $PORTS; do lsof -iTCP:$p -sTCP:LISTEN -t >/dev/null && { echo "port $p busy (set PORT_OFFSET)"; : > $PIDS; exit 1; }; done
 [ "$ENV" = anvil ] && rpc_up && { echo "something already on $RPC_URL; run 'make down' first"; : > $PIDS; exit 1; }
 
@@ -62,11 +62,13 @@ start relayer bun services/relayer/src/server.ts
 start orchestrator bin/orchestrator
 start api bin/api
 start keeper bin/keeper
+[ -n "${PAYCALL_ENV_KEY:-}" ] && start runner bin/runner
 for r in researcher analyst writer; do start "$r" env ROLE=$r bun agents/demo/agent.ts; done
 for i in 1 2 3; do off=0; [ $i = 3 ] && off=1; start "resolver-$i" env INDEX=$i OFFLINE=$off bun agents/resolver/resolver.ts; done
 
 wait_http $RELAYER_URL/health relayer
 wait_http $API_URL/health api
+[ -n "${PAYCALL_ENV_KEY:-}" ] && wait_http $RUNNER_URL/health runner
 wait_http $ORCHESTRATOR_URL/.well-known/agent-card.json orchestrator
 for p in $A $((A + 1)) $((A + 2)) $R $((R + 1)) $((R + 2)); do wait_http localhost:$p/.well-known/agent-card.json "agent :$p"; done
 [ -n "${LLM_API_KEY:-}" ] || echo "WARN: no LLM_API_KEY, LLM calls return stubs"
