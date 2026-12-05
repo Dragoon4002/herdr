@@ -11,6 +11,7 @@ import (
 	"iter"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 
 	"google.golang.org/adk/agent"
@@ -21,6 +22,8 @@ import (
 	"google.golang.org/adk/tool"
 	"google.golang.org/adk/tool/functiontool"
 	"google.golang.org/genai"
+
+	"paycall/services/connectors"
 )
 
 var llm model.LLM // nil -> stub
@@ -69,13 +72,32 @@ func runAgent(name, instruction, prompt string, tools []tool.Tool, done func() b
 }
 
 type member struct {
-	Name   string `json:"name"`
-	Skills string `json:"skills"`
+	Name       string   `json:"name"`
+	Skills     string   `json:"skills"`
+	Connectors []string `json:"connectors"`
 }
 
 type planStage struct {
-	Title        string `json:"title"`
-	Instructions string `json:"instructions"`
+	Title        string   `json:"title"`
+	Instructions string   `json:"instructions"`
+	Connectors   []string `json:"connectors,omitempty"`
+}
+
+// each stage may use only its own agent's connectors; together they must cover required
+func checkPlan(stages []planStage, team []member, required []string) error {
+	used := [][]string{}
+	for i, s := range stages {
+		for _, c := range s.Connectors {
+			if !slices.Contains(team[i].Connectors, c) {
+				return fmt.Errorf("stage %d: %s has no %s connector (see get_team)", i, team[i].Name, c)
+			}
+		}
+		used = append(used, s.Connectors)
+	}
+	if m := connectors.Missing(required, used); len(m) > 0 {
+		return fmt.Errorf("required connectors %v not assigned to any stage; give each to an agent that has it", m)
+	}
+	return nil
 }
 
 func plan(id int, spec string) (*Task, error) {
@@ -89,6 +111,7 @@ func plan(id int, spec string) (*Task, error) {
 	if hash(spec) != common32(t.Spec) {
 		return nil, errors.New("spec does not match onchain spec hash")
 	}
+	required := connectors.FromSpec(spec)
 	mu.Lock()
 	if tasks[id] == nil {
 		tasks[id] = &Task{TaskID: id, Spec: spec, Txs: map[string]string{}}
@@ -108,16 +131,30 @@ func plan(id int, spec string) (*Task, error) {
 			if err != nil {
 				return err
 			}
-			team = append(team, member{name, skills})
+			conns, err := ensText(name, "connectors")
+			if err != nil {
+				return err
+			}
+			team = append(team, member{name, skills, connectors.Parse(conns)})
 		}
 		return nil
 	}
+	if err := loadTeam(); err != nil {
+		return nil, err
+	}
+	have := [][]string{}
+	for _, m := range team {
+		have = append(have, m.Connectors)
+	}
+	if m := connectors.Missing(required, have); len(m) > 0 {
+		return nil, fmt.Errorf("team cannot cover required connectors %v", m)
+	}
 	var task *Task
-	getTeam := must(functiontool.New(functiontool.Config{Name: "get_team", Description: "Agents assigned to the task, in stage order, with their ENS skills records."},
+	getTeam := must(functiontool.New(functiontool.Config{Name: "get_team", Description: "Agents assigned to the task, in stage order, with their ENS skills and connectors (external accounts/tools each can use)."},
 		func(_ agent.ToolContext, _ struct{}) (map[string]any, error) {
 			return map[string]any{"agents": team}, loadTeam()
 		}))
-	postPlan := must(functiontool.New(functiontool.Config{Name: "post_plan", Description: "Post the plan onchain: exactly one stage per agent, in get_team order. Call once."},
+	postPlan := must(functiontool.New(functiontool.Config{Name: "post_plan", Description: "Post the plan onchain: exactly one stage per agent, in get_team order. Each stage lists the connectors its agent will use (only that agent's). Call once."},
 		func(_ agent.ToolContext, in struct {
 			Stages []planStage `json:"stages"`
 		}) (map[string]any, error) {
@@ -132,9 +169,15 @@ func plan(id int, spec string) (*Task, error) {
 			if len(in.Stages) != len(team) {
 				return nil, fmt.Errorf("planner returned %d stages, need %d", len(in.Stages), len(team))
 			}
+			for i := range in.Stages {
+				in.Stages[i].Connectors = connectors.Parse(strings.Join(in.Stages[i].Connectors, ","))
+			}
+			if err := checkPlan(in.Stages, team, required); err != nil {
+				return nil, err
+			}
 			nt := &Task{TaskID: id, Spec: spec, Status: "planned", Txs: map[string]string{}}
 			for i, s := range in.Stages {
-				nt.Stages = append(nt.Stages, &Stage{Agent: team[i].Name, Title: s.Title, Instructions: s.Instructions})
+				nt.Stages = append(nt.Stages, &Stage{Agent: team[i].Name, Title: s.Title, Instructions: s.Instructions, Connectors: s.Connectors})
 			}
 			nt.PlanHash = hash(string(jsonJS(nt.Stages)))
 			h, err := send(escrow, "setPlan", big.NewInt(int64(id)), common32ToBytes(nt.PlanHash))
@@ -153,19 +196,27 @@ func plan(id int, spec string) (*Task, error) {
 			task = nt
 			mu.Lock()
 			tasks[id] = nt
-			save()
+			save(nt)
 			mu.Unlock()
 			return map[string]any{"planHash": nt.PlanHash}, nil
 		}))
 	err = runAgent("planner",
-		"You are the planner of an agent marketplace. Split the task into sequential stages, exactly one per agent, in the given order. Each stage's output is handed to the next agent. Instructions must be concrete and self-contained. Call get_team, then post_plan once. Never answer in plain text: your only output is the post_plan call.",
-		fmt.Sprintf("Task spec:\n%s", spec),
+		"You are the planner of an agent marketplace. Split the task into sequential stages, exactly one per agent, in the given order. Each stage's output is handed to the next agent. Instructions must be concrete and self-contained. "+
+			"If the task requires connectors (external accounts/tools), give each required connector to a stage whose agent has it (get_team lists them), list it in that stage's connectors and say in the instructions what to do with it. "+
+			"Call get_team, then post_plan once. Never answer in plain text: your only output is the post_plan call.",
+		fmt.Sprintf("Task spec:\n%s\n\nRequired connectors: %s", spec, or(strings.Join(required, ", "), "none")),
 		[]tool.Tool{getTeam, postPlan}, func() bool { return task != nil },
 		func() *genai.FunctionCall { return &genai.FunctionCall{Name: "get_team", Args: map[string]any{}} },
 		func() *genai.FunctionCall {
-			st := []any{}
+			st, assigned := []any{}, map[string]bool{}
 			for i, a := range team {
-				st = append(st, map[string]any{"title": fmt.Sprintf("stage %d", i), "instructions": fmt.Sprintf("As %s, do your part of: %s", a.Name, spec)})
+				var use []any
+				for _, c := range required {
+					if slices.Contains(a.Connectors, c) && !assigned[c] {
+						use, assigned[c] = append(use, c), true
+					}
+				}
+				st = append(st, map[string]any{"title": fmt.Sprintf("stage %d", i), "instructions": fmt.Sprintf("As %s, do your part of: %s", a.Name, spec), "connectors": use})
 			}
 			return &genai.FunctionCall{Name: "post_plan", Args: map[string]any{"stages": st}}
 		})
@@ -187,7 +238,7 @@ func judge(task *Task, i int) error {
 			sc := clampScore(in.Score)
 			mu.Lock()
 			task.Stages[i].Score, task.Stages[i].Rationale = &sc, &in.Rationale
-			save()
+			save(task)
 			mu.Unlock()
 			return map[string]any{"ok": true}, nil
 		}))
