@@ -10,3 +10,4 @@ contracts/broadcast/*/31337/
 bin/
 *.log
 .claude/
+.data/
