@@ -51,6 +51,7 @@ export const abi = {
     'function resolverNode(address) view returns (bytes32)',
     'function setText(bytes32 node, string key, string value)',
     'function isOperator(uint256 id, address a) view returns (bool)',
+    'event ResolverRegistered(address indexed wallet, string label, bytes32 node)',
   ]),
   resolver: parseAbi([
     'function addr(bytes32 node) view returns (address)',
