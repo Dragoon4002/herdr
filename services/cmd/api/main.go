@@ -8,218 +8,38 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
-	"github.com/ethereum/go-ethereum"
-	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
-	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/crypto"
-	"github.com/ethereum/go-ethereum/rpc"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"paycall/services/chain"
+	"paycall/services/connectors"
+	"paycall/services/db"
 )
-
-type Ev struct {
-	Type     string         `json:"type"`
-	Contract string         `json:"contract"`
-	Block    uint64         `json:"block"`
-	Tx       string         `json:"tx"`
-	TaskID   *int64         `json:"taskId,omitempty"`
-	Args     map[string]any `json:"args"`
-}
 
 type obj = map[string]any
 
 var (
 	orch     = chain.Env("ORCHESTRATOR_URL", "http://127.0.0.1:8081")
-	dbPath   string
 	accounts string
+	pool     *pgxpool.Pool
 
-	mu      sync.Mutex // guards events, metaTxs, subs, db
-	events  []Ev
-	metaTxs []obj
-	subs    = map[chan Ev]bool{}
-
-	broadcaster common.Address
-	bNonce      *uint64
-	// ponytail: JSON file db (spec text only); sqlite if more than specs
-	db = struct {
-		Specs map[string]string `json:"specs"`
-	}{map[string]string{}}
+	mu   sync.Mutex // guards subs
+	subs = map[chan Ev]bool{}
 )
 
 func must[T any](v T, err error) T {
 	if err != nil {
 		panic(err)
 	}
-	return v
-}
-
-// viem-compatible JSON: big ints as strings, checksummed addrs, hex bytes
-func plain(t abi.Type, v any) any {
-	if h, ok := v.(common.Hash); ok { // indexed dynamic arg = topic hash
-		return h.Hex()
-	}
-	rv := reflect.ValueOf(v)
-	switch t.T {
-	case abi.AddressTy:
-		return v.(common.Address).Hex()
-	case abi.SliceTy, abi.ArrayTy:
-		out := make([]any, rv.Len())
-		for i := range out {
-			out[i] = plain(*t.Elem, rv.Index(i).Interface())
-		}
-		return out
-	case abi.FixedBytesTy, abi.BytesTy:
-		b := make([]byte, rv.Len())
-		reflect.Copy(reflect.ValueOf(b), rv)
-		return hexutil.Encode(b)
-	case abi.UintTy, abi.IntTy:
-		if t.Size > 48 {
-			return fmt.Sprint(v)
-		}
-	}
-	return v
-}
-
-var names = map[common.Address]string{}
-
-func decode(l types.Log) (Ev, bool) {
-	name := names[l.Address]
-	c := map[string]chain.Contract{"escrow": chain.Escrow, "staking": chain.Staking, "registry": chain.Registry}[name]
-	if len(l.Topics) == 0 {
-		return Ev{}, false
-	}
-	ev, err := c.ABI.EventByID(l.Topics[0])
-	if err != nil {
-		return Ev{}, false
-	}
-	raw := obj{}
-	var indexed abi.Arguments
-	for _, a := range ev.Inputs {
-		if a.Indexed {
-			indexed = append(indexed, a)
-		}
-	}
-	if ev.Inputs.NonIndexed().UnpackIntoMap(raw, l.Data) != nil || abi.ParseTopicsIntoMap(raw, indexed, l.Topics[1:]) != nil {
-		return Ev{}, false
-	}
-	e := Ev{Type: ev.Name, Contract: name, Block: l.BlockNumber, Tx: l.TxHash.Hex(), Args: obj{}}
-	for _, a := range ev.Inputs {
-		e.Args[a.Name] = plain(a.Type, raw[a.Name])
-	}
-	id, ok := raw["taskId"].(*big.Int)
-	if !ok && name == "escrow" {
-		id, ok = raw["id"].(*big.Int)
-	}
-	if ok {
-		n := id.Int64()
-		e.TaskID = &n
-	}
-	return e, true
-}
-
-func index(from *uint64) error {
-	ctx := context.Background()
-	to, err := chain.Client.BlockNumber(ctx)
-	if err != nil || to < *from {
-		return err
-	}
-	to = min(to, *from+9) // Alchemy free tier: 10-block getLogs
-	logs, err := chain.Client.FilterLogs(ctx, ethereum.FilterQuery{
-		FromBlock: new(big.Int).SetUint64(*from), ToBlock: new(big.Int).SetUint64(to),
-		Addresses: []common.Address{chain.Escrow.Addr, chain.Staking.Addr, chain.Registry.Addr},
-	})
-	if err != nil {
-		return err
-	}
-	mtx, err := broadcasts(ctx, *from, to)
-	if err != nil {
-		return err
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	metaTxs = append(metaTxs, mtx...)
-	for _, l := range logs {
-		if e, ok := decode(l); ok {
-			events = append(events, e)
-			for ch := range subs {
-				select {
-				case ch <- e:
-				default: // ponytail: slow SSE client drops events; per-client cursor if it matters
-				}
-			}
-		}
-	}
-	*from = to + 1
-	return nil
-}
-
-// Guard rejections revert and leave no logs, so find meta-txs by the broadcaster's nonce moving instead.
-func broadcasts(ctx context.Context, from, to uint64) ([]obj, error) {
-	if broadcaster == (common.Address{}) {
-		return nil, nil
-	}
-	at := func(b uint64) *big.Int { return new(big.Int).SetUint64(b) }
-	if bNonce == nil {
-		n, err := chain.Client.NonceAt(ctx, broadcaster, at(from-1))
-		if err != nil {
-			return nil, err
-		}
-		bNonce = &n
-	}
-	n, err := chain.Client.NonceAt(ctx, broadcaster, at(to))
-	if err != nil || n == *bNonce {
-		return nil, err
-	}
-	out := []obj{}
-	for b := from; b <= to; b++ {
-		blk, err := chain.Client.BlockByNumber(ctx, at(b))
-		if err != nil {
-			return nil, err
-		}
-		for i, tx := range blk.Transactions() {
-			if s, err := chain.Client.TransactionSender(ctx, tx, blk.Hash(), uint(i)); err != nil || s != broadcaster || tx.To() == nil {
-				continue
-			}
-			r, err := chain.Client.TransactionReceipt(ctx, tx.Hash())
-			if err != nil {
-				return nil, err
-			}
-			row := obj{"tx": tx.Hash().Hex(), "block": b, "account": tx.To().Hex(), "ok": r.Status == 1, "input": hexutil.Encode(tx.Data())}
-			if r.Status != 1 {
-				// replay at parent state for the custom error data
-				_, err := chain.Client.CallContract(ctx, ethereum.CallMsg{From: broadcaster, To: tx.To(), Gas: tx.Gas(), Data: tx.Data()}, at(b-1))
-				var de rpc.DataError
-				if errors.As(err, &de) {
-					row["revert"] = de.ErrorData()
-				}
-			}
-			out = append(out, row)
-		}
-	}
-	*bNonce = n
-	return out, nil
-}
-
-func snapshot() []Ev {
-	mu.Lock()
-	defer mu.Unlock()
-	return slices.Clone(events)
-}
-
-// unresolvable -> ""
-func ensText(name, key string) string {
-	v, _ := chain.EnsText(chain.Client, chain.Dep.UR, name, key)
 	return v
 }
 
@@ -238,44 +58,68 @@ func bloxOf(addr common.Address) json.RawMessage {
 	return nil
 }
 
-var records = []string{"a2a", "skills", "role", "status", "version", "reputation", "token", "pool"}
+const agentCols = `id, name, label, owner, wallet, runtime, token, pool_id, reputation, usdc::text, pending_tasks, records, skills, connectors, updated_block`
 
-func agentByID(id int64) obj {
-	a := must(chain.Read[chain.Agent](chain.Registry, "agent", big.NewInt(id)))
-	name := a.Label + ".agents." + chain.Parent
-	recs := map[string]string{}
-	for _, k := range records {
-		recs[k] = ensText(name, k)
-	}
-	return obj{
-		"id": id, "name": name, "label": a.Label, "owner": a.Owner.Hex(), "wallet": a.Wallet.Hex(), "runtime": a.Runtime.Hex(),
-		"token": a.Token.Hex(), "poolId": hexutil.Encode(a.PoolId[:]), "reputation": a.Reputation,
-		"usdc":         must(chain.Read[*big.Int](chain.Usdc, "balanceOf", a.Wallet)).String(),
-		"pendingTasks": must(chain.Read[*big.Int](chain.Escrow, "pending", big.NewInt(id))).Int64(),
-		"records":      recs, "bloxchain": bloxOf(a.Wallet),
-	}
+func agentRows(ctx context.Context, where string, args ...any) []obj {
+	rows, _ := pool.Query(ctx, `select `+agentCols+` from agents where `+where+` order by id`, args...)
+	return must(pgx.CollectRows(rows, func(r pgx.CollectableRow) (obj, error) {
+		var id, pending, block int64
+		var rep int
+		var name, label, owner, wallet, runtime, token, poolID, usdc string
+		var recs map[string]string
+		var skills, conns []string
+		err := r.Scan(&id, &name, &label, &owner, &wallet, &runtime, &token, &poolID, &rep, &usdc, &pending, &recs, &skills, &conns, &block)
+		return obj{
+			"id": id, "name": name, "label": label, "owner": owner, "wallet": wallet, "runtime": runtime,
+			"token": token, "poolId": poolID, "reputation": rep, "usdc": usdc, "pendingTasks": pending,
+			"records": recs, "bloxchain": bloxOf(common.HexToAddress(wallet)),
+			"skills": skills, "connectors": conns, "updatedBlock": block,
+		}, err
+	}))
 }
 
-func agents() []obj {
-	n := must(chain.Read[*big.Int](chain.Registry, "agentCount")).Int64()
-	out := []obj{}
-	for i := int64(1); i <= n; i++ {
-		out = append(out, agentByID(i))
+// GET /agents filters: connector/skill repeatable or comma-separated (all must match), owner exact
+func agentFilter(q url.Values) (string, []any, error) {
+	where, args := []string{"true"}, []any{}
+	add := func(cond string, v any) {
+		args = append(args, v)
+		where = append(where, fmt.Sprintf(cond, len(args)))
 	}
-	return out
-}
-
-func resolvers() []obj {
-	evs := snapshot()
-	out := []obj{}
-	for _, e := range evs {
-		if e.Type != "ResolverRegistered" {
-			continue
+	if c := q["connector"]; len(c) > 0 {
+		ids := connectors.Parse(strings.Join(c, ","))
+		if err := connectors.Validate(ids); err != nil {
+			return "", nil, err
 		}
+		add("connectors @> $%d", ids)
+	}
+	if s := q["skill"]; len(s) > 0 {
+		add("skills @> $%d", connectors.Parse(strings.Join(s, ",")))
+	}
+	if o := q.Get("owner"); o != "" {
+		add("lower(owner) = lower($%d)", o)
+	}
+	return strings.Join(where, " and "), args, nil
+}
+
+func events(ctx context.Context, where string, args ...any) []Ev {
+	rows, _ := pool.Query(ctx, `select name, contract, block, tx, log_index, task_id, args from events where `+where+` order by block, log_index`, args...)
+	return must(pgx.CollectRows(rows, func(r pgx.CollectableRow) (Ev, error) {
+		var e Ev
+		var b, li int64
+		err := r.Scan(&e.Type, &e.Contract, &b, &e.Tx, &li, &e.TaskID, &e.Args)
+		e.Block, e.LogIndex = uint64(b), uint(li)
+		return e, err
+	}))
+}
+
+func resolvers(ctx context.Context) []obj {
+	slashes := events(ctx, "name = 'Slashed'")
+	out := []obj{}
+	for _, e := range events(ctx, "name = 'ResolverRegistered'") {
 		w := e.Args["wallet"].(string)
 		slashed := []obj{}
-		for _, x := range evs {
-			if x.Type == "Slashed" && x.Args["resolver"] == w {
+		for _, x := range slashes {
+			if x.Args["resolver"] == w {
 				slashed = append(slashed, obj{"taskId": x.TaskID, "amount": x.Args["amount"], "tx": x.Tx})
 			}
 		}
@@ -290,29 +134,7 @@ func resolvers() []obj {
 	return out
 }
 
-func orchTask(id int64) obj {
-	r, err := http.Get(fmt.Sprintf("%s/tasks/%d", orch, id))
-	if err != nil {
-		return nil
-	}
-	defer r.Body.Close()
-	var o obj
-	d := json.NewDecoder(r.Body)
-	d.UseNumber()
-	if r.StatusCode >= 300 || d.Decode(&o) != nil {
-		return nil
-	}
-	return o
-}
-
-func or(o obj, k string, def any) any {
-	if v := o[k]; v != nil {
-		return v
-	}
-	return def
-}
-
-func ints[T uint8 | uint16 | int64](xs []T) []int64 {
+func ints[T uint8 | uint16 | int32 | int64](xs []T) []int64 {
 	out := make([]int64, len(xs))
 	for i, x := range xs {
 		out[i] = int64(x)
@@ -320,16 +142,20 @@ func ints[T uint8 | uint16 | int64](xs []T) []int64 {
 	return out
 }
 
-func task(id int64) obj {
+// live onchain state + Postgres (spec, orchestrator plan/outputs, indexed events)
+func task(ctx context.Context, id int64) obj {
 	bid := big.NewInt(id)
 	t := must(chain.GetTask(bid))
-	o := orchTask(id)
-	evs, approvals, settlement := []Ev{}, []obj{}, []obj{}
-	for _, e := range snapshot() {
-		if e.TaskID == nil || *e.TaskID != id {
-			continue
-		}
-		evs = append(evs, e)
+	var spec, status, oerr *string
+	var split []int32
+	txs := map[string]string{}
+	conns := []string{}
+	err := pool.QueryRow(ctx, `select spec, status, error, split, txs, connectors from tasks where id = $1`, id).Scan(&spec, &status, &oerr, &split, &txs, &conns)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		panic(err)
+	}
+	evs, approvals, settlement := events(ctx, "task_id = $1", id), []obj{}, []obj{}
+	for _, e := range evs {
 		switch e.Type {
 		case "Approved":
 			approvals = append(approvals, obj{"by": e.Args["by"], "tx": e.Tx})
@@ -345,47 +171,56 @@ func task(id int64) obj {
 		}
 		dispute = obj{"deadline": d.Deadline, "done": d.Done, "resolvers": rs}
 	}
-	mu.Lock()
-	spec, ok := db.Specs[strconv.FormatInt(id, 10)]
-	mu.Unlock()
-	var specOut any = spec
-	if !ok {
-		specOut = or(o, "spec", nil)
-	}
-	ostages, _ := o["stages"].([]any)
+	planned := map[int]obj{}
+	rows, _ := pool.Query(ctx, `select idx, agent, title, instructions, connectors, output, score, rationale from stages where task_id = $1`, id)
+	var idx int
+	var agent, title, instr string
+	var sc []string
+	var output, rationale *string
+	var score *int32
+	must(pgx.ForEachRow(rows, []any{&idx, &agent, &title, &instr, &sc, &output, &score, &rationale}, func() error {
+		s := obj{"agent": agent, "title": title, "instructions": instr}
+		if len(sc) > 0 {
+			s["connectors"] = sc
+		}
+		// absent keys stay absent, like JSON.stringify dropping undefined
+		if output != nil {
+			s["output"] = *output
+		}
+		if rationale != nil {
+			s["rationale"] = *rationale
+		}
+		if score != nil {
+			s["score"] = *score
+		}
+		planned[idx] = s
+		return nil
+	}))
 	stages := []obj{}
 	for i, aid := range t.Agents {
-		var s obj
-		if i < len(ostages) {
-			s, _ = ostages[i].(obj)
-		}
 		st := obj{"index": i, "agentId": aid.Int64(), "resultHash": hexutil.Encode(t.Results[i][:]), "status": "pending"}
 		if t.Results[i] != ([32]byte{}) {
 			st["status"] = "submitted"
 		}
-		// absent keys stay absent, like JSON.stringify dropping undefined
-		for from, to := range map[string]string{"agent": "agent", "title": "title", "instructions": "instructions", "result": "output", "rationale": "rationale"} {
-			if v, ok := s[from]; ok {
-				st[to] = v
-			}
+		for k, v := range planned[i] {
+			st[k] = v
 		}
-		if v := s["score"]; v != nil {
-			st["score"] = v
-		} else if i < len(t.Scores) {
+		if st["score"] == nil && i < len(t.Scores) {
 			st["score"] = t.Scores[i]
 		}
 		stages = append(stages, st)
 	}
-	agentIDs := []int64{}
-	for _, a := range t.Agents {
-		agentIDs = append(agentIDs, a.Int64())
+	var proposed any
+	if split != nil {
+		proposed = ints(split)
 	}
 	return obj{
 		"id": id, "state": chain.TaskStates[t.State], "creator": t.Creator.Hex(), "bounty": t.Bounty.String(),
 		"specHash": hexutil.Encode(t.Spec[:]), "planHash": hexutil.Encode(t.Plan[:]), "deadline": t.Deadline,
-		"spec": specOut, "agents": agentIDs, "stages": stages, "scores": ints(t.Scores), "proposedSplit": or(o, "split", nil),
+		"spec": spec, "connectors": conns, "orchestratorStatus": status, "orchestratorError": oerr,
+		"agents": bigs(t.Agents), "stages": stages, "scores": ints(t.Scores), "proposedSplit": proposed,
 		"split": ints(t.Split), "approvals": approvals, "dispute": dispute, "settlement": settlement,
-		"orchestratorTxs": or(o, "txs", obj{}), "events": evs,
+		"orchestratorTxs": txs, "events": evs,
 	}
 }
 
@@ -400,6 +235,8 @@ func writeJSON(w http.ResponseWriter, status int, b any) {
 
 var notFound = obj{"error": "not found"}
 
+func bad(format string, a ...any) (int, any) { return 400, obj{"error": fmt.Sprintf(format, a...)} }
+
 func route(mux *http.ServeMux, pattern string, f func(*http.Request) (int, any)) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -412,36 +249,51 @@ func route(mux *http.ServeMux, pattern string, f func(*http.Request) (int, any))
 	})
 }
 
-func run(r *http.Request) (int, any) {
+func decodeBody(r *http.Request, v any) error {
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(v)
+}
+
+func taskID(r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
+	return id, err == nil && id >= 1 && id <= taskCount()
+}
+
+func run(r *http.Request) (int, any) {
+	id, ok := taskID(r)
+	if !ok {
 		return 404, notFound
 	}
 	var body struct {
 		Spec string `json:"spec"`
 	}
-	json.NewDecoder(r.Body).Decode(&body)
-	key := strconv.FormatInt(id, 10)
+	decodeBody(r, &body)
+	ctx := r.Context()
 	if body.Spec != "" {
 		t := must(chain.GetTask(big.NewInt(id)))
-		if crypto.Keccak256Hash([]byte(body.Spec)) != t.Spec {
-			return 400, obj{"error": "spec does not match onchain hash"}
+		if db.CheckText(body.Spec, t.Spec) != nil {
+			return bad("spec does not match onchain hash")
 		}
-		mu.Lock()
-		db.Specs[key] = body.Spec
-		b := must(json.Marshal(db))
-		mu.Unlock()
-		must(0, os.MkdirAll(filepath.Dir(dbPath), 0o755))
-		must(0, os.WriteFile(dbPath, b, 0o644))
+		required := connectors.FromSpec(body.Spec)
+		if err := connectors.Validate(required); err != nil {
+			return bad("%v", err)
+		}
+		if missing := must(teamMissing(t.Agents, required)); len(missing) > 0 {
+			return 400, obj{"error": "team cannot cover required connectors", "missing": missing}
+		}
+		must(0, syncTask(ctx, id))
+		must(pool.Exec(ctx, `update tasks set spec = $2, connectors = $3, updated_at = now() where id = $1`, id, body.Spec, required))
 	}
-	mu.Lock()
-	spec := db.Specs[key]
-	mu.Unlock()
+	var spec *string
+	pool.QueryRow(ctx, `select spec from tasks where id = $1`, id).Scan(&spec)
 	req := must(json.Marshal(struct {
-		TaskID int64  `json:"taskId"`
-		Spec   string `json:"spec,omitempty"`
+		TaskID int64   `json:"taskId"`
+		Spec   *string `json:"spec,omitempty"`
 	}{id, spec}))
-	res := must(http.Post(orch+"/run", "application/json", bytes.NewReader(req)))
+	res, err := http.Post(orch+"/run", "application/json", bytes.NewReader(req))
+	if err != nil {
+		// spec is stored: the orchestrator plans it on its next start
+		return 502, obj{"error": "orchestrator unreachable: " + err.Error(), "specStored": spec != nil}
+	}
 	defer res.Body.Close()
 	var out json.RawMessage
 	must(0, json.NewDecoder(res.Body).Decode(&out))
@@ -451,13 +303,13 @@ func run(r *http.Request) (int, any) {
 func sse(w http.ResponseWriter, r *http.Request) {
 	ch := make(chan Ev, 1024)
 	mu.Lock()
-	var replay []Ev
-	if r.URL.Query().Has("replay") {
-		replay = slices.Clone(events)
-	}
 	subs[ch] = true
 	mu.Unlock()
 	defer func() { mu.Lock(); delete(subs, ch); mu.Unlock() }()
+	var replay []Ev
+	if r.URL.Query().Has("replay") {
+		replay = events(r.Context(), "true")
+	}
 
 	h := w.Header()
 	h.Set("content-type", "text/event-stream")
@@ -466,15 +318,19 @@ func sse(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	send := func(e Ev) { fmt.Fprintf(w, "data: %s\n\n", must(json.Marshal(e))) }
 	w.WriteHeader(200)
+	seen := map[string]bool{}
 	for _, e := range replay {
+		seen[fmt.Sprintf("%s:%d", e.Tx, e.LogIndex)] = true
 		send(e)
 	}
 	rc.Flush()
 	for {
 		select {
 		case e := <-ch:
-			send(e)
-			rc.Flush()
+			if !seen[fmt.Sprintf("%s:%d", e.Tx, e.LogIndex)] { // subscribed before the replay query: may overlap
+				send(e)
+				rc.Flush()
+			}
 		case <-r.Context().Done():
 			return
 		}
@@ -482,74 +338,97 @@ func sse(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	ctx := context.Background()
 	chain.Init()
-	dbPath = chain.Env("DB_PATH", filepath.Join(chain.Root, ".data", "api.json"))
+	pool = must(db.Open(ctx, os.Getenv("DATABASE_URL")))
 	accounts = chain.Env("ACCOUNTS_FILE", filepath.Join(chain.Root, "contracts", "deployments", "anvil.accounts.json"))
-	if b, err := os.ReadFile(dbPath); err == nil {
-		must(0, json.Unmarshal(b, &db))
-	}
 	var acc struct{ Relayer common.Address }
 	if b, err := os.ReadFile(accounts); err == nil {
 		json.Unmarshal(b, &acc)
 	}
 	broadcaster = acc.Relayer
 	names[chain.Escrow.Addr], names[chain.Staking.Addr], names[chain.Registry.Addr] = "escrow", "staking", "registry"
-
-	go func() {
-		from := chain.Dep.StartBlock
-		for {
-			if err := index(&from); err != nil {
-				chain.Log("api", "index", err.Error())
-			}
-			time.Sleep(time.Second)
-		}
-	}()
+	go runIndexer(ctx)
 
 	mux := http.NewServeMux()
-	route(mux, "GET /health", func(*http.Request) (int, any) {
-		mu.Lock()
-		defer mu.Unlock()
-		return 200, obj{"ok": true, "events": len(events)}
+	route(mux, "GET /health", func(r *http.Request) (int, any) {
+		var n, block int64
+		pool.QueryRow(r.Context(), `select (select count(*) from events), coalesce((select block from cursors where stream = 'logs'), 0)`).Scan(&n, &block)
+		return 200, obj{"ok": true, "events": n, "block": block}
 	})
-	route(mux, "GET /agents", func(*http.Request) (int, any) { return 200, agents() })
+	route(mux, "GET /connectors", func(*http.Request) (int, any) { return 200, connectors.Catalog })
+	route(mux, "GET /agents", func(r *http.Request) (int, any) {
+		where, args, err := agentFilter(r.URL.Query())
+		if err != nil {
+			return bad("%v", err)
+		}
+		return 200, agentRows(r.Context(), where, args...)
+	})
 	route(mux, "GET /agents/{name}", func(r *http.Request) (int, any) {
 		p := r.PathValue("name")
-		label := strings.Split(p, ".")[0]
 		id, err := strconv.ParseInt(p, 10, 64)
-		for _, a := range agents() {
-			if a["label"] == label || (err == nil && a["id"] == id) {
-				return 200, a
-			}
+		if err != nil {
+			id = -1
+		}
+		if a := agentRows(r.Context(), "label = $1 or id = $2", strings.Split(p, ".")[0], id); len(a) > 0 {
+			return 200, a[0]
 		}
 		return 404, notFound
 	})
-	route(mux, "GET /accounts/{addr}/metatx", func(r *http.Request) (int, any) {
-		mu.Lock()
-		defer mu.Unlock()
+	route(mux, "GET /owners/{addr}/agents", func(r *http.Request) (int, any) {
+		return 200, agentRows(r.Context(), "lower(owner) = lower($1)", r.PathValue("addr"))
+	})
+	route(mux, "GET /owners/{addr}/tasks", func(r *http.Request) (int, any) {
+		rows, _ := pool.Query(r.Context(), `select id from tasks where lower(creator) = lower($1)
+			or team && coalesce((select array_agg(id) from agents where lower(owner) = lower($1)), '{}') order by id`, r.PathValue("addr"))
 		out := []obj{}
-		for _, m := range metaTxs {
-			if strings.EqualFold(m["account"].(string), r.PathValue("addr")) {
-				out = append(out, m)
-			}
+		for _, id := range must(pgx.CollectRows(rows, pgx.RowTo[int64])) {
+			out = append(out, task(r.Context(), id))
 		}
 		return 200, out
 	})
-	route(mux, "GET /resolvers", func(*http.Request) (int, any) { return 200, resolvers() })
-	route(mux, "GET /tasks", func(*http.Request) (int, any) {
+	route(mux, "GET /accounts/{addr}/metatx", func(r *http.Request) (int, any) {
+		rows, _ := pool.Query(r.Context(), `select tx, block, account, ok, input, revert from metatx where lower(account) = lower($1) order by block, tx`, r.PathValue("addr"))
+		return 200, must(pgx.CollectRows(rows, func(r pgx.CollectableRow) (obj, error) {
+			var tx, account, input string
+			var block int64
+			var ok bool
+			var revert *string
+			err := r.Scan(&tx, &block, &account, &ok, &input, &revert)
+			m := obj{"tx": tx, "block": block, "account": account, "ok": ok, "input": input}
+			if revert != nil {
+				m["revert"] = *revert
+			}
+			return m, err
+		}))
+	})
+	route(mux, "GET /resolvers", func(r *http.Request) (int, any) { return 200, resolvers(r.Context()) })
+	route(mux, "GET /tasks", func(r *http.Request) (int, any) {
 		out := []obj{}
 		for i, n := int64(1), taskCount(); i <= n; i++ {
-			out = append(out, task(i))
+			out = append(out, task(r.Context(), i))
 		}
 		return 200, out
 	})
 	route(mux, "GET /tasks/{id}", func(r *http.Request) (int, any) {
-		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if err != nil || id < 1 || id > taskCount() {
+		id, ok := taskID(r)
+		if !ok {
 			return 404, notFound
 		}
-		return 200, task(id)
+		return 200, task(r.Context(), id)
 	})
 	route(mux, "POST /tasks/{id}/run", run)
+	route(mux, "POST /onboarding/validate", validate)
+	route(mux, "POST /tx/register-agent", txRegisterAgent)
+	route(mux, "POST /tx/set-text", txSetText)
+	route(mux, "POST /tx/create-task", txCreateTask)
+	mux.HandleFunc("OPTIONS /", func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("access-control-allow-origin", "*")
+		h.Set("access-control-allow-methods", "GET, POST")
+		h.Set("access-control-allow-headers", "content-type")
+		w.WriteHeader(204)
+	})
 	route(mux, "/", func(*http.Request) (int, any) { return 404, notFound })
 	mux.HandleFunc("GET /events", sse)
 

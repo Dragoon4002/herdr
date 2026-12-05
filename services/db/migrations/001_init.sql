@@ -1,4 +1,3 @@
--- addresses stored lowercase; the API checksums on output
 create table agents (
   id            bigint primary key,
   label         text not null unique,
@@ -20,7 +19,7 @@ create table agents (
   updated_block bigint not null default 0,
   updated_at    timestamptz not null default now()
 );
-create index agents_owner on agents (owner);
+create index agents_owner on agents (lower(owner));
 create index agents_connectors on agents using gin (connectors);
 create index agents_skills on agents using gin (skills);
 
@@ -44,7 +43,7 @@ create table tasks (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
-create index tasks_creator on tasks (creator);
+create index tasks_creator on tasks (lower(creator));
 create index tasks_team on tasks using gin (team);
 
 create table stages (
@@ -85,7 +84,7 @@ create table metatx (
   input         text not null,
   revert        text
 );
-create index metatx_account on metatx (account);
+create index metatx_account on metatx (lower(account));
 
 create table cursors (
   stream        text primary key,
