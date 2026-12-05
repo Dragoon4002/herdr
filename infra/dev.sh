@@ -29,13 +29,14 @@ echo "deploy contracts"
 cp contracts/deployments/anvil.json apps/client/src/deployments.json
 
 (cd agents && bun install --silent) && (cd services/relayer && bun install --silent)
+(cd services && go build -o ../bin/ ./cmd/...) || { echo "go build failed"; exit 1; }
 echo "relayer bootstrap (8 governed Bloxchain accounts)"
 bun services/relayer/src/bootstrap.ts >"$LOGS/bootstrap.log" 2>&1 || { echo "bootstrap failed; see $LOGS/bootstrap.log"; exit 1; }
 
 start relayer bun services/relayer/src/server.ts
-start orchestrator bun services/orchestrator/server.ts
-start api bun services/api/server.ts
-start keeper bun services/keeper/keeper.ts
+start orchestrator bin/orchestrator
+start api bin/api
+start keeper bin/keeper
 for r in researcher analyst writer; do start "$r" env ROLE=$r bun agents/demo/agent.ts; done
 for i in 1 2 3; do off=0; [ $i = 3 ] && off=1; start "resolver-$i" env INDEX=$i OFFLINE=$off bun agents/resolver/resolver.ts; done
 
