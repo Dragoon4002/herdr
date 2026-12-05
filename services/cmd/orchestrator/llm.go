@@ -1,18 +1,18 @@
-// no API key -> scripted stub model making the same tool calls
+// no LLM_API_KEY -> scripted stub model making the same tool calls
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"math/big"
-	"regexp"
+	"net/http"
+	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/anthropics/anthropic-sdk-go/packages/param"
-	"github.com/anthropics/anthropic-sdk-go/shared/constant"
 	"google.golang.org/adk/agent"
 	"google.golang.org/adk/agent/llmagent"
 	"google.golang.org/adk/model"
@@ -26,11 +26,11 @@ import (
 var llm model.LLM // nil -> stub
 
 func initLLM() {
-	if env("ANTHROPIC_API_KEY") == "" && env("ANTHROPIC_AUTH_TOKEN") == "" {
-		fmt.Println("[llm] no ANTHROPIC_API_KEY: using stub outputs")
+	if env("LLM_API_KEY") == "" {
+		fmt.Println("[llm] no LLM_API_KEY: using stub outputs")
 		return
 	}
-	llm = claude{anthropic.NewClient(), or(env("LLM_MODEL"), "claude-opus-5-5")}
+	llm = oai{strings.TrimSuffix(or(env("LLM_BASE_URL"), "https://api.groq.com/openai/v1"), "/"), env("LLM_API_KEY"), or(env("LLM_MODEL"), "qwen/qwen3.8-27b")}
 }
 
 // stub[i]: i-th model call's function call when no LLM
@@ -226,103 +226,127 @@ func (s stubLLM) GenerateContent(_ context.Context, req *model.LLMRequest, _ boo
 	}
 }
 
-type claude struct {
-	c     anthropic.Client
-	model string
-}
+// OpenAI-compatible chat completions; works with any provider exposing /chat/completions
+type oai struct{ base, key, model string }
 
-func (c claude) Name() string { return c.model }
+func (o oai) Name() string { return o.model }
 
-// refusal -> server reroutes to a fallback model
-var fallbackModels = regexp.MustCompile(`opus-5|fable|sonnet-5-5`)
-
-func (c claude) GenerateContent(ctx context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
+func (o oai) GenerateContent(ctx context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	return func(yield func(*model.LLMResponse, error) bool) {
-		r, err := c.generate(ctx, req)
+		r, err := o.generate(ctx, req)
 		yield(r, err)
 	}
 }
 
-func (c claude) generate(ctx context.Context, req *model.LLMRequest) (*model.LLMResponse, error) {
-	p := anthropic.BetaMessageNewParams{Model: anthropic.Model(c.model), MaxTokens: 16000}
-	if fallbackModels.MatchString(c.model) {
-		p.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
-		p.Fallbacks = anthropic.BetaFallbacksParamUnion{OfDefault: constant.ValueOf[constant.Default]()}
-	}
+type oaiCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+type oaiMsg struct {
+	Role       string    `json:"role"`
+	Content    string    `json:"content"`
+	ToolCalls  []oaiCall `json:"tool_calls,omitempty"`
+	ToolCallID string    `json:"tool_call_id,omitempty"`
+}
+
+func (o oai) generate(ctx context.Context, req *model.LLMRequest) (*model.LLMResponse, error) {
+	var msgs []oaiMsg
+	var tools []any
 	if cfg := req.Config; cfg != nil {
 		if cfg.SystemInstruction != nil {
+			var sys []string
 			for _, pt := range cfg.SystemInstruction.Parts {
-				if pt.Text != "" {
-					p.System = append(p.System, anthropic.BetaTextBlockParam{Text: pt.Text})
-				}
+				sys = append(sys, pt.Text)
 			}
+			msgs = append(msgs, oaiMsg{Role: "system", Content: strings.Join(sys, "\n")})
 		}
 		for _, t := range cfg.Tools {
 			for _, fd := range t.FunctionDeclarations {
-				var sch map[string]any
-				json.Unmarshal(must(json.Marshal(fd.ParametersJsonSchema)), &sch)
-				props, req := sch["properties"], sch["required"]
-				delete(sch, "properties")
-				delete(sch, "required")
-				delete(sch, "type")
-				in := anthropic.BetaToolInputSchemaParam{Properties: props, ExtraFields: sch}
-				if rq, ok := req.([]any); ok {
-					for _, x := range rq {
-						in.Required = append(in.Required, fmt.Sprint(x))
-					}
-				}
-				p.Tools = append(p.Tools, anthropic.BetaToolUnionParam{OfTool: &anthropic.BetaToolParam{Name: fd.Name, Description: param.NewOpt(fd.Description), InputSchema: in}})
+				tools = append(tools, map[string]any{"type": "function", "function": map[string]any{"name": fd.Name, "description": fd.Description, "parameters": fd.ParametersJsonSchema}})
 			}
 		}
 	}
 	for _, ct := range req.Contents {
-		var blocks []anthropic.BetaContentBlockParamUnion
+		m := oaiMsg{Role: "user"}
+		if ct.Role == genai.RoleModel {
+			m.Role = "assistant"
+		}
 		for _, pt := range ct.Parts {
 			switch {
 			case pt.Thought:
-				blocks = append(blocks, anthropic.NewBetaThinkingBlock(string(pt.ThoughtSignature), pt.Text))
 			case pt.FunctionCall != nil:
-				blocks = append(blocks, anthropic.NewBetaToolUseBlock(pt.FunctionCall.ID, pt.FunctionCall.Args, pt.FunctionCall.Name))
+				c := oaiCall{ID: pt.FunctionCall.ID, Type: "function"}
+				c.Function.Name, c.Function.Arguments = pt.FunctionCall.Name, string(jsonJS(pt.FunctionCall.Args))
+				m.ToolCalls = append(m.ToolCalls, c)
 			case pt.FunctionResponse != nil:
-				_, isErr := pt.FunctionResponse.Response["error"]
-				blocks = append(blocks, anthropic.NewBetaToolResultBlock(pt.FunctionResponse.ID, string(jsonJS(pt.FunctionResponse.Response)), isErr))
-			case pt.Text != "":
-				blocks = append(blocks, anthropic.NewBetaTextBlock(pt.Text))
+				msgs = append(msgs, oaiMsg{Role: "tool", ToolCallID: pt.FunctionResponse.ID, Content: string(jsonJS(pt.FunctionResponse.Response))})
+			default:
+				m.Content += pt.Text
 			}
 		}
-		if len(blocks) == 0 {
-			continue
-		}
-		role := anthropic.BetaMessageParamRoleUser
-		if ct.Role == genai.RoleModel {
-			role = anthropic.BetaMessageParamRoleAssistant
-		}
-		// ADK emits tool results as separate user turns; API wants alternating roles
-		if n := len(p.Messages); n > 0 && p.Messages[n-1].Role == role {
-			p.Messages[n-1].Content = append(p.Messages[n-1].Content, blocks...)
-		} else {
-			p.Messages = append(p.Messages, anthropic.BetaMessageParam{Role: role, Content: blocks})
+		if m.Content != "" || len(m.ToolCalls) > 0 {
+			msgs = append(msgs, m)
 		}
 	}
-	r, err := c.c.Beta.Messages.New(ctx, p)
-	if err != nil {
-		return nil, err
+	body := map[string]any{"model": o.model, "messages": msgs}
+	if len(tools) > 0 {
+		body["tools"], body["tool_choice"] = tools, "auto"
 	}
-	if r.StopReason == anthropic.BetaStopReasonRefusal {
-		return nil, errors.New("llm refused")
+	var res struct {
+		Choices []struct {
+			Message      oaiMsg `json:"message"`
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
 	}
+	// Groq sometimes 400s with tool_use_failed on a malformed tool call; a resample usually fixes it
+	for try := 1; ; try++ {
+		err := o.post(ctx, jsonJS(body), &res)
+		if err == nil || try == 3 || !strings.Contains(err.Error(), "tool_use_failed") {
+			if err != nil {
+				return nil, err
+			}
+			break
+		}
+		fmt.Println("[llm] tool_use_failed, retrying")
+	}
+	if len(res.Choices) == 0 {
+		return nil, errors.New("llm returned no choices")
+	}
+	msg := res.Choices[0].Message
 	out := &genai.Content{Role: genai.RoleModel}
-	for _, b := range r.Content {
-		switch b.Type {
-		case "text":
-			out.Parts = append(out.Parts, genai.NewPartFromText(b.Text))
-		case "thinking":
-			out.Parts = append(out.Parts, &genai.Part{Text: b.Thinking, Thought: true, ThoughtSignature: []byte(b.Signature)})
-		case "tool_use":
-			var args map[string]any
-			json.Unmarshal(b.Input, &args)
-			out.Parts = append(out.Parts, &genai.Part{FunctionCall: &genai.FunctionCall{ID: b.ID, Name: b.Name, Args: args}})
+	if msg.Content != "" {
+		out.Parts = append(out.Parts, genai.NewPartFromText(msg.Content))
+	}
+	for _, c := range msg.ToolCalls {
+		var args map[string]any
+		if err := json.Unmarshal([]byte(or(c.Function.Arguments, "{}")), &args); err != nil {
+			return nil, fmt.Errorf("bad tool args for %s: %w", c.Function.Name, err)
 		}
+		out.Parts = append(out.Parts, &genai.Part{FunctionCall: &genai.FunctionCall{ID: c.ID, Name: c.Function.Name, Args: args}})
 	}
 	return &model.LLMResponse{Content: out, TurnComplete: true, FinishReason: genai.FinishReasonStop}, nil
+}
+
+func (o oai) post(ctx context.Context, body []byte, out any) error {
+	r, err := http.NewRequestWithContext(ctx, "POST", o.base+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+o.key)
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("llm %d: %s", resp.StatusCode, b)
+	}
+	return json.Unmarshal(b, out)
 }

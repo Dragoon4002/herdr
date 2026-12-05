@@ -18,7 +18,7 @@
 ## Integration (main)
 - [x] merge contracts, relayer, agents, client (backend branch empty -> api+keeper written in integration)
 - [x] make check e2e green on anvil fork (stub LLM)
-- [ ] run with ANTHROPIC_API_KEY (real Claude)
+- [ ] run with real LLM (LLM_API_KEY, Groq qwen)
 - [ ] agents/resolvers act via Bloxchain accounts (AGENT_ACCOUNT + operator key); now EOA path, Bloxchain shown by relayer demo
 - [ ] client browser pass vs live stack
 

@@ -42,5 +42,5 @@ wait_http localhost:8082/health relayer
 wait_http localhost:8080/health api
 wait_http localhost:8081/.well-known/agent-card.json orchestrator
 for p in 9001 9002 9003 9101 9102 9103; do wait_http localhost:$p/.well-known/agent-card.json "agent :$p"; done
-[ -n "${ANTHROPIC_API_KEY:-}" ] || echo "WARN: no ANTHROPIC_API_KEY, Claude calls return stubs"
+[ -n "${LLM_API_KEY:-}" ] || echo "WARN: no LLM_API_KEY, LLM calls return stubs"
 echo "up. next: make seed  (client: cd apps/client && bun run dev)"

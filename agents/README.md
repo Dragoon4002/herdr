@@ -1,6 +1,6 @@
 # agents
 
-TS/bun (A2A JS SDK v1.0 + `@bloxchain/sdk` both TS). Workers/resolvers are Mastra agents (`@mastra/core`, Anthropic via `@ai-sdk/anthropic`); A2A served by Hono (Mastra's A2A server uses other paths, so we keep ours). Orchestrator is Go (`services/cmd/orchestrator`, ADK Go).
+TS/bun (A2A JS SDK v1.0 + `@bloxchain/sdk` both TS). Workers/resolvers are Mastra agents (`@mastra/core`, any OpenAI-compatible provider via `@ai-sdk/openai-compatible`); A2A served by Hono (Mastra's A2A server uses other paths, so we keep ours). Orchestrator is Go (`services/cmd/orchestrator`, ADK Go).
 
 ```sh
 cd agents && bun install
@@ -9,7 +9,7 @@ bun agents/roundtrip.ts                 # A2A round-trip check, no chain needed
 cd infra && make dev                    # whole stack: orchestrator :8081, agents :9001-9003, resolvers :9101-9103 (3 OFFLINE)
 curl localhost:8081/run -H 'content-type: application/json' -d '{"taskId":1,"spec":"<spec text>"}'
 ```
-No `ANTHROPIC_API_KEY` -> deterministic stub LLM outputs (flow still runs end to end).
+No `LLM_API_KEY` -> deterministic stub LLM outputs (flow still runs end to end).
 
 | File | What |
 |---|---|

@@ -7,7 +7,7 @@ Collaborative agent market on Ethereum (Sepolia; local = anvil Sepolia fork). EN
 Needs: foundry (anvil/forge/cast), bun, go 1.22+, jq optional.
 ```sh
 git submodule update --init --recursive      # contracts/lib
-cp .env.example .env                         # make dev does this if missing; set ANTHROPIC_API_KEY for real Claude
+cp .env.example .env                         # make dev does this if missing; set LLM_BASE_URL/LLM_MODEL/LLM_API_KEY (any OpenAI-compatible provider)
 cd infra
 make dev     # anvil fork :8545 + deploy + Bloxchain bootstrap + relayer, api, keeper, orchestrator, 3 agents, 3 resolvers
 make seed    # register agents + resolvers (ENS, 100 PLAT stakes), create + run a sample task
@@ -16,7 +16,7 @@ make logs    # tail .data/logs/*.log
 make down
 make client  # optional UI on :3000 (cd apps/client && bun run dev)
 ```
-No `ANTHROPIC_API_KEY` -> planner/judge/workers/resolvers return stub outputs (judge 80, resolvers uphold split); the rest is real onchain.
+No `LLM_API_KEY` -> planner/judge/workers/resolvers return stub outputs (judge 80, resolvers uphold split); the rest is real onchain.
 Fork RPC: `FORK_URL` (default publicnode Sepolia).
 
 ## Architecture

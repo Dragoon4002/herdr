@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { createAnthropic } from "@ai-sdk/anthropic";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
   createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, keccak256,
   namehash, parseAbi, toHex, zeroAddress, type Abi, type Address, type Hex, type WalletClient,
@@ -176,9 +176,25 @@ export async function a2aName(name: string, data: unknown) {
   return a2a(url, data);
 }
 
-const MODEL = env.LLM_MODEL || "claude-opus-5-5";
-export const hasLLM = !!(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
-if (!hasLLM) console.warn("[llm] no ANTHROPIC_API_KEY: using stub outputs");
-export const model = createAnthropic(env.ANTHROPIC_API_KEY ? { apiKey: env.ANTHROPIC_API_KEY } : { authToken: env.ANTHROPIC_AUTH_TOKEN })(MODEL);
+export const hasLLM = !!env.LLM_API_KEY;
+if (!hasLLM) console.warn("[llm] no LLM_API_KEY: using stub outputs");
+const base = createOpenAICompatible({
+  name: "llm", baseURL: env.LLM_BASE_URL || "https://api.groq.com/openai/v1", apiKey: env.LLM_API_KEY,
+}).chatModel(env.LLM_MODEL || "qwen/qwen3.8-27b");
+// Groq sometimes 400s with tool_use_failed on a malformed tool call; a resample usually fixes it
+async function retry<T>(f: () => PromiseLike<T>): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await f();
+    } catch (e: any) {
+      if (i === 3 || !String(e?.responseBody ?? e?.message).includes("tool_use_failed")) throw e;
+      console.warn("[llm] tool_use_failed, retrying");
+    }
+  }
+}
+export const model: typeof base = Object.assign(Object.create(base), {
+  doGenerate: (o: any) => retry(() => base.doGenerate(o)),
+  doStream: (o: any) => retry(() => base.doStream(o)),
+});
 
 export const log = (who: string, ...a: unknown[]) => console.log(`[${new Date().toISOString().slice(11, 19)} ${who}]`, ...a);
