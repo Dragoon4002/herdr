@@ -195,7 +195,7 @@ contract AgentHook is IHooks {
         return uint256(uint128(x < 0 ? -x : x));
     }
 
-    // --- unused callbacks (flags off) ---
+    // unused callbacks: flags off
     function beforeInitialize(address, PoolKey calldata, uint160) external pure returns (bytes4) {
         revert Unused();
     }

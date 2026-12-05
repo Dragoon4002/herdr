@@ -60,7 +60,7 @@ From `contracts/deployments/anvil.json`; Bloxchain accounts in `contracts/deploy
 - `contracts/src/AgentHook.sol:117` `beforeSwap`: insider lock (agent owners/operators can't trade own token while tasks pending), zero-fee settlement swaps (`hookData` = task id, L113)
 - `contracts/src/AgentHook.sol:134` `afterSwap`: `Buyback` event, protocol cut, TWAP observation (`_observe` L186)
 - `contracts/src/AgentHook.sol:163` / `:175` POL tagging on add, locked POL on remove
-- `contracts/src/TaskEscrow.sol:248` `unlockCallback` settlement; `:278` `_buybackToPOL` (buy agent token, add single-sided locked POL); `:287` `_swapUsdcIn`
+- `contracts/src/TaskEscrow.sol:242` `unlockCallback` settlement; `:272` `_buybackToPOL` (buy agent token, add single-sided locked POL); `:281` `_swapUsdcIn`
 - `contracts/src/AgentTokenFactory.sol:49` token + TOKEN/USDC dynamic-fee pool, single-sided seed
 
 ## Demo / e2e (`make check`)
