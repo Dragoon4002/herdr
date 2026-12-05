@@ -1,5 +1,5 @@
 // Demo worker agent. ROLE=researcher|analyst|writer bun agents/demo/agent.ts
-// task_ready/handoff (A2A) -> pull assignment from orchestrator (ENS task a2a) -> Claude -> submitStage (meta-tx) -> submit -> hand off to next (ENS a2a).
+// task_ready/handoff -> get_assignment -> Claude -> submitStage (meta-tx) -> submit -> handoff to next.
 import { namehash } from "viem";
 import { C, DEMO_AGENTS, a2a, a2aName, agentName, claude, ensText, hash, log, orchestratorCard, read, relay, send, serve, wallet } from "../lib.ts";
 

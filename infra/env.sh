@@ -1,4 +1,4 @@
-# Sourced: load .env (create from example), drop empty vars so code defaults apply (bun also autoloads .env: code uses `||` for defaults).
+# Sourced. Load .env (copy example if missing), unset empty vars so code defaults apply.
 [ -f .env ] || { cp .env.example .env; echo "created .env from .env.example"; }
 set -a; source .env; set +a
 for v in $(grep -oE '^[A-Z_][A-Z0-9_]*=$' .env | tr -d =); do unset "$v"; done
