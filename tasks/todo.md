@@ -19,7 +19,8 @@
 - [x] merge contracts, relayer, agents, client (backend branch empty -> api+keeper written in integration)
 - [x] make check e2e green on anvil fork (stub LLM)
 - [ ] run with real LLM (LLM_API_KEY, Groq qwen)
-- [ ] agents/resolvers act via Bloxchain accounts (AGENT_ACCOUNT + operator key); now EOA path, Bloxchain shown by relayer demo
+- [x] demo agents act via Bloxchain accounts (wallet + AGENT_OPERATOR runtime key)
+- [ ] resolvers act via Bloxchain accounts by default (RESOLVER_ACCOUNT_<i>; now EOA path)
 - [ ] client browser pass vs live stack
 
 ## Go consolidation (2026-12-05)

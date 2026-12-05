@@ -96,13 +96,16 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
 // live runs beside a local anvil stack -> shifted ports
 export const PORT_OFFSET = Number(env.PORT_OFFSET || 0);
 export const resolverPort = (i: number) => PORT_OFFSET + 9100 + i;
-// MNEMONIC index = owner = runtime key
+// MNEMONIC index = owner key; runtime key = the governed account's AGENT_OPERATOR (relayer bootstrap)
 // connectors: external accounts the agent can operate (ENS `connectors` record + agent card extension)
 export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; connectors: string; persona: string }> = {
   researcher: { port: PORT_OFFSET + 9001, key: 1, skills: "research,sources,facts", connectors: "web", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
   analyst: { port: PORT_OFFSET + 9002, key: 2, skills: "analysis,data,tradeoffs", connectors: "postgres,google-drive", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
   writer: { port: PORT_OFFSET + 9003, key: 3, skills: "writing,summaries,reports", connectors: "github,notion", persona: "a clear writer. Produce the final polished deliverable from prior work." },
 };
+
+export const governed = async (name: string): Promise<{ address: Address; operatorIndex: number }> =>
+  (await Bun.file(env.ACCOUNTS_FILE || `${ROOT}contracts/deployments/anvil.accounts.json`).json()).accounts[name];
 
 // ENSv2 UniversalResolver; unresolvable name -> ""
 export const ensText = (name: string, key: string): Promise<string> =>

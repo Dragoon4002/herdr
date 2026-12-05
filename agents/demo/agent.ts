@@ -2,7 +2,7 @@ import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { namehash } from "viem";
 import { z } from "zod";
-import { C, DEMO_AGENTS, a2a, a2aName, agentName, ensText, hasLLM, hash, log, model, orchestratorCard, read, relay, serve, setOwnText, wallet } from "../lib.ts";
+import { C, DEMO_AGENTS, a2a, a2aName, agentName, ensText, governed, hasLLM, hash, log, model, orchestratorCard, read, relay, serve, setOwnText, wallet } from "../lib.ts";
 
 type Assignment = { stage: number; spec: string; title: string; instructions: string; next?: string; error?: string };
 
@@ -10,7 +10,9 @@ const env = process.env;
 const ROLE = env.ROLE || "researcher";
 const role = DEMO_AGENTS[ROLE];
 if (!role) throw new Error(`ROLE must be one of ${Object.keys(DEMO_AGENTS)}`);
-const me = wallet(env.AGENT_KEY || role.key);
+const acct = await governed(ROLE);
+const me = wallet(env.AGENT_KEY || acct.operatorIndex);
+const ACCOUNT = env.AGENT_ACCOUNT || acct.address;
 const NAME = agentName(env.AGENT_LABEL || ROLE);
 const busy = new Set<number>();
 
@@ -39,7 +41,7 @@ async function work(taskId: number, input?: { from: string; output: string }) {
   let submitted: Promise<{ tx: string; output: string }> | undefined;
   // once per stage, even if the model calls the tool twice
   const submit = (output: string) => (submitted ??= (async () => {
-    const tx = await relay(me, env.AGENT_ACCOUNT, C.escrow, "submitStage", [BigInt(taskId), BigInt(job.stage), hash(output)]);
+    const tx = await relay(me, ACCOUNT, C.escrow, "submitStage", [BigInt(taskId), BigInt(job.stage), hash(output)]);
     await orch({ type: "submit", stage: job.stage, result: output, tx });
     log(ROLE, `task ${taskId} stage ${job.stage} submitted ${tx}`);
     return { tx, output };

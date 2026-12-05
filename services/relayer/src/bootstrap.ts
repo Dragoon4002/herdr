@@ -1,10 +1,10 @@
-// re-run skips accounts already in ACCOUNTS_FILE
+// re-run reuses accounts already in ACCOUNTS_FILE; a redeploy only re-points their whitelist targets
 import { encodeFunctionData, keccak256, parseAbi, parseUnits, toBytes, toFunctionSelector, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   BasicFactory, EngineBlox, GUARD_CONTROLLER_FUNCTION_SELECTORS as GC, GUARD_CONTROLLER_OPERATION_TYPES as GC_OP,
   GuardConfigActionType, RUNTIME_RBAC_FUNCTION_SELECTORS as RB, RUNTIME_RBAC_OPERATION_TYPES as RB_OP, RoleConfigActionType, TxAction,
-  encodeAddFunctionToRole, encodeAddTargetToWhitelist, encodeAddWallet, encodeCreateRole, encodeRegisterFunction,
+  encodeAddFunctionToRole, encodeAddTargetToWhitelist, encodeAddWallet, encodeCreateRole, encodeRegisterFunction, encodeRemoveTargetFromWhitelist,
   guardConfigBatchExecutionParams, roleConfigBatchExecutionParams,
 } from '@bloxchain/sdk';
 import { ACCOUNTS_FILE, CLONE_GAS, DEPLOYMENTS, FACTORY, GUARD_DEFS, RBAC_DEFS, broadcast, client, chain, hdKey, loadJson, relayer, signMeta, toJson, wallet } from './lib';
@@ -75,6 +75,25 @@ function assertDone(label: string, r: Awaited<ReturnType<typeof broadcast>>) {
   console.log(`  ${label} tx ${r.hash}`);
 }
 
+const pairKey = (c: { selector?: string; signature: string; target: string }) => `${c.selector ?? toFunctionSelector(c.signature)}:${c.target.toLowerCase()}`;
+async function retarget(s: Spec, account: Address, ownerKey: Hex, prev: { allowed: Call[]; held: Call[] }) {
+  const want = [...s.allowed, ...s.held], had = [...prev.allowed, ...prev.held];
+  const wantKeys = new Set(want.map(pairKey)), hadKeys = new Set(had.map(pairKey));
+  const entry = (type: GuardConfigActionType, c: Call, enc: typeof encodeAddTargetToWhitelist) =>
+    ({ actionType: type, data: enc(client, GUARD_DEFS, toFunctionSelector(c.signature), c.target) });
+  const guard = [
+    ...had.filter((c) => !wantKeys.has(pairKey(c))).map((c) => entry(GuardConfigActionType.REMOVE_TARGET_FROM_WHITELIST, c, encodeRemoveTargetFromWhitelist)),
+    ...want.filter((c) => !hadKeys.has(pairKey(c))).map((c) => entry(GuardConfigActionType.ADD_TARGET_TO_WHITELIST, c, encodeAddTargetToWhitelist)),
+  ];
+  if (!guard.length) return false;
+  assertDone(`${s.name} retarget (${guard.length} actions)`, await broadcast(account, await signMeta({
+    account, signerKey: ownerKey, target: account, handlerSelector: GC.GUARD_CONFIG_BATCH_META_SELECTOR,
+    operationType: GC_OP.CONTROLLER_CONFIG_BATCH, executionSelector: GC.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
+    executionParams: guardConfigBatchExecutionParams(client, GUARD_DEFS, guard), gasLimit: 15_000_000n,
+  }), 'guardConfig'));
+  return true;
+}
+
 async function configure(s: Spec, account: Address, ownerKey: Hex, operator?: Address) {
   const registered = [...s.allowed, ...s.held].filter((c) => c.signature !== TRANSFER);
   const seen = new Set<string>();
@@ -130,7 +149,7 @@ async function fund(s: Spec, account: Address) {
 }
 
 const file = (await Bun.file(ACCOUNTS_FILE).exists()) ? await loadJson(ACCOUNTS_FILE) : null;
-const out = file?.chainId === chain.id && file?.escrow === D.escrow ? file : { chainId: chain.id, escrow: D.escrow, factory: FACTORY, relayer: relayer.address, recovery: RECOVERY, accounts: {} as Record<string, unknown> };
+const out = file?.chainId === chain.id ? { ...file, escrow: D.escrow } : { chainId: chain.id, escrow: D.escrow, factory: FACTORY, relayer: relayer.address, recovery: RECOVERY, accounts: {} as Record<string, unknown> };
 const only = process.argv.slice(2);
 
 for (const s of SPECS.filter((x) => !only.length || only.includes(x.name))) {
@@ -139,11 +158,16 @@ for (const s of SPECS.filter((x) => !only.length || only.includes(x.name))) {
   // owner check, not getCode: fork may hold someone else's clone at a stale address (no code -> read throws -> null)
   const ownedByUs = prev &&
     (await client.readContract({ address: prev.address, abi: parseAbi(['function owner() view returns (address)']), functionName: 'owner' }).catch(() => null)) === privateKeyToAccount(ownerKey).address;
-  if (ownedByUs) { console.log(`skip ${s.name} (${prev.address})`); continue; }
-  console.log(`${s.name}:`);
   const op = s.operatorIdx === undefined ? undefined : hdKey(s.operatorIdx);
-  const address = await mint(s, ownerKey);
-  await configure(s, address, ownerKey, op?.address);
+  let address: Address;
+  if (ownedByUs) {
+    address = prev.address;
+    if (!(await retarget(s, address, ownerKey, prev))) { console.log(`skip ${s.name} (${address})`); continue; }
+  } else {
+    console.log(`${s.name}:`);
+    address = await mint(s, ownerKey);
+    await configure(s, address, ownerKey, op?.address);
+  }
   await fund(s, address);
   out.accounts[s.name] = {
     kind: s.kind, address,

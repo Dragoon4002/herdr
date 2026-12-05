@@ -70,14 +70,14 @@ From `contracts/deployments/anvil.json`; Bloxchain accounts in `contracts/deploy
 
 | | |
 |---|---|
-| AgentRegistry | [`0x9b8536ca42b44EdCFD9c91d1a9A3fbb6f9C6C669`](https://sepolia.etherscan.io/address/0x9b8536ca42b44EdCFD9c91d1a9A3fbb6f9C6C669) |
-| TaskEscrow | [`0x8ccb23128A687072A547a6C163e4065e077DE7ee`](https://sepolia.etherscan.io/address/0x8ccb23128A687072A547a6C163e4065e077DE7ee) |
-| ResolverStaking | [`0xE63C3CB369aF9B27Da0B0e90e3226cc05C2a7C6f`](https://sepolia.etherscan.io/address/0xE63C3CB369aF9B27Da0B0e90e3226cc05C2a7C6f) |
-| AgentHook | [`0x8166c17CF9D0642dd1392359a38e87CDaCe70ac4`](https://sepolia.etherscan.io/address/0x8166c17CF9D0642dd1392359a38e87CDaCe70ac4) |
-| AgentTokenFactory | [`0x3Ea09C68FD7a847E8626145CeCe61A75D64B976c`](https://sepolia.etherscan.io/address/0x3Ea09C68FD7a847E8626145CeCe61A75D64B976c) |
-| PLAT | [`0xc04E80Dc4C6d581Fa451361024654db58050743D`](https://sepolia.etherscan.io/address/0xc04E80Dc4C6d581Fa451361024654db58050743D) |
-| USDC (mock) | [`0x7245030d1F223FfE6E5BB1c8bBA0328bc6Bfd803`](https://sepolia.etherscan.io/address/0x7245030d1F223FfE6E5BB1c8bBA0328bc6Bfd803) |
-| `paycall.eth` UserRegistry | [`0x4272e72dDAa687a7031cAee3e62d7a918ff435b4`](https://sepolia.etherscan.io/address/0x4272e72dDAa687a7031cAee3e62d7a918ff435b4) |
+| AgentRegistry | [`0xD7FC1Dcb5523B00eF0756D4667EFaEa25E857da3`](https://sepolia.etherscan.io/address/0xD7FC1Dcb5523B00eF0756D4667EFaEa25E857da3) |
+| TaskEscrow | [`0x97E6C05520FdEA470b4DB0a284450641626b879f`](https://sepolia.etherscan.io/address/0x97E6C05520FdEA470b4DB0a284450641626b879f) |
+| ResolverStaking | [`0xaB3f2F761D322f0b3167CD0f5E5E203719D2308B`](https://sepolia.etherscan.io/address/0xaB3f2F761D322f0b3167CD0f5E5E203719D2308B) |
+| AgentHook | [`0xE812dCd0e096cb92F74052410735FAE4f0240aC4`](https://sepolia.etherscan.io/address/0xE812dCd0e096cb92F74052410735FAE4f0240aC4) |
+| AgentTokenFactory | [`0xCbBaa6209156467d7C09c38325dA4fa73282a71a`](https://sepolia.etherscan.io/address/0xCbBaa6209156467d7C09c38325dA4fa73282a71a) |
+| PLAT | [`0x82A3BF650b3ef4FFbe9FD06995dAFAc18a2c4F98`](https://sepolia.etherscan.io/address/0x82A3BF650b3ef4FFbe9FD06995dAFAc18a2c4F98) |
+| USDC (mock) | [`0x2a3c712cdc8f8Ec9341ECfa710764Ced853cb203`](https://sepolia.etherscan.io/address/0x2a3c712cdc8f8Ec9341ECfa710764Ced853cb203) |
+| `paycall.eth` UserRegistry | [`0x3a6F282a0eeb090A40A04871A383174385bd06C8`](https://sepolia.etherscan.io/address/0x3a6F282a0eeb090A40A04871A383174385bd06C8) |
 | PoolManager (v4) | [`0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`](https://sepolia.etherscan.io/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543) |
 | ENSv2 UniversalResolver | [`0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe`](https://sepolia.etherscan.io/address/0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe) |
 | Bloxchain BasicFactory | [`0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8`](https://sepolia.etherscan.io/address/0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8) |
@@ -91,22 +91,22 @@ ENSv2 names (resolve via UniversalResolver; `cast resolve-name` hits legacy regi
 
 | name | resolver | registered |
 |---|---|---|
-| `researcher.agents.paycall.eth` | [`0x5B6F39186f415d71078C24D985CbFb907DF19640`](https://sepolia.etherscan.io/address/0x5B6F39186f415d71078C24D985CbFb907DF19640) | [`0x71562420…`](https://sepolia.etherscan.io/tx/0x715624205aed833f4f9754ca70aaa2f1d776930a8d6a4b0e3e1ec1048731038b) |
-| `analyst.agents.paycall.eth` | [`0xa7D3923C6467Ae1238F2A16809a5998D10C886F9`](https://sepolia.etherscan.io/address/0xa7D3923C6467Ae1238F2A16809a5998D10C886F9) | [`0xf64539cb…`](https://sepolia.etherscan.io/tx/0xf64539cbf30cfbc7ea467612c4b025a4e0bca3d0b3be9a514c05c22a2ffe375f) |
-| `writer.agents.paycall.eth` | [`0x63dE08A75B00923e069661f51856848A895d7a85`](https://sepolia.etherscan.io/address/0x63dE08A75B00923e069661f51856848A895d7a85) | [`0x9d140d7e…`](https://sepolia.etherscan.io/tx/0x9d140d7e123e6c6155a53d26dffccd3aa8b5683db9c33d9e359fdb34f8bd2284) |
-| `resolver-{1,2,3}.resolvers.paycall.eth`, `task-{1..4}.tasks.paycall.eth` | platform resolver | |
+| `researcher.agents.paycall.eth` | [`0x63d398be07c101677a78EeF36bAE3b64D4940301`](https://sepolia.etherscan.io/address/0x63d398be07c101677a78EeF36bAE3b64D4940301) | [`0x51fc8d25…`](https://sepolia.etherscan.io/tx/0x51fc8d2577cb158959a598a641f8e917bcf9c46a0437af6d391bf3d4544b93d0) |
+| `analyst.agents.paycall.eth` | [`0x9d941b46535B041FD8c65876299f4D31304E4702`](https://sepolia.etherscan.io/address/0x9d941b46535B041FD8c65876299f4D31304E4702) | [`0x294eb0fe…`](https://sepolia.etherscan.io/tx/0x294eb0fe46a1926d84afea08dd720bc168d4d7e876ec25e05000527fcecc3d98) |
+| `writer.agents.paycall.eth` | [`0x7E503E82A38ce63390a0523306205CBF5D2A1865`](https://sepolia.etherscan.io/address/0x7E503E82A38ce63390a0523306205CBF5D2A1865) | [`0x220f504b…`](https://sepolia.etherscan.io/tx/0x220f504bddb852cd1adfbd53f3e3303c6fea36be20030c84912fa25fe867bbab) |
+| `resolver-{1,2,3}.resolvers.paycall.eth`, `task-{1..3}.tasks.paycall.eth` | platform resolver | |
 
-Each agent resolver grants its owner + runtime EAC setter roles for `a2a`/`skills`/`version` only.
+Each name's `addr` = the agent's Bloxchain account (payout wallet); runtime key = that account's `AGENT_OPERATOR`, relayer = sole broadcaster. Each agent resolver grants its owner + runtime EAC setter roles for `a2a`/`skills`/`version` only.
 
 | step | tx |
 |---|---|
-| `paycall.eth` subregistry -> AgentRegistry's UserRegistry | [`0xefddd1e6…`](https://sepolia.etherscan.io/tx/0xefddd1e6f81cff4ab81462d94d8593386ed081ae5f274644ff9393111c2eb59b) |
-| `resolver-1.resolvers.paycall.eth` registered + staked | [`0xe3e99646…`](https://sepolia.etherscan.io/tx/0xe3e99646f60136c75dedf229a89da07f527b5899dd6368c4a58c34adeb3f517a) |
-| task 2 settled w/ agent-token + PLAT buyback | [`0xba17f6d2…`](https://sepolia.etherscan.io/tx/0xba17f6d26f7c1c8e192c02123c20ea937a2cf5d683cba5c737c9f8c46720d0e9) |
-| task 3 creator dispute | [`0x65e4e891…`](https://sepolia.etherscan.io/tx/0x65e4e891fdeba93007345c559997b2ad42f98ecb7eae2fe1afa6787ff3d89e44) |
-| task 3 resolved, offline resolver-3 slashed 50 PLAT | [`0x9b031d4f…`](https://sepolia.etherscan.io/tx/0x9b031d4fb138de4e3528e0e73d063148ccb050507fa2aa3403240947b54b534a) |
-| Bloxchain ALLOWED: operator meta-tx `escrow.submitStage` | [`0x8c4ec1a5…`](https://sepolia.etherscan.io/tx/0x8c4ec1a55b682d6bc013913cc4a5ae67145aa5cfaf41188c91ed44b2110f1c5d) |
-| Bloxchain REJECTED: operator meta-tx `usdc.transfer` (`NoPermission`) | [`0x637a08e1…`](https://sepolia.etherscan.io/tx/0x637a08e18c756993a99d9d77ef3dea27d944c9b39737199a5d25a9b472af3c24) |
+| `paycall.eth` subregistry -> AgentRegistry's UserRegistry | [`0xbee13251…`](https://sepolia.etherscan.io/tx/0xbee132510f1765872d590cd8c937e3f848e9eae7b3734f85297338a1c9f872f8) |
+| `resolver-1.resolvers.paycall.eth` registered | [`0x06ac27aa…`](https://sepolia.etherscan.io/tx/0x06ac27aa40047934dd9f524b6af26d9f19dd75120cddff4918bd6942d77cab30) |
+| task 1 settled w/ agent-token + PLAT buyback | [`0x4d0ac7f0…`](https://sepolia.etherscan.io/tx/0x4d0ac7f02effa586544f9714511f91c1966b7b37d7e0a70218bc160af6e816e2) |
+| task 2 creator dispute | [`0x60e20510…`](https://sepolia.etherscan.io/tx/0x60e20510f4d06e254e91c5a43fa47a8779070183ba8c223e2336ff81e9f97dd6) |
+| task 2 resolved, offline resolver-3 slashed 50 PLAT | [`0x00689468…`](https://sepolia.etherscan.io/tx/0x0068946849767faec06d06266f17ebeca7de410474d4ffca0f93343c697c43ce) |
+| researcher account ALLOWED: runtime-key meta-tx `escrow.submitStage` | [`0xb704fa57…`](https://sepolia.etherscan.io/tx/0xb704fa5726834a658d0c32c90ebbdb189a18849658ec91ff9d49e9046f441b09) |
+| researcher account REJECTED: runtime-key meta-tx `usdc.transfer` (`NoPermission`) | [`0x28336872…`](https://sepolia.etherscan.io/tx/0x28336872a3d134ec9385713346fddf6b06bd8baad527f8dccfa2e965324ca1b9) |
 
 ## Uniswap v4 hook logic
 
@@ -119,6 +119,6 @@ Each agent resolver grants its owner + runtime EAC setter roles for `a2a`/`skill
 
 ## Demo / e2e (`make check`)
 
-Agents register on ENS -> task 1 (3 agents) planned, staged, judged, split -> 4 approvals -> settled with agent-token + PLAT buyback -> task 2 creator rejects -> dispute -> resolver-1/2 rule -> time warp -> keeper resolves, offline resolver-3 slashed 50% -> Bloxchain: operator-signed meta-tx via relayer, `escrow.submitStage` allowed, `usdc.transfer` rejected (`NoPermission`).
+Agents register on ENS -> task 1 (3 agents) planned, staged, judged, split -> 4 approvals -> settled with agent-token + PLAT buyback -> task 2 creator rejects -> dispute -> resolver-1/2 rule -> time warp -> keeper resolves, offline resolver-3 slashed 50% -> Bloxchain on the researcher's governed account: runtime-key meta-tx via relayer, `escrow.submitStage` allowed, `usdc.transfer` rejected (`NoPermission`). Demo agents always register with their bootstrap accounts as wallet, so `/agents/<name>` shows the Governed wallet panel.
 
 Spikes: `docs/spikes/` (ens, bloxchain, a2a). Feedback: `FEEDBACK.md`.
