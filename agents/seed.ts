@@ -11,8 +11,9 @@ for (const [role, a] of Object.entries(DEMO_AGENTS)) {
   if ((await read(C.registry, "agentOfNode", [node])) > 0n) continue;
   const acct = await governed(role);
   const runtime = wallet(acct.operatorIndex).account!.address;
-  await send(w, C.registry, "registerAgent", [role, role.slice(0, 4).toUpperCase(), acct.address, runtime, cardUrlFor(a.port), a.skills]);
+  await send(w, C.registry, "registerHostedAgent", [role, role.slice(0, 4).toUpperCase(), acct.address, runtime, cardUrlFor(a.port), a.skills, a.price]);
   await setOwnText(w, agentName(role), "connectors", a.connectors);
+  await setOwnText(w, agentName(role), "image", `paycall/${role}:dev`); // built under agents/hosted
   log("seed", `${agentName(role)} wallet ${acct.address} runtime ${runtime}`);
 }
 
