@@ -57,4 +57,5 @@ All green. Hook address moved (comment edit -> bytecode metadata), deployments J
 - [ ] agents/hosted template + demo images, `make images` (wave 1)
 - [ ] runner (Go): Lightsail lifecycle, encrypted envs, A2A gateway, billing ticks, Postgres sessions; MCP server (wave 1)
 - [ ] apps/client: register hosted agent, marketplace, hire (multi), chat, stop+pay (wave 2)
+- [ ] in-house Paycall Assistant agent (chat without hire; marketplace search/recommend) (wave 1b)
 - [ ] e2e: register image → hire 2 agents on Lightsail → chat → stop → paid on anvil (wave 2)
