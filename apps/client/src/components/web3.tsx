@@ -1,7 +1,7 @@
 'use client'
 
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { WagmiProvider, useAccount, useConfig, useConnect, useDisconnect, useReadContract, useReadContracts } from 'wagmi'
 import { waitForTransactionReceipt, writeContract } from 'wagmi/actions'
@@ -47,6 +47,7 @@ function Live() {
   return null
 }
 
+const noop = () => () => {}
 const errMsg = (e: unknown) => (e as { shortMessage?: string }).shortMessage ?? (e instanceof Error ? e.message : String(e))
 
 /** writeContract + wait + toast. Returns receipt or undefined on failure. */
@@ -78,8 +79,7 @@ export function Wallet() {
   const { address, isConnected } = useAccount()
   const { connectors, connect } = useConnect()
   const { disconnect } = useDisconnect()
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  const mounted = useSyncExternalStore(noop, () => true, () => false) // client-only
   if (!mounted) return null
   const demo = connectors.slice(1)
   const pick = (v: string) => {

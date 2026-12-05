@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { isAddressEqual } from 'viem'
-import { useAccount, usePublicClient, useReadContract } from 'wagmi'
+import { useAccount, useBlock, usePublicClient, useReadContract } from 'wagmi'
 import { Badge, Btn, Page, Panel, Stat, Table, TxLink } from '@/components/ds'
 import { useAgents, useEvents, useTx, type Ev } from '@/components/web3'
 import { A, abi, agentName, api, dep, explorer, short, states, usdc } from '@/lib/chain'
@@ -21,6 +21,7 @@ export default function TaskDetail() {
   const { id: raw } = useParams<{ id: string }>()
   const id = BigInt(raw)
   const { address } = useAccount()
+  const { data: block } = useBlock({ watch: true })
   const client = usePublicClient()
   const agents = useAgents()
   const { send, busy } = useTx()
@@ -58,7 +59,7 @@ export default function TaskDetail() {
     ...team.map((a, i) => ({ who: a ? agentName(a.label) : `agent #${t.agents[i]}`, addrs: a ? [a.owner, a.wallet] : [], bit: i + 1 })),
   ]
   const isParty = parties.some((p) => p.addrs.some(me))
-  const expired = Number(t.deadline) * 1000 < Date.now()
+  const expired = !!block && t.deadline < block.timestamp // chain time (anvil may warp)
   const stages = info?.stages ?? []
   const msgs = info?.messages ?? info?.a2a ?? []
   const esc = (fn: 'approve' | 'dispute' | 'finalize') => send(fn, { address: A('escrow'), abi: abi.escrow, functionName: fn, args: [id] })
