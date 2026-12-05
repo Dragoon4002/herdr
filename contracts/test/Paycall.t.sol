@@ -341,6 +341,9 @@ contract PaycallTest is Test, Deployer {
         res.setText(dns, "a2a", "http://new");
         assertEq(res.text(dns, "a2a"), "http://new");
         vm.prank(aliceRt);
+        res.setText(dns, "connectors", "github,notion");
+        assertEq(res.text(dns, "connectors"), "github,notion");
+        vm.prank(aliceRt);
         vm.expectRevert(bytes("EACUnauthorizedAccountRoles"));
         res.setText(dns, "reputation", "100");
         vm.prank(bobRt);
