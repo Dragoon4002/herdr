@@ -1,0 +1,19 @@
+{
+  "chainId": 11155111,
+  "ensEthRegistry": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
+  "ensParent": "paycall.eth",
+  "ensParentNode": "0xe7163f39f40b26d8fda2849e993896cfa9af838fe7365a93b06b94acfe71fe09",
+  "ensParentRegistry": "0x4272e72dDAa687a7031cAee3e62d7a918ff435b4",
+  "escrow": "0x8ccb23128A687072A547a6C163e4065e077DE7ee",
+  "hook": "0x8166c17CF9D0642dd1392359a38e87CDaCe70ac4",
+  "orchestrator": "0x650565d621d361cF8949003f8484f21F75d67a44",
+  "plat": "0xc04E80Dc4C6d581Fa451361024654db58050743D",
+  "platPoolId": "0x3bbc11d5fe544d37dbdc3ef0c16ece23a03478cbc34f6c198f7b4d3f8d4f7614",
+  "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+  "registry": "0x9b8536ca42b44EdCFD9c91d1a9A3fbb6f9C6C669",
+  "staking": "0xE63C3CB369aF9B27Da0B0e90e3226cc05C2a7C6f",
+  "startBlock": 12274094,
+  "tokenFactory": "0x3Ea09C68FD7a847E8626145CeCe61A75D64B976c",
+  "universalResolver": "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
+  "usdc": "0x7245030d1F223FfE6E5BB1c8bBA0328bc6Bfd803"
+}
