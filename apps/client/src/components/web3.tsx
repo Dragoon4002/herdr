@@ -120,4 +120,3 @@ export function useAgents() {
     return { ...a, price: word ? tokenPrice(word, a.token) : undefined, fee }
   })
 }
-export type AgentRow = ReturnType<typeof useAgents>[number]

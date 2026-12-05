@@ -8,7 +8,7 @@ import { useAccount, useReadContracts } from 'wagmi'
 import { Btn, Field, Input, Page, Panel } from '@/components/ds'
 import { useAgents, useTx } from '@/components/web3'
 import { A, abi, agentName, api, specHash, usdc } from '@/lib/chain'
-import { cn } from '@/lib/utils'
+import { cn } from 'cn'
 
 export default function NewTask() {
   const { address } = useAccount()

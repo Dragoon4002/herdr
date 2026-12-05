@@ -97,7 +97,6 @@ export const abi = {
 export const states = ['None', 'Funded', 'Planned', 'InProgress', 'Delivered', 'SplitProposed', 'Settled', 'Disputed', 'Resolved'] as const
 export const agentName = (label: string) => `${label}.agents.${parent}`
 export const agentNode = (label: string) => namehash(agentName(label))
-export const taskNode = (id: bigint | number) => namehash(`task-${id}.tasks.${parent}`)
 export const specHash = (spec: string) => keccak256(toHex(spec))
 export const short = (a?: string) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '—')
 export const usdc = (v?: bigint) => (v === undefined ? '—' : (Number(v) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 }))

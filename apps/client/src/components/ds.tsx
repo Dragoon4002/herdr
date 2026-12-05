@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { MotionConfig, motion, useMotionTemplate, useMotionValue, useMotionValueEvent, useScroll, type HTMLMotionProps } from 'motion/react'
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from 'cn'
 import { Badge as SBadge } from '@/components/shadcn/badge'
 import { Button } from '@/components/shadcn/button'
 import { Card } from '@/components/shadcn/card'
@@ -151,21 +151,6 @@ export function Label({ children, className }: { children: ReactNode; className?
   return <span className={cn(mono, className)}>[&nbsp;{children}&nbsp;]</span>
 }
 
-/** Mono square-bullet label: `■ What agents pay for`. */
-export function Mark({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <span className={cn(mono, 'inline-flex items-center gap-2', className)}>
-      <span aria-hidden className="size-1.5 bg-foreground" />
-      {children}
-    </span>
-  )
-}
-
-/** Section index: `{01}`. */
-export function Index({ n, className }: { n: number | string; className?: string }) {
-  return <span className={cn('font-mono text-xs text-muted-foreground', className)}>{`{${String(n).padStart(2, '0')}}`}</span>
-}
-
 /** Bracketed hairline box (shadcn Card) with optional `[ title ]` and right `aside`. */
 export function Panel({ title, aside, children, className, bodyClassName }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
   return (
@@ -277,21 +262,6 @@ export function Field({ label, id, hint, error, children }: { label: ReactNode; 
       {children}
       {error ? <span className="text-xs text-destructive">{error}</span> : hint && <span className="text-xs text-muted-foreground">{hint}</span>}
     </div>
-  )
-}
-
-/** Fade/slide-up once when scrolled into view. */
-export function Reveal({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
-  return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-80px' }}
-      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
-    >
-      {children}
-    </motion.div>
   )
 }
 
