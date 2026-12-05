@@ -6,3 +6,6 @@
 - Rule: comments only for non-obvious why. No restating code, no section banners.
 - Rule: agents must be built on an agent framework (TS: Mastra, Go: Google ADK Go). Never ship bare LLM SDK calls as "agents". Name the framework in the plan up front.
 - Rule: LLM provider-agnostic (OpenAI-compatible LLM_BASE_URL/LLM_API_KEY/LLM_MODEL). Never hard-wire one vendor SDK.
+
+## 2026-12-05 — UI ownership
+- User builds the UI. Backend work must not depend on client changes; keep API backwards compatible and documented (docs/api.md). Don't spend effort polishing apps/client.
