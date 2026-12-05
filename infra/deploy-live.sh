@@ -22,8 +22,8 @@ if [ ! -f "$DEPLOYMENTS" ]; then
   mv contracts/deployments/sepolia.pending.json "$DEPLOYMENTS"
 fi
 
-# 0 orchestrator, 1-3 agent owners, 4-6 resolvers, 7 creator, 8 keeper/recovery, 9 relayer; 10+ operators sign only
-for i in $(seq 0 9); do
+# 0 orchestrator, 1-3 agent owners, 4-6 resolvers, 7 creator, 8 keeper/recovery, 9 relayer; 10-16 operators sign only; 17 biller
+for i in $(seq 0 9) 17; do
   a=$(cast wallet address --mnemonic "$MNEMONIC" --mnemonic-index $i)
   awk -v b="$(bal $a)" -v f="$FUND_ETH" 'BEGIN { exit !(b < f / 2) }' || continue
   cast send $R --private-key "$DEPLOYER_KEY" "$a" --value "${FUND_ETH}ether" >/dev/null && echo "  funded #$i $a $FUND_ETH ETH"

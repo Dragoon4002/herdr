@@ -43,7 +43,9 @@ const SPECS: Spec[] = [
       { signature: 'createTask(uint256,bytes32,uint256[])', target: D.escrow }, // ponytail: bounty threshold not enforced (guard can't read amounts)
       { signature: 'approve(uint256)', target: D.escrow },
       { signature: 'dispute(uint256)', target: D.escrow },
-      { signature: 'approve(address,uint256)', target: D.usdc },
+      { signature: 'approve(address,uint256)', target: D.usdc }, // also hosted-agent hire: approve(Billing)
+      { signature: 'open(uint256,uint32)', target: D.billing },
+      { signature: 'close(uint256)', target: D.billing },
     ],
     held: [{ signature: TRANSFER, target: D.usdc }],
   },

@@ -8,3 +8,6 @@ export DEPLOYER_KEY
 
 mkdir -p deployments
 forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast --slow "$@"
+
+# biller (MNEMONIC #17) is outside anvil's 10 prefunded keys
+cast rpc anvil_setBalance "$(jq -r .biller "deployments/${DEPLOY_NAME:-anvil}.json")" 0x56BC75E2D63100000 --rpc-url "$RPC_URL" >/dev/null

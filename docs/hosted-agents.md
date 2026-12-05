@@ -31,11 +31,12 @@ Name collision: hirer env wins only for keys the agent declares as hirer-settabl
 - `charge(uint256 sessionId)` — only `biller`; charges `min(price × hoursElapsedCeil, escrowed) − charged`; split + buyback via existing swap path with `hookData = sessionId`.
 - `close(uint256 sessionId)` — biller or hirer after `maxHours`; final charge, refund rest.
 - Events: `SessionOpened`, `Charged(sessionId, amount, payout, buyback, protocol)`, `SessionClosed(refund)`.
-- Price source: `AgentRegistry` stores `pricePerHour` per agent (owner-settable) — onchain so billing can't be inflated offchain; mirrored to ENS `price.hour`.
+- Price source: `AgentRegistry` stores `pricePerHour` per agent (owner-settable) — onchain so billing can't be inflated offchain; mirrored to ENS `price.hour` (raw USDC units, e.g. `2000000`). Set via `registerHostedAgent(..., price)` or `setPrice(id, price)`.
+- Split per charge: 80% agent wallet, 15% agent-token buyback → locked POL (hook `SessionBuyback`), 5% + dust → treasury (Billing owner).
 
 ## Bloxchain
 - Hirer prepaid wallet = governed account; owner = hirer; may call `usdc.approve(Billing)` and `Billing.open/close` (allowlisted). Rejected: transfer anywhere else.
-- Runner holds `BILLER` on `Billing` (contract role, plain EOA via relayer path or direct).
+- Runner holds `BILLER` on `Billing` (contract role, plain EOA via relayer path or direct): `MNEMONIC` index 17 (`BILLER_ADDRESS` overrides at deploy; owner can `setBiller`). Deployments json: `billing`, `biller`.
 - Developer payout = agent's governed account (existing).
 
 ## Agent template
