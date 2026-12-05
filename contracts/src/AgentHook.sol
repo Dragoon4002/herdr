@@ -36,6 +36,7 @@ contract AgentHook is IHooks {
     address public immutable owner;
     IAgentInfo public registry;
     address public escrow;
+    address public billing;
     address public factory;
     address public rewardPool;
     Currency public usdc;
@@ -49,6 +50,7 @@ contract AgentHook is IHooks {
     mapping(PoolId => Obs) public obs;
 
     event Buyback(uint256 indexed taskId, uint256 indexed agentId, uint256 usdcIn, uint256 tokensOut);
+    event SessionBuyback(uint256 indexed sessionId, uint256 indexed agentId, uint256 usdcIn, uint256 tokensOut);
     event ProtocolCut(PoolId indexed poolId, uint256 amount);
     event POLAdded(PoolId indexed poolId, address indexed by, int24 tickLower, int24 tickUpper, int256 liquidity);
 
@@ -87,12 +89,18 @@ contract AgentHook is IHooks {
     }
 
     /// One-shot wiring (hook address is mined first).
-    function setup(address registry_, address escrow_, address factory_, address rewardPool_, address usdc_)
-        external
-    {
+    function setup(
+        address registry_,
+        address escrow_,
+        address billing_,
+        address factory_,
+        address rewardPool_,
+        address usdc_
+    ) external {
         require(msg.sender == owner && address(registry) == address(0), "setup");
         registry = IAgentInfo(registry_);
         escrow = escrow_;
+        billing = billing_;
         factory = factory_;
         rewardPool = rewardPool_;
         usdc = Currency.wrap(usdc_);
@@ -109,7 +117,7 @@ contract AgentHook is IHooks {
     }
 
     function _isSettlement(address sender, bytes calldata hookData) internal view returns (bool) {
-        return sender == escrow && hookData.length == 32;
+        return (sender == escrow || sender == billing) && hookData.length == 32;
     }
 
     function beforeSwap(address sender, PoolKey calldata key, SwapParams calldata, bytes calldata hookData)
@@ -126,7 +134,8 @@ contract AgentHook is IHooks {
             id != 0 && IPending(escrow).pending(id) > 0
                 && (registry.isOperator(id, tx.origin) || registry.isOperator(id, sender))
         ) revert InsiderLocked();
-        return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, feeFor(id) | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        return
+            (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, feeFor(id) | LPFeeLibrary.OVERRIDE_FEE_FLAG);
     }
 
     function afterSwap(
@@ -143,7 +152,12 @@ contract AgentHook is IHooks {
         if (_isSettlement(sender, hookData)) {
             int128 u = usdcIs0 ? delta.amount0() : delta.amount1();
             int128 t = usdcIs0 ? delta.amount1() : delta.amount0();
-            emit Buyback(abi.decode(hookData, (uint256)), agentOf(key), _abs(u), _abs(t));
+            // separate events: task and session ids overlap
+            if (sender == billing) {
+                emit SessionBuyback(abi.decode(hookData, (uint256)), agentOf(key), _abs(u), _abs(t));
+            } else {
+                emit Buyback(abi.decode(hookData, (uint256)), agentOf(key), _abs(u), _abs(t));
+            }
             return (IHooks.afterSwap.selector, 0);
         }
 
@@ -163,7 +177,7 @@ contract AgentHook is IHooks {
         onlyPM
         returns (bytes4)
     {
-        if (sender == escrow || sender == factory) {
+        if (sender == escrow || sender == billing || sender == factory) {
             emit POLAdded(key.toId(), sender, p.tickLower, p.tickUpper, p.liquidityDelta);
         }
         return IHooks.beforeAddLiquidity.selector;
@@ -176,7 +190,7 @@ contract AgentHook is IHooks {
         onlyPM
         returns (bytes4)
     {
-        if (sender == escrow || sender == factory) revert POLLocked();
+        if (sender == escrow || sender == billing || sender == factory) revert POLLocked();
         return IHooks.beforeRemoveLiquidity.selector;
     }
 
