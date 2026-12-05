@@ -1,9 +1,71 @@
 package main
 
 import (
+	"reflect"
 	"slices"
 	"testing"
+
+	"paycall/services/connectors"
+	"paycall/services/db"
 )
+
+func TestCheckPlan(t *testing.T) {
+	team := []member{{Name: "r", Connectors: []string{"web"}}, {Name: "w", Connectors: []string{"github", "notion"}}}
+	st := func(c ...[]string) []planStage {
+		out := []planStage{}
+		for _, x := range c {
+			out = append(out, planStage{Connectors: x})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name     string
+		stages   []planStage
+		required []string
+		ok       bool
+	}{
+		{"nothing required", st(nil, nil), nil, true},
+		{"covered", st([]string{"web"}, []string{"github"}), []string{"github", "web"}, true},
+		{"stage uses connector its agent lacks", st([]string{"github"}, nil), []string{"github"}, false},
+		{"required not assigned", st([]string{"web"}, nil), []string{"github"}, false},
+		{"extra own connector ok", st(nil, []string{"notion", "github"}), []string{"github"}, true},
+	} {
+		if err := checkPlan(c.stages, team, c.required); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// integration: state written by save() is what a restarted orchestrator resumes from
+func TestPersistLoad(t *testing.T) {
+	pool = db.Scratch(t)
+	if err := db.Migrate(ctx, pool, db.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	out, sc, why := "draft", 80, "good"
+	spec := connectors.Spec("ship it", []string{"github"})
+	in := &Task{TaskID: 7, Spec: spec, PlanHash: "0xabc", Status: "judging", Txs: map[string]string{"setPlan": "0x1"}, Stages: []*Stage{
+		{Agent: "writer.agents.paycall.eth", Title: "t0", Instructions: "i0", Result: &out, Score: &sc, Rationale: &why, Connectors: []string{"github"}},
+		{Agent: "analyst.agents.paycall.eth", Title: "t1", Instructions: "i1"},
+	}}
+	save(in)
+	in.Split = []int{5000, 5000}
+	save(in)
+	// funded task whose spec the API stored while the orchestrator was down -> picked up for planning
+	must(pool.Exec(ctx, `insert into tasks (id, spec, state) values (8, 'plain spec', 'Funded'), (9, 'old', 'Settled')`))
+	got := must(load())
+	if !reflect.DeepEqual(got[7], in) {
+		t.Errorf("roundtrip:\n got %s\nwant %s", jsonJS(got[7]), jsonJS(in))
+	}
+	if got[8] == nil || got[8].Status != "planning" || got[9] != nil {
+		t.Errorf("pickup: 8=%+v 9=%+v", got[8], got[9])
+	}
+	var h string
+	pool.QueryRow(ctx, `select output_hash from stages where task_id = 7 and idx = 0`).Scan(&h)
+	if h != hash(out) {
+		t.Errorf("output_hash %s", h)
+	}
+}
 
 func TestSplitAndScore(t *testing.T) {
 	for _, c := range []struct{ in, want []int }{

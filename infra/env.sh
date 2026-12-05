@@ -19,4 +19,8 @@ export ENV DATA=$PWD/.data/$ENV
 export DEPLOYMENTS=$PWD/contracts/deployments/$DEPLOY_NAME.json ACCOUNTS_FILE=$PWD/contracts/deployments/$DEPLOY_NAME.accounts.json
 export API_PORT=$((8080 + PORT_OFFSET)) ORCHESTRATOR_PORT=$((8081 + PORT_OFFSET)) RELAYER_PORT=$((8082 + PORT_OFFSET))
 export API_URL=http://127.0.0.1:$API_PORT ORCHESTRATOR_URL=http://127.0.0.1:$ORCHESTRATOR_PORT RELAYER_URL=http://127.0.0.1:$RELAYER_PORT
-export DB_PATH=$DATA/api.json ORCH_STATE=$DATA/orchestrator.json
+export PG_CONTAINER=paycall-pg-$PORT_OFFSET PG_PORT=$((5432 + PORT_OFFSET))
+export LOCAL_DATABASE_URL=postgres://paycall:paycall@127.0.0.1:$PG_PORT/paycall?sslmode=disable
+# anvil = fresh fork each run -> always the local throwaway DB, never a shared one
+[ "$ENV" = anvil ] && DATABASE_URL=$LOCAL_DATABASE_URL
+export DATABASE_URL=${DATABASE_URL:-$LOCAL_DATABASE_URL}

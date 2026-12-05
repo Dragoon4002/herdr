@@ -18,7 +18,8 @@ deploy-live: ## one-time Sepolia: deploy, fund keys, bloxchain bootstrap, ENS pa
 	@ENV=sepolia $(ROOT)/infra/deploy-live.sh
 
 down: ## stop everything started by dev (ENV=sepolia make down for live)
-	@test -f $(DATA)/pids && awk '{print $$1}' $(DATA)/pids | xargs kill 2>/dev/null; rm -f $(DATA)/pids; echo down $(ENV)
+	@test -f $(DATA)/pids && awk '{print $$1}' $(DATA)/pids | xargs kill 2>/dev/null; rm -f $(DATA)/pids
+	@test -f $(DATA)/pg.container && docker stop $$(cat $(DATA)/pg.container) >/dev/null; rm -f $(DATA)/pg.container; echo down $(ENV)
 
 logs: ## tail all logs (ENV=sepolia for live)
 	@tail -n 20 -F $(DATA)/logs/*.log
@@ -27,7 +28,7 @@ seed: ## register demo agents + resolvers (ENS, stakes) and create a sample task
 	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts task
 
 check: ## end-to-end smoke: settle w/ buyback, dispute + slash, bloxchain allowed/rejected
-	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts check
+	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts check && bun infra/e2e-pg.ts
 
 check-live: ## e2e against Sepolia (real time windows, real LLM)
 	@$(MAKE) --no-print-directory check ENV=sepolia

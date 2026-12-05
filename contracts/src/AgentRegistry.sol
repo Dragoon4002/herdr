@@ -154,8 +154,8 @@ contract AgentRegistry is Ownable {
         _setText(node, "status", "active");
         _setText(node, "version", "1");
         // EAC: owner + runtime may write only these keys, and only on this agent's resolver
-        string[3] memory keys = ["a2a", "skills", "version"];
-        for (uint256 i; i < 3; i++) {
+        string[4] memory keys = ["a2a", "skills", "version", "connectors"];
+        for (uint256 i; i < 4; i++) {
             bytes memory setter = abi.encodeCall(IPermissionedResolver.setText, ("", keys[i], ""));
             IPermissionedResolver(res).grantSetterRoles(setter, msg.sender);
             if (runtime != msg.sender) IPermissionedResolver(res).grantSetterRoles(setter, runtime);
@@ -220,7 +220,7 @@ contract AgentRegistry is Ownable {
         return _sub(tasksNode, string.concat("task-", taskId.toString()));
     }
 
-    /// platform writes any key on any name; agents write a2a/skills/version straight to their resolver
+    /// platform writes any key on any name; agents write a2a/skills/version/connectors straight to their resolver
     function setText(bytes32 node, string calldata key, string calldata value) external {
         if (!writers[msg.sender] && msg.sender != owner()) revert Unauthorized();
         _setText(node, key, value);

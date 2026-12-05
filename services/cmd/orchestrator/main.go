@@ -13,7 +13,6 @@ import (
 	"math/big"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,17 +30,19 @@ import (
 
 	"github.com/ethereum/go-ethereum/ethclient"
 	"paycall/services/chain"
+	"paycall/services/db"
 )
 
 var TASK_STATES = []string{"None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"}
 
 type Stage struct {
-	Agent        string  `json:"agent"`
-	Title        string  `json:"title"`
-	Instructions string  `json:"instructions"`
-	Result       *string `json:"result,omitempty"`
-	Score        *int    `json:"score,omitempty"`
-	Rationale    *string `json:"rationale,omitempty"`
+	Agent        string   `json:"agent"`
+	Title        string   `json:"title"`
+	Instructions string   `json:"instructions"`
+	Result       *string  `json:"result,omitempty"`
+	Score        *int     `json:"score,omitempty"`
+	Rationale    *string  `json:"rationale,omitempty"`
+	Connectors   []string `json:"connectors,omitempty"` // external accounts this agent uses for the stage
 }
 
 type Task struct {
@@ -61,7 +62,7 @@ func setStatus(t *Task, s string, err error) {
 	if err != nil {
 		t.Status, t.Error = "failed", err.Error()
 	}
-	save()
+	save(t)
 }
 
 // status from filled fields: state files predating Status, and after concurrent judges
@@ -119,9 +120,8 @@ var (
 	ur       common.Address
 	parent   string
 	cardURL  string
-	stateF   = or(env("ORCH_STATE"), ".data/orchestrator.json")
 
-	mu    sync.Mutex // guards tasks + state file
+	mu    sync.Mutex // guards tasks; save under it
 	tasks = map[int]*Task{}
 	txMu  sync.Mutex // one key -> serialize nonces
 )
@@ -164,14 +164,6 @@ func jsonJS(v any) []byte {
 }
 
 func hash(s string) string { return crypto.Keccak256Hash([]byte(s)).Hex() }
-
-func save() {
-	_ = os.MkdirAll(filepath.Dir(stateF), 0o755)
-	b, _ := json.MarshalIndent(tasks, "", " ")
-	if err := os.WriteFile(stateF, b, 0o644); err != nil {
-		logf("save failed %v", err)
-	}
-}
 
 // dust to last; all-zero -> even
 func bps(v []int) []int {
@@ -307,7 +299,7 @@ func onA2A(raw any) (any, error) {
 				if i+1 < len(task.Stages) {
 					next = &task.Stages[i+1].Agent
 				}
-				return map[string]any{"taskId": task.TaskID, "stage": i, "spec": task.Spec, "title": s.Title, "instructions": s.Instructions, "next": next}, nil
+				return map[string]any{"taskId": task.TaskID, "stage": i, "spec": task.Spec, "title": s.Title, "instructions": s.Instructions, "connectors": s.Connectors, "next": next}, nil
 			}
 		}
 		return nil, fmt.Errorf("%s not on task %d", d.Agent, d.TaskID)
@@ -391,18 +383,18 @@ func maybePropose(task *Task) error {
 	for i, v := range task.Split {
 		split[i] = uint16(v)
 	}
-	save() // claim before tx so concurrent submits don't double-propose
+	save(task) // claim before tx so concurrent submits don't double-propose
 	mu.Unlock()
 	h, err := send(escrow, "proposeSplit", big.NewInt(int64(task.TaskID)), scores, split)
 	mu.Lock()
 	defer mu.Unlock()
 	if err != nil {
 		task.Split = nil // release claim so next submit/retry can propose
-		save()
+		save(task)
 		return err
 	}
 	task.Txs["proposeSplit"] = h
-	save()
+	save(task)
 	logf("task %d split proposed %v", task.TaskID, task.Split)
 	return nil
 }
@@ -461,7 +453,7 @@ func resume() {
 	mu.Lock()
 	var todo []*Task
 	for _, t := range tasks {
-		if t.Status != "split_proposed" {
+		if t.Status != "split_proposed" || t.Txs["proposeSplit"] == "" {
 			todo = append(todo, t)
 		}
 	}
@@ -474,6 +466,12 @@ func resume() {
 		}
 		mu.Lock()
 		if on.State >= 5 { // SplitProposed or later: nothing left for us
+			if t.Txs["proposeSplit"] == "" { // crashed between the tx mining and recording it; the API indexed the event
+				var h string
+				if pool.QueryRow(ctx, `select tx from events where name = 'SplitProposed' and task_id = $1`, t.TaskID).Scan(&h) == nil {
+					t.Txs["proposeSplit"] = h
+				}
+			}
 			setStatus(t, "split_proposed", nil)
 			mu.Unlock()
 			continue
@@ -537,14 +535,8 @@ func main() {
 	parent = or(env("ENS_PARENT_NAME"), or(dep.EnsParent, "paycall.eth"))
 	initLLM()
 
-	if b, err := os.ReadFile(stateF); err == nil {
-		must(0, json.Unmarshal(b, &tasks))
-		for _, t := range tasks {
-			if t.Status == "" {
-				t.Status = deriveStatus(t)
-			}
-		}
-	}
+	pool = must(db.Open(ctx, env("DATABASE_URL")))
+	tasks = must(load())
 	go resume()
 
 	port := or(env("ORCHESTRATOR_PORT"), "8081")
