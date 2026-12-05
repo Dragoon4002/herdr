@@ -1,13 +1,13 @@
 # Todo
 
 ## Day-1 spikes (plan §7) — results in docs/spikes/
-- [ ] ENSv2 + Enhanced Access Control on Sepolia (else custom AgentResolver)
+- [x] ENSv2 + Enhanced Access Control on Sepolia (else custom AgentResolver)
 - [ ] Bloxchain cloneBlox on anvil fork, custom role, meta-tx via relayer, allowed + rejected call
-- [ ] v4 hook mined + deployed vs Sepolia PoolManager, dynamic fee pool, swap w/ hookData
+- [x] v4 hook mined + deployed vs Sepolia PoolManager, dynamic fee pool, swap w/ hookData
 - [ ] A2A round-trip between two agents (Go vs TS)
 
 ## Build
-- [ ] contracts: PlatformToken, AgentTokenFactory, AgentHook, AgentRegistry, TaskEscrow, ResolverStaking
+- [x] contracts: PlatformToken, AgentTokenFactory, AgentHook, AgentRegistry, TaskEscrow, ResolverStaking
 - [ ] services: relayer (TS, Bloxchain SDK), orchestrator, api+indexer, keeper
 - [ ] agents: 3 demo workers, 3 resolvers (1 offline)
 - [ ] infra: make dev
