@@ -6,7 +6,7 @@ TS/bun (A2A JS SDK v1.0 + `@bloxchain/sdk` both TS). One package here; `services
 cd agents && bun install
 bun agents/roundtrip.ts                 # A2A round-trip check, no chain needed
 # needs: anvil fork + contracts/script/deploy-anvil.sh + forge build (ABIs from contracts/out)
-./agents/dev.sh                         # seed + orchestrator :8081 + researcher/analyst/writer :9001-9003 + resolver-1..3 :9101-9103 (3 OFFLINE)
+cd infra && make dev                    # whole stack: orchestrator :8081, agents :9001-9003, resolvers :9101-9103 (3 OFFLINE)
 curl localhost:8081/run -H 'content-type: application/json' -d '{"taskId":1,"spec":"<spec text>"}'
 ```
 No `ANTHROPIC_API_KEY` -> deterministic stub LLM outputs (flow still runs end to end).
@@ -20,7 +20,7 @@ No `ANTHROPIC_API_KEY` -> deterministic stub LLM outputs (flow still runs end to
 | `../services/orchestrator/server.ts` | planner, assignments, judge, `setPlan`/`proposeSplit` |
 
 ## Flow
-1. `POST /run {taskId, spec?}` (spec from body or `API_URL/tasks/:id .spec`; must hash to onchain `spec`). Claude plans 1 stage per agent (stage i = `agents[i]`), `setPlan(planHash)`, writes orchestrator card URL to `task-<id>.tasks.<parent>` `a2a`, sends `task_ready` to stage-0 agent (resolved via its ENS `a2a`).
+1. `POST /run {taskId, spec}` (must hash to onchain `spec`; API `POST /tasks/:id/run` forwards it). Claude plans 1 stage per agent (stage i = `agents[i]`), `setPlan(planHash)`, writes orchestrator card URL to `task-<id>.tasks.<parent>` `a2a`, sends `task_ready` to stage-0 agent (resolved via its ENS `a2a`).
 2. Agent: resolves orchestrator via task ENS `a2a` (fallback `ORCHESTRATOR_URL`) -> `get_assignment` -> Claude -> `escrow.submitStage(hash)` via `relay()` -> `submit` (full text) -> `handoff` to `next` agent via its ENS `a2a`.
 3. Orchestrator checks onchain hash, scores with Claude judge (0-100), when all delivered `proposeSplit(scores, bps ∝ scores)`.
 4. Dispute: resolvers poll `DisputeOpened`, pull `get_evidence` over A2A, Claude rules split, `staking.submitRuling` via `relay()`. Keeper/anyone calls `staking.resolve`.
@@ -37,4 +37,4 @@ Orchestrator also: `GET /tasks/:id` (plan, stage outputs, scores, rationales, sp
 | resolver | `{type:"status"}` | stake, offline |
 
 ## Meta-tx contract with relayer
-If `AGENT_ACCOUNT` (or `RESOLVER_ACCOUNT`) and `RELAYER_URL` are set, `relay()` builds a Bloxchain `requestAndApproveExecution` meta-tx (`SIGN_META_REQUEST_AND_APPROVE`, operationType read from the account's function schema for the selector, `executionParams` = ABI args without selector), signs EIP-712 with the runtime key and `POST $RELAYER_URL/meta-tx {account, metaTx}` (bigints as strings), expects `{txHash}`. Relayer bootstrap must: grant runtime key a role with that action on `submitStage`/`submitRuling`/`approve`/`stake` selectors, whitelist escrow/staking/PLAT targets. Otherwise direct tx from runtime key (it is a registered operator).
+If `AGENT_ACCOUNT` (or `RESOLVER_ACCOUNT`) and `RELAYER_URL` are set, `relay()` builds a Bloxchain `requestAndApproveExecution` meta-tx (`SIGN_META_REQUEST_AND_APPROVE`, operationType read from the account's function schema for the selector, `executionParams` = ABI args without selector), signs EIP-712 with the runtime key and `POST $RELAYER_URL/meta-tx {account, metaTx}` (bigints as strings), expects `{hash, status, inner}` with an inner `COMPLETED`. Relayer bootstrap must: grant runtime key a role with that action on `submitStage`/`submitRuling`/`approve`/`stake` selectors, whitelist escrow/staking/PLAT targets. Otherwise direct tx from runtime key (it is a registered operator).
