@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 source infra/env.sh
 LOGS=.data/logs PIDS=.data/pids
 mkdir -p $LOGS; : > $PIDS
+rm -f .data/orchestrator.json .data/api.json # fresh fork -> task ids restart; stale state would replay old plans
 
 start() { # name cmd...  (env prefix allowed via env)
   local n=$1; shift
