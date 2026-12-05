@@ -84,8 +84,9 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ account, metaTx }, (_k, v) => (typeof v === "bigint" ? v.toString() : v)),
   });
-  if (!res.ok) throw new Error(`relayer ${res.status}: ${await res.text()}`);
-  return (await res.json()).txHash;
+  const out = await res.json(); // relayer: {hash, status, inner[], error}
+  if (!res.ok || out.status !== "success" || !out.inner?.some((o: any) => o.status === "COMPLETED")) throw new Error(`relayer ${res.status}: ${JSON.stringify(out)}`);
+  return out.hash;
 }
 
 // demo worker agents: anvil key index = owner = runtime
