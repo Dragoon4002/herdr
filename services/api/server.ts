@@ -2,14 +2,13 @@
 // GET /agents /agents/:name /resolvers /tasks /tasks/:id /events  POST /tasks/:id/run {spec?}
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { C, ROOT, dep, ensText, hash, log, pub, read } from "../../agents/lib.ts";
+import { C, ROOT, TASK_STATES, agentName, dep, ensText, hash, log, pub, read, resolverName } from "../../agents/lib.ts";
 
 const env = process.env;
 const PORT = Number(env.API_PORT || 8080);
 const ORCH = env.ORCHESTRATOR_URL || "http://127.0.0.1:8081";
 const DB = env.DB_PATH || `${ROOT}.data/api.json`;
 const ACCOUNTS = env.ACCOUNTS_FILE || `${ROOT}contracts/deployments/anvil.accounts.json`;
-const STATES = ["None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"];
 
 // ponytail: JSON file db (spec text only); sqlite if more than specs
 const db: { specs: Record<string, string> } = existsSync(DB) ? JSON.parse(readFileSync(DB, "utf8")) : { specs: {} };
@@ -47,7 +46,7 @@ const RECORDS = ["a2a", "skills", "role", "status", "version", "reputation", "to
 
 async function agentById(id: number) {
   const a = await read(C.registry, "agent", [BigInt(id)]);
-  const name = `${a.label}.agents.${dep.ensParent ?? "paycall.eth"}`;
+  const name = agentName(a.label);
   const records = Object.fromEntries(await Promise.all(RECORDS.map(async (k) => [k, await ensText(name, k)])));
   const [usdc, pending] = await Promise.all([read(C.usdc, "balanceOf", [a.wallet]), read(C.escrow, "pending", [BigInt(id)])]);
   return {
@@ -63,7 +62,7 @@ async function resolvers() {
   return Promise.all(events.filter((e) => e.type === "ResolverRegistered").map(async (e) => {
     const w = e.args.wallet as string;
     return {
-      name: `${e.args.label}.resolvers.${dep.ensParent ?? "paycall.eth"}`, wallet: w,
+      name: resolverName(e.args.label as string), wallet: w,
       stake: (await read(C.staking, "stakeOf", [w])).toString(), busy: Number(await read(C.staking, "busy", [w])),
       slashed: events.filter((x) => x.type === "Slashed" && x.args.resolver === w).map((x) => ({ taskId: x.taskId, amount: x.args.amount, tx: x.tx })),
       bloxchain: bloxOf(w),
@@ -81,7 +80,7 @@ async function task(id: number) {
     resolvers: await Promise.all(d.resolvers.map(async (r: string) => ({ resolver: r, ruling: (await read(C.staking, "rulingOf", [BigInt(id), r])).map(Number) }))),
   } : null;
   return {
-    id, state: STATES[t.state], creator: t.creator, bounty: t.bounty.toString(), specHash: t.spec, planHash: t.plan, deadline: Number(t.deadline),
+    id, state: TASK_STATES[t.state], creator: t.creator, bounty: t.bounty.toString(), specHash: t.spec, planHash: t.plan, deadline: Number(t.deadline),
     spec: db.specs[id] ?? orch?.spec ?? null,
     agents: t.agents.map(Number),
     stages: t.agents.map((aid: bigint, i: number) => {

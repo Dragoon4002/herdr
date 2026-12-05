@@ -1,7 +1,7 @@
 // Demo worker agent. ROLE=researcher|analyst|writer bun agents/demo/agent.ts
 // task_ready/handoff (A2A) -> pull assignment from orchestrator (ENS task a2a) -> Claude -> submitStage (meta-tx) -> submit -> hand off to next (ENS a2a).
 import { namehash } from "viem";
-import { C, DEMO_AGENTS, a2a, a2aName, agentName, claude, ensText, hash, log, read, relay, send, serve, taskName, wallet } from "../lib.ts";
+import { C, DEMO_AGENTS, a2a, a2aName, agentName, claude, ensText, hash, log, orchestratorCard, read, relay, send, serve, wallet } from "../lib.ts";
 
 const env = process.env;
 const ROLE = env.ROLE || "researcher";
@@ -11,13 +11,9 @@ const me = wallet(env.AGENT_KEY || role.key); // runtime key
 const NAME = agentName(env.AGENT_LABEL || ROLE);
 const busy = new Set<number>();
 
-async function orchestrator(taskId: number) {
-  const url = (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL || "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
-  return (d: object) => a2a(url, { taskId, ...d });
-}
-
 async function work(taskId: number, input?: { from: string; output: string }) {
-  const orch = await orchestrator(taskId);
+  const url = await orchestratorCard(taskId);
+  const orch = (d: object) => a2a(url, { taskId, ...d });
   const job = await orch({ type: "get_assignment", agent: NAME });
   if (job.error) throw new Error(job.error);
   log(ROLE, `task ${taskId} stage ${job.stage}: ${job.title}`);

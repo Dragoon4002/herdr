@@ -39,6 +39,16 @@ export const C = {
 type Ct = (typeof C)[keyof typeof C];
 export const PARENT: string = env.ENS_PARENT_NAME || dep.ensParent || "paycall.eth";
 export const hash = (s: string) => keccak256(toHex(s));
+export const TASK_STATES = ["None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"];
+
+/** Weights -> n non-negative bps summing to 10_000 (dust to last; all-zero -> even). */
+export function bps(v: number[], n = v.length): number[] {
+  const x = Array.from({ length: n }, (_, i) => Math.max(0, Math.round(v[i] ?? 0)));
+  const s = x.reduce((a, b) => a + b, 0);
+  const out = x.map((y) => Math.floor(s ? (y * 10_000) / s : 10_000 / n));
+  out[n - 1] += 10_000 - out.reduce((a, b) => a + b, 0);
+  return out;
+}
 
 /** anvil default mnemonic account i, or explicit 0x key. */
 export function wallet(keyOrIndex: string | number): WalletClient {
@@ -119,6 +129,9 @@ const dataOf = (parts: Part[] = []) => parts.find((p) => p.content?.$case === "d
 
 const baseUrl = (port: number) => `${env.PUBLIC_HOST || "http://127.0.0.1"}:${port}`;
 export const cardUrlFor = (port: number) => `${baseUrl(port)}/.well-known/agent-card.json`;
+/** Task orchestrator card: task ENS `a2a`, else ORCHESTRATOR_URL. */
+export const orchestratorCard = async (taskId: number) =>
+  (await ensText(taskName(taskId), "a2a")) || `${env.ORCHESTRATOR_URL || "http://127.0.0.1:8081"}/.well-known/agent-card.json`;
 
 /** A2A server. Agent card at /.well-known/agent-card.json; handler gets the DataPart, returns reply data. */
 export function serve(port: number, name: string, description: string, skills: string[], handle: (d: any) => Promise<any>) {

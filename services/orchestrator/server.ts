@@ -1,15 +1,14 @@
-// Orchestrator: A2A server :8081. POST /run {taskId, spec?} -> Claude plan -> setPlan onchain -> kick stage 0.
+// Orchestrator: A2A server :8081. POST /run {taskId, spec} -> Claude plan -> setPlan onchain -> kick stage 0.
 // A2A data msgs: get_assignment {taskId, agent} | submit {taskId, stage, result} | get_evidence {taskId}.
 // Scores each stage with Claude as judge, proposes split onchain when all delivered.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { C, ROOT, a2aName, agentName, claude, ensText, hash, log, read, send, serve, taskName, wallet } from "../../agents/lib.ts";
+import { C, ROOT, TASK_STATES, a2aName, agentName, bps, claude, ensText, hash, log, read, send, serve, taskName, wallet } from "../../agents/lib.ts";
 
 const env = process.env;
 const PORT = Number(env.ORCHESTRATOR_PORT || 8081);
 const me = wallet(env.ORCHESTRATOR_KEY || env.DEPLOYER_KEY || 0); // must equal escrow.orchestrator
 const STATE = env.ORCH_STATE || `${ROOT}.data/orchestrator.json`;
-const ESCROW_STATE = ["None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"];
 
 type Stage = { agent: string; title: string; instructions: string; result?: string; score?: number; rationale?: string };
 type T = { taskId: number; spec: string; planHash?: string; stages: Stage[]; split?: number[]; txs: Record<string, string> };
@@ -18,7 +17,7 @@ const save = () => (mkdirSync(dirname(STATE), { recursive: true }), writeFileSyn
 
 const getTask = async (id: number) => {
   const t = await read(C.escrow, "getTask", [BigInt(id)]);
-  return { ...t, stateName: ESCROW_STATE[t.state] };
+  return { ...t, stateName: TASK_STATES[t.state] };
 };
 
 async function plan(id: number, spec: string): Promise<T> {
@@ -73,18 +72,10 @@ async function judge(task: T, i: number) {
   save();
 }
 
-/** bps proportional to scores, sums to 10_000 (dust to last). */
-function splitOf(scores: number[]): number[] {
-  const total = scores.reduce((a, b) => a + b, 0);
-  const bps = scores.map((s) => (total ? Math.floor((s * 10_000) / total) : Math.floor(10_000 / scores.length)));
-  bps[bps.length - 1] += 10_000 - bps.reduce((a, b) => a + b, 0);
-  return bps;
-}
-
 async function maybePropose(task: T) {
   if (task.split || task.stages.some((s) => s.score === undefined)) return;
   if ((await getTask(task.taskId)).stateName !== "Delivered") return;
-  task.split = splitOf(task.stages.map((s) => s.score!));
+  task.split = bps(task.stages.map((s) => s.score!));
   save(); // claim before tx so concurrent submits don't double-propose
   try {
     task.txs.proposeSplit = await send(me, C.escrow, "proposeSplit", [BigInt(task.taskId), task.stages.map((s) => s.score!), task.split]);
@@ -130,9 +121,8 @@ app.post("/run", async (req, res) => {
       // re-kick is idempotent (agents dedupe per task)
       return a2aName(tasks[id].stages[0].agent, { type: "task_ready", taskId: id }).catch(() => {});
     }
-    let spec: string | undefined = req.body?.spec;
-    if (!spec && env.API_URL) spec = (await fetch(`${env.API_URL}/tasks/${id}`).then((r) => r.json()).catch(() => ({})))?.spec;
-    if (!spec) return res.status(400).json({ error: "spec text required (body.spec or API_URL /tasks/:id .spec)" });
+    const spec: string | undefined = req.body?.spec;
+    if (!spec) return res.status(400).json({ error: "spec text required" });
     const task = await plan(id, spec);
     res.json(task);
     log("orch", `task ${id} planned ${task.planHash}; kicking ${task.stages[0].agent}`);
