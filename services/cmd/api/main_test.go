@@ -7,6 +7,8 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+
+	"paycall/services/chain"
 )
 
 func TestPlain(t *testing.T) {
@@ -34,7 +36,10 @@ func TestPlain(t *testing.T) {
 			t.Errorf("%s %v: got %s want %s", c.typ, c.in, got, c.want)
 		}
 	}
-	if namehash("eth").Hex() != "0x93cdeb708b7545dc668eb9280176169d1c33cfd8ed6f04690a0bcc88a93fc4ae" {
+	if chain.Namehash("eth").Hex() != "0x93cdeb708b7545dc668eb9280176169d1c33cfd8ed6f04690a0bcc88a93fc4ae" {
 		t.Error("namehash")
+	}
+	if string(chain.DNSEncode("a.eth")) != "\x01a\x03eth\x00" {
+		t.Error("dns")
 	}
 }

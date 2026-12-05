@@ -28,7 +28,9 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind/v2"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+
 	"github.com/ethereum/go-ethereum/ethclient"
+	"paycall/services/chain"
 )
 
 var TASK_STATES = []string{"None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"}
@@ -114,8 +116,7 @@ var (
 	chainID  *big.Int
 	escrow   *bind.BoundContract
 	registry *bind.BoundContract
-	ensReg   *bind.BoundContract
-	resABI   = mustABI(`[{"type":"function","name":"text","stateMutability":"view","inputs":[{"type":"bytes32"},{"type":"string"}],"outputs":[{"type":"string"}]}]`)
+	ur       common.Address
 	parent   string
 	cardURL  string
 	stateF   = or(env("ORCH_STATE"), ".data/orchestrator.json")
@@ -232,26 +233,7 @@ func send(c *bind.BoundContract, method string, args ...any) (string, error) {
 
 func getTask(id int) (onTask, error) { return call[onTask](escrow, "getTask", big.NewInt(int64(id))) }
 
-func namehash(name string) [32]byte {
-	var node [32]byte
-	if name == "" {
-		return node
-	}
-	labels := strings.Split(name, ".")
-	for i := len(labels) - 1; i >= 0; i-- {
-		node = crypto.Keccak256Hash(node[:], crypto.Keccak256([]byte(labels[i])))
-	}
-	return node
-}
-
-func ensText(name, k string) (string, error) {
-	node := namehash(name)
-	r, err := call[common.Address](ensReg, "resolver", node)
-	if err != nil || r == (common.Address{}) {
-		return "", err
-	}
-	return call[string](bind.NewBoundContract(r, resABI, client, client, client), "text", node, k)
-}
+func ensText(name, k string) (string, error) { return chain.EnsText(client, ur, name, k) }
 
 func agentName(label string) string { return label + ".agents." + parent }
 
@@ -535,11 +517,11 @@ func resume() {
 
 func main() {
 	var dep struct {
-		ChainID     int64  `json:"chainId"`
-		EnsParent   string `json:"ensParent"`
-		EnsRegistry string `json:"ensRegistry"`
-		Escrow      string `json:"escrow"`
-		Registry    string `json:"registry"`
+		ChainID   int64  `json:"chainId"`
+		EnsParent string `json:"ensParent"`
+		UR        string `json:"universalResolver"`
+		Escrow    string `json:"escrow"`
+		Registry  string `json:"registry"`
 	}
 	must(0, json.Unmarshal(must(os.ReadFile(or(env("DEPLOYMENTS"), "contracts/deployments/anvil.json"))), &dep))
 	client = must(ethclient.Dial(or(env("RPC_URL"), "http://127.0.0.1:8545")))
@@ -551,7 +533,7 @@ func main() {
 	key = must(crypto.HexToECDSA(strings.TrimPrefix(or(env("ORCHESTRATOR_KEY"), or(env("DEPLOYER_KEY"), "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80")), "0x")))
 	escrow = contract(dep.Escrow, "TaskEscrow")
 	registry = contract(dep.Registry, "AgentRegistry")
-	ensReg = bind.NewBoundContract(common.HexToAddress(dep.EnsRegistry), mustABI(`[{"type":"function","name":"resolver","stateMutability":"view","inputs":[{"type":"bytes32"}],"outputs":[{"type":"address"}]}]`), client, client, client)
+	ur = common.HexToAddress(dep.UR)
 	parent = or(env("ENS_PARENT_NAME"), or(dep.EnsParent, "paycall.eth"))
 	initLLM()
 

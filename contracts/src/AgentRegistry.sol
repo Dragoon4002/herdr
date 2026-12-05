@@ -5,23 +5,67 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {AgentTokenFactory} from "./AgentTokenFactory.sol";
 
-interface IENS {
-    function owner(bytes32 node) external view returns (address);
-    function setSubnodeRecord(bytes32 node, bytes32 label, address owner, address resolver, uint64 ttl) external;
+/// ENSv2 (Sepolia) shapes; ABIs match the deployed implementations, not contracts-v2 main
+struct Grant {
+    address account;
+    uint256 roleBitmap;
 }
 
-/// own ENS resolver: ENSv2 EAC fallback, per-record write perms (docs/spikes/ens.md)
+interface IVerifiableFactory {
+    function deployProxy(address implementation, uint256 salt, bytes calldata data) external returns (address);
+}
+
+interface IUserRegistry {
+    function initialize(Grant[] calldata grants) external;
+    function register(string calldata label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry)
+        external;
+    function setParent(address parent, string calldata label) external;
+}
+
+interface IPermissionedResolver {
+    function initialize(Grant[] calldata grants, bytes[] calldata calls) external;
+    function setText(bytes calldata name, string calldata key, string calldata value) external;
+    function setAddress(bytes calldata name, uint256 coinType, bytes calldata addressBytes) external;
+    function grantSetterRoles(bytes calldata setter, address account) external;
+}
+
+struct EnsV2 {
+    address factory; // VerifiableFactory
+    address userRegistryImpl;
+    address resolverImpl; // PermissionedResolver
+    address ethRegistry; // holds <parent>.eth
+}
+
+/// Subnames under <parent>.eth as ENSv2 UserRegistry tokens held by this contract:
+/// agents.<parent>, resolvers.<parent>, tasks.<parent> registries; each agent gets its own PermissionedResolver
+/// (setter roles are resolver-wide, so per-agent instances scope runtime-key writes to one name).
 contract AgentRegistry is Ownable {
     using Strings for uint256;
     using Strings for address;
 
-    IENS public immutable ens;
+    uint256 constant ALL_ROLES = 0x1111111111111111111111111111111111111111111111111111111111111111;
+    uint64 constant FOREVER = type(uint64).max;
+
+    address public immutable v2Factory;
+    address public immutable userRegistryImpl;
+    address public immutable resolverImpl;
+    address public immutable ethRegistry;
     bytes32 public immutable parentNode;
     bytes32 public immutable agentsNode;
     bytes32 public immutable resolversNode;
     bytes32 public immutable tasksNode;
+    string public parentLabel;
+
+    IUserRegistry public parentRegistry;
+    IUserRegistry public agentsRegistry;
+    IUserRegistry public resolversRegistry;
+    IUserRegistry public tasksRegistry;
+    address public platformResolver;
+    mapping(bytes32 => address) public resolverOf;
+    mapping(bytes32 => bytes) public dnsOf;
+
     AgentTokenFactory public factory;
-    mapping(address => bool) public writers; // escrow, staking
+    mapping(address => bool) public writers; // escrow, staking, orchestrator
 
     struct Agent {
         address owner; // developer EOA
@@ -40,36 +84,42 @@ contract AgentRegistry is Ownable {
     mapping(uint256 => mapping(address => bool)) internal _operators;
     mapping(address => bytes32) public resolverNode;
 
-    mapping(bytes32 => address) internal _addr;
-    mapping(bytes32 => mapping(string => string)) internal _text;
-
     event AgentRegistered(uint256 indexed id, string label, bytes32 node, address owner, address wallet, address token, bytes32 poolId);
     event ResolverRegistered(address indexed wallet, string label, bytes32 node);
     event TaskNamed(uint256 indexed taskId, bytes32 node);
     event OperatorSet(uint256 indexed id, address indexed operator, bool enabled);
     event ReputationSet(uint256 indexed id, uint8 reputation);
-    event AddrChanged(bytes32 indexed node, address a);
-    event TextChanged(bytes32 indexed node, string indexed indexedKey, string key, string value);
 
     error Unauthorized();
     error Taken();
 
-    constructor(address ens_, bytes32 parentNode_, address owner_) Ownable(owner_) {
-        ens = IENS(ens_);
-        parentNode = parentNode_;
-        agentsNode = _sub(parentNode_, "agents");
-        resolversNode = _sub(parentNode_, "resolvers");
-        tasksNode = _sub(parentNode_, "tasks");
+    constructor(EnsV2 memory e, string memory parentLabel_, address owner_) Ownable(owner_) {
+        (v2Factory, userRegistryImpl, resolverImpl, ethRegistry) = (e.factory, e.userRegistryImpl, e.resolverImpl, e.ethRegistry);
+        parentLabel = parentLabel_;
+        parentNode = _sub(_sub(bytes32(0), "eth"), parentLabel_);
+        agentsNode = _sub(parentNode, "agents");
+        resolversNode = _sub(parentNode, "resolvers");
+        tasksNode = _sub(parentNode, "tasks");
     }
 
-    /// needs ENS owner(parent) == this
+    /// Live once <parent>.eth's owner points its subregistry at parentRegistry.
     function init(address factory_, address escrow, address staking) external onlyOwner {
+        if (address(parentRegistry) != address(0)) revert Taken();
         factory = AgentTokenFactory(factory_);
         writers[escrow] = true;
         writers[staking] = true;
-        ens.setSubnodeRecord(parentNode, keccak256("agents"), address(this), address(this), 0);
-        ens.setSubnodeRecord(parentNode, keccak256("resolvers"), address(this), address(this), 0);
-        ens.setSubnodeRecord(parentNode, keccak256("tasks"), address(this), address(this), 0);
+        platformResolver = _newResolver(0);
+        parentRegistry = _newRegistry(1);
+        parentRegistry.setParent(ethRegistry, parentLabel);
+        bytes memory parentDns = _dns(parentLabel, _dns("eth", hex"00"));
+        dnsOf[parentNode] = parentDns;
+        agentsRegistry = _child("agents", agentsNode, parentDns, 2);
+        resolversRegistry = _child("resolvers", resolversNode, parentDns, 3);
+        tasksRegistry = _child("tasks", tasksNode, parentDns, 4);
+    }
+
+    function setWriter(address w, bool on) external onlyOwner {
+        writers[w] = on;
     }
 
     function registerAgent(
@@ -80,8 +130,10 @@ contract AgentRegistry is Ownable {
         string calldata a2a,
         string calldata skills
     ) external returns (uint256 id) {
-        bytes32 node = _mint(agentsNode, label);
+        bytes32 node = _sub(agentsNode, label);
         if (agentOfNode[node] != 0) revert Taken();
+        address res = _newResolver(uint256(node));
+        _name(agentsRegistry, node, agentsNode, label, res);
         (address token, bytes32 poolId) = factory.createAgentToken(string.concat(label, " agent"), symbol, wallet);
         _agents.push(Agent(msg.sender, wallet, runtime, token, poolId, node, 50, label));
         id = _agents.length;
@@ -101,12 +153,14 @@ contract AgentRegistry is Ownable {
         _setText(node, "reputation", "50");
         _setText(node, "status", "active");
         _setText(node, "version", "1");
+        // EAC: owner + runtime may write only these keys, and only on this agent's resolver
+        string[3] memory keys = ["a2a", "skills", "version"];
+        for (uint256 i; i < 3; i++) {
+            bytes memory setter = abi.encodeCall(IPermissionedResolver.setText, ("", keys[i], ""));
+            IPermissionedResolver(res).grantSetterRoles(setter, msg.sender);
+            if (runtime != msg.sender) IPermissionedResolver(res).grantSetterRoles(setter, runtime);
+        }
         emit AgentRegistered(id, label, node, msg.sender, wallet, token, poolId);
-    }
-
-    /// orchestrator writes task a2a records
-    function setWriter(address w, bool on) external onlyOwner {
-        writers[w] = on;
     }
 
     /// insider set for hook lock
@@ -142,8 +196,9 @@ contract AgentRegistry is Ownable {
     }
 
     function registerResolver(string calldata label, address wallet) external returns (bytes32 node) {
-        node = _mint(resolversNode, label);
-        if (_addr[node] != address(0) || resolverNode[wallet] != 0) revert Taken();
+        node = _sub(resolversNode, label);
+        if (resolverOf[node] != address(0) || resolverNode[wallet] != 0) revert Taken();
+        _name(resolversRegistry, node, resolversNode, label, platformResolver);
         resolverNode[wallet] = node;
         _setAddr(node, wallet);
         _setText(node, "role", "resolver");
@@ -152,7 +207,9 @@ contract AgentRegistry is Ownable {
 
     function mintTask(uint256 taskId, bytes32 specHash, address creator) external returns (bytes32 node) {
         if (!writers[msg.sender]) revert Unauthorized();
-        node = _mint(tasksNode, string.concat("task-", taskId.toString()));
+        string memory label = string.concat("task-", taskId.toString());
+        node = _sub(tasksNode, label);
+        _name(tasksRegistry, node, tasksNode, label, platformResolver);
         _setAddr(node, creator);
         _setText(node, "spec", uint256(specHash).toHexString(32));
         _setText(node, "status", "funded");
@@ -163,51 +220,63 @@ contract AgentRegistry is Ownable {
         return _sub(tasksNode, string.concat("task-", taskId.toString()));
     }
 
-    /// EAC fallback: platform (owner/writers) writes any key; agent owner/runtime only a2a, skills, version.
+    /// platform writes any key on any name; agents write a2a/skills/version straight to their resolver
     function setText(bytes32 node, string calldata key, string calldata value) external {
-        if (!writers[msg.sender] && msg.sender != owner()) {
-            uint256 id = agentOfNode[node];
-            if (id == 0) revert Unauthorized();
-            Agent storage a = _agents[id - 1];
-            bytes32 k = keccak256(bytes(key));
-            bool agentKey = k == keccak256("a2a") || k == keccak256("skills") || k == keccak256("version");
-            if (!agentKey || (msg.sender != a.owner && msg.sender != a.runtime)) revert Unauthorized();
-        }
+        if (!writers[msg.sender] && msg.sender != owner()) revert Unauthorized();
         _setText(node, key, value);
     }
 
-    function addr(bytes32 node) external view returns (address payable) {
-        return payable(_addr[node]);
-    }
-
-    function addr(bytes32 node, uint256 coinType) external view returns (bytes memory) {
-        return coinType == 60 ? abi.encodePacked(_addr[node]) : bytes("");
-    }
-
-    function text(bytes32 node, string calldata key) external view returns (string memory) {
-        return _text[node][key];
+    function onERC1155Received(address, address, uint256, uint256, bytes calldata) external pure returns (bytes4) {
+        return this.onERC1155Received.selector;
     }
 
     function supportsInterface(bytes4 id) external pure returns (bool) {
-        return id == 0x01ffc9a7 || id == 0x3b3b57de || id == 0xf1cb7e06 || id == 0x59d1d43c;
+        return id == 0x01ffc9a7 || id == 0x4e2312e0; // ERC165, ERC1155Receiver
     }
 
-    function _mint(bytes32 parent, string memory label) internal returns (bytes32) {
-        ens.setSubnodeRecord(parent, keccak256(bytes(label)), address(this), address(this), 0);
-        return _sub(parent, label);
+    function _newResolver(uint256 salt) internal returns (address) {
+        Grant[] memory g = new Grant[](1);
+        g[0] = Grant(address(this), ALL_ROLES);
+        return IVerifiableFactory(v2Factory).deployProxy(
+            resolverImpl, salt, abi.encodeCall(IPermissionedResolver.initialize, (g, new bytes[](0)))
+        );
+    }
+
+    function _newRegistry(uint256 salt) internal returns (IUserRegistry) {
+        Grant[] memory g = new Grant[](1);
+        g[0] = Grant(address(this), ALL_ROLES);
+        return IUserRegistry(
+            IVerifiableFactory(v2Factory).deployProxy(userRegistryImpl, salt, abi.encodeCall(IUserRegistry.initialize, (g)))
+        );
+    }
+
+    function _child(string memory label, bytes32 node, bytes memory parentDns, uint256 salt) internal returns (IUserRegistry r) {
+        r = _newRegistry(salt);
+        parentRegistry.register(label, address(this), address(r), platformResolver, 0, FOREVER);
+        r.setParent(address(parentRegistry), label);
+        resolverOf[node] = platformResolver;
+        dnsOf[node] = _dns(label, parentDns);
+    }
+
+    function _name(IUserRegistry reg, bytes32 node, bytes32 parent, string memory label, address res) internal {
+        reg.register(label, address(this), address(0), res, 0, FOREVER);
+        resolverOf[node] = res;
+        dnsOf[node] = _dns(label, dnsOf[parent]);
     }
 
     function _sub(bytes32 parent, string memory label) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(parent, keccak256(bytes(label))));
     }
 
+    function _dns(string memory label, bytes memory parentDns) internal pure returns (bytes memory) {
+        return abi.encodePacked(uint8(bytes(label).length), label, parentDns);
+    }
+
     function _setAddr(bytes32 node, address a) internal {
-        _addr[node] = a;
-        emit AddrChanged(node, a);
+        IPermissionedResolver(resolverOf[node]).setAddress(dnsOf[node], 60, abi.encodePacked(a));
     }
 
     function _setText(bytes32 node, string memory key, string memory value) internal {
-        _text[node][key] = value;
-        emit TextChanged(node, key, key, value);
+        IPermissionedResolver(resolverOf[node]).setText(dnsOf[node], key, value);
     }
 }

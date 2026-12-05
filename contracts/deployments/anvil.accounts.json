@@ -7,7 +7,7 @@
   "accounts": {
     "analyst": {
       "kind": "agent",
-      "address": "0xD3195720Dc31D89e7260631894f100C1af0ebA46",
+      "address": "0xcd5d70552Dd717E739556E7FA6f1909aD07045e4",
       "owner": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
       "ownerIndex": 2,
       "operator": "0x71bE63f3384f5fb98995898A86B02Fb2426c5788",
@@ -46,7 +46,7 @@
     },
     "writer": {
       "kind": "agent",
-      "address": "0x0d0af88aE4a23E43782D8A0df273278d2f919b95",
+      "address": "0x63E04071272e922255704790de14Eb3F5F11946A",
       "owner": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "ownerIndex": 3,
       "operator": "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a",
@@ -85,7 +85,7 @@
     },
     "resolver-1": {
       "kind": "resolver",
-      "address": "0xAa9479EA87586D84EEF96f7e80b6baE9B043D5B6",
+      "address": "0xfc6fD1f1E63b66D6334C450817D5c9aE564966B9",
       "owner": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
       "ownerIndex": 4,
       "operator": "0x1CBd3b2770909D4e10f157cABC84C7264073C9Ec",
@@ -130,7 +130,7 @@
     },
     "resolver-2": {
       "kind": "resolver",
-      "address": "0xDDcADdad61C0f3F7eF94F453561B3F7A58f8DEEb",
+      "address": "0xd28FC57FD23050dDde3e3fe9c08D60F53aD7e9CE",
       "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
       "ownerIndex": 5,
       "operator": "0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097",
@@ -175,7 +175,7 @@
     },
     "resolver-3": {
       "kind": "resolver",
-      "address": "0x611d733BD0371d88796734917cDC70e32E1cBf25",
+      "address": "0x82d88B1538CE1A89d37774E7ef04C7c353BaF7Ed",
       "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
       "ownerIndex": 6,
       "operator": "0xcd3B766CCDd6AE721141F452C550Ca635964ce71",
@@ -220,7 +220,7 @@
     },
     "creator": {
       "kind": "creator",
-      "address": "0xfB931a5Ca69911E32a61ab4f15efB41C19F66E27",
+      "address": "0x224108b2590a7deE711880ea6Fa2F66e15af7ECD",
       "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
       "ownerIndex": 7,
       "operator": "0x2546BcD3c84621e976D8185a91A922aE77ECEc30",
@@ -265,7 +265,7 @@
     },
     "protocol": {
       "kind": "protocol",
-      "address": "0x1bd425e41D63659f9b7B5AF62Cb6a6910EE0BD21",
+      "address": "0xb7330F2d96536c7419Ab50a1e81239F17A3853E2",
       "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
       "ownerIndex": 0,
       "operator": null,
@@ -291,7 +291,7 @@
     },
     "researcher": {
       "kind": "agent",
-      "address": "0xf0C8610E0C8434b1Df58a25115a7a15CA0B62D5D",
+      "address": "0x24677144ADbA1C27B6D2753ddD3FBa4e56545470",
       "owner": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
       "ownerIndex": 1,
       "operator": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",

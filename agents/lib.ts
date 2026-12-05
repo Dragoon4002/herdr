@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
   createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, keccak256,
-  namehash, parseAbi, toHex, zeroAddress, type Abi, type Address, type Hex, type WalletClient,
+  namehash, parseAbi, toHex, type Abi, type Address, type Hex, type WalletClient,
 } from "viem";
 import { mnemonicToAccount, privateKeyToAccount } from "viem/accounts";
 import { Role, type AgentCard, type Message, type Part } from "@a2a-js/sdk";
@@ -101,14 +101,18 @@ export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: st
   writer: { port: PORT_OFFSET + 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
 };
 
-const ensAbi = parseAbi(["function resolver(bytes32) view returns (address)"]);
-const resAbi = parseAbi(["function text(bytes32,string) view returns (string)"]);
+// ENSv2 UniversalResolver; unresolvable name -> ""
+export const ensText = (name: string, key: string): Promise<string> =>
+  pub.getEnsText({ name, key, universalResolverAddress: dep.universalResolver }).then((v) => v ?? "", () => "");
 
-export async function ensText(name: string, key: string): Promise<string> {
+const resolverAbi = parseAbi(["function setText(bytes name, string key, string value)"]);
+// agent keys hold EAC setter roles (a2a/skills/version) on their own PermissionedResolver
+export async function setOwnText(w: WalletClient, name: string, key: string, value: string): Promise<Hex> {
   const node = namehash(name);
-  const r = await pub.readContract({ address: dep.ensRegistry, abi: ensAbi, functionName: "resolver", args: [node] });
-  if (r === zeroAddress) return "";
-  return pub.readContract({ address: r, abi: resAbi, functionName: "text", args: [node, key] });
+  const [address, dns] = await Promise.all([read(C.registry, "resolverOf", [node]), read(C.registry, "dnsOf", [node])]);
+  const h = await w.writeContract({ address, abi: resolverAbi, functionName: "setText", args: [dns, key, value], account: w.account!, chain });
+  await pub.waitForTransactionReceipt({ hash: h });
+  return h;
 }
 export const agentName = (label: string) => `${label}.agents.${PARENT}`;
 export const resolverName = (label: string) => `${label}.resolvers.${PARENT}`;

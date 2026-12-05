@@ -14,19 +14,66 @@ import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {Deployer} from "../script/Deploy.s.sol";
 import {AgentHook} from "../src/AgentHook.sol";
-import {AgentRegistry} from "../src/AgentRegistry.sol";
+import {AgentRegistry, EnsV2, Grant} from "../src/AgentRegistry.sol";
 import {TaskEscrow} from "../src/TaskEscrow.sol";
 
-contract MockENS {
-    mapping(bytes32 => address) public owner;
+/// ENSv2 stand-ins: factory deploys a fresh mock per proxy (impl 1 = registry, else resolver)
+contract MockV2Factory {
+    function deployProxy(address impl, uint256, bytes calldata data) external returns (address p) {
+        p = impl == address(1) ? address(new MockUserRegistry()) : address(new MockResolver());
+        (bool ok,) = p.call(data);
+        require(ok, "init");
+    }
+}
 
-    function setOwner(bytes32 node, address o) external {
-        owner[node] = o;
+contract MockUserRegistry {
+    address admin;
+    mapping(string => address) public getResolver;
+
+    function initialize(Grant[] calldata g) external {
+        admin = g[0].account;
     }
 
-    function setSubnodeRecord(bytes32 node, bytes32 label, address o, address, uint64) external {
-        require(owner[node] == msg.sender, "ens auth");
-        owner[keccak256(abi.encodePacked(node, label))] = o;
+    function register(string calldata label, address, address, address resolver, uint256, uint64) external {
+        require(msg.sender == admin && getResolver[label] == address(0), "register");
+        getResolver[label] = resolver;
+    }
+
+    function setParent(address, string calldata) external {}
+}
+
+contract MockResolver {
+    address admin;
+    mapping(bytes32 => mapping(address => bool)) setter; // key -> account
+    mapping(bytes32 => mapping(string => string)) texts; // keccak(dns name)
+    mapping(bytes32 => address) addrs;
+
+    function initialize(Grant[] calldata g, bytes[] calldata) external {
+        admin = g[0].account;
+    }
+
+    function grantSetterRoles(bytes calldata s, address a) external {
+        require(msg.sender == admin, "grant");
+        (, string memory key,) = abi.decode(s[4:], (bytes, string, string));
+        setter[keccak256(bytes(key))][a] = true;
+    }
+
+    function setText(bytes calldata name, string calldata key, string calldata value) external {
+        require(msg.sender == admin || setter[keccak256(bytes(key))][msg.sender], "EACUnauthorizedAccountRoles");
+        texts[keccak256(name)][key] = value;
+    }
+
+    function setAddress(bytes calldata name, uint256, bytes calldata a) external {
+        require(msg.sender == admin, "addr");
+        addrs[keccak256(name)] = address(bytes20(a));
+    }
+
+    function text(bytes calldata name, string calldata key) external view returns (string memory) {
+        return texts[keccak256(name)][key];
+    }
+
+    function addr(bytes calldata name) external view returns (address) {
+        return addrs[keccak256(name)];
     }
 }
 
@@ -35,9 +82,7 @@ contract PaycallTest is Test, Deployer {
     using PoolIdLibrary for PoolKey;
 
     D d;
-    MockENS ens;
     PoolSwapTest router;
-    bytes32 parentNode = keccak256("paycall.eth");
 
     address orch = makeAddr("orch");
     address creator = makeAddr("creator");
@@ -50,10 +95,8 @@ contract PaycallTest is Test, Deployer {
     address trader = makeAddr("trader");
 
     function setUp() public {
-        ens = new MockENS();
-        d = _deployCore(new PoolManager(address(this)), address(ens), parentNode, "PLAT", address(this), orch, address(this), 1 days, 1 days);
-        ens.setOwner(parentNode, address(d.registry));
-        d.registry.init(address(d.factory), address(d.escrow), address(d.staking));
+        EnsV2 memory ens = EnsV2(address(new MockV2Factory()), address(1), address(2), address(3));
+        d = _deployCore(new PoolManager(address(this)), ens, "paycall", "PLAT", address(this), orch, address(this), 1 days, 1 days);
         _finish(d);
         router = new PoolSwapTest(d.pm);
 
@@ -217,7 +260,7 @@ contract PaycallTest is Test, Deployer {
         }
         assertEq(buybacks, 3); // 2 agents + PLAT
         assertEq(pols, 2);
-        assertEq(d.registry.text(d.registry.taskNode(id), "status"), "settled");
+        assertEq(_text(d.registry.taskNode(id), "status"), "settled");
 
         // after settlement the insider can trade again
         _buy(alice, 1, 1e6);
@@ -283,18 +326,28 @@ contract PaycallTest is Test, Deployer {
         assertEq(d.staking.stakerCount(), 3);
     }
 
+    function _text(bytes32 node, string memory key) internal view returns (string memory) {
+        return MockResolver(d.registry.resolverOf(node)).text(d.registry.dnsOf(node), key);
+    }
+
     function test_ENSRecordPermissions() public {
         bytes32 node = d.registry.agent(1).node;
-        assertEq(d.registry.addr(node), aliceW);
-        assertEq(ens.owner(node), address(d.registry));
+        MockResolver res = MockResolver(d.registry.resolverOf(node));
+        bytes memory dns = d.registry.dnsOf(node);
+        assertEq(dns, bytes.concat(hex"0a", "researcher", hex"06", "agents", hex"07", "paycall", hex"03", "eth", hex"00"));
+        assertEq(res.addr(dns), aliceW);
+        assertTrue(res != MockResolver(d.registry.resolverOf(d.registry.agent(2).node))); // per-agent resolver
         vm.prank(aliceRt);
-        d.registry.setText(node, "a2a", "http://new");
-        assertEq(d.registry.text(node, "a2a"), "http://new");
+        res.setText(dns, "a2a", "http://new");
+        assertEq(res.text(dns, "a2a"), "http://new");
         vm.prank(aliceRt);
-        vm.expectRevert(AgentRegistry.Unauthorized.selector);
-        d.registry.setText(node, "reputation", "100");
+        vm.expectRevert(bytes("EACUnauthorizedAccountRoles"));
+        res.setText(dns, "reputation", "100");
         vm.prank(bobRt);
+        vm.expectRevert(bytes("EACUnauthorizedAccountRoles"));
+        res.setText(dns, "a2a", "http://evil");
+        vm.prank(aliceRt);
         vm.expectRevert(AgentRegistry.Unauthorized.selector);
-        d.registry.setText(node, "a2a", "http://evil");
+        d.registry.setText(node, "a2a", "http://x");
     }
 }

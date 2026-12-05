@@ -29,6 +29,7 @@ if [ "$ENV" = anvil ]; then
   rpc_up || { echo "anvil fork failed; see $LOGS/anvil.log"; exit 1; }
   echo "deploy contracts"
   (cd contracts && forge build -q && ./script/deploy-anvil.sh >"$LOGS/deploy.log" 2>&1) || { echo "deploy failed; see $LOGS/deploy.log"; exit 1; }
+  infra/ens-init.sh >>"$LOGS/deploy.log" 2>&1 || { echo "ENS handover failed; see $LOGS/deploy.log"; exit 1; }
   cp "$DEPLOYMENTS" apps/client/src/deployments.json
 else
   [ -f "$DEPLOYMENTS" ] && [ -f "$ACCOUNTS_FILE" ] || { echo "no $DEPLOYMENTS; run 'make deploy-live'"; exit 1; }
