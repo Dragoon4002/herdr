@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -72,6 +73,21 @@ func waitFor(ctx context.Context, id int64, name string, want ...string) (string
 	return "", fmt.Errorf("%s not %v after %s", name, want, deadline)
 }
 
+type peer struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// [{name, url, token}]: the sandbox calls peers through the gateway with its own session token
+func peersJSON(self int64, peers []peer) string {
+	out := []map[string]string{}
+	for _, p := range peers {
+		out = append(out, map[string]string{"name": p.Name, "url": gatewayURL(p.ID), "token": sessionToken(self)})
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
 // Idempotent: resumes from whatever state the service is in (reconcile re-runs it after a restart).
 func provision(ctx context.Context, id int64) {
 	defer lock(id)()
@@ -95,8 +111,10 @@ func provisionSteps(ctx context.Context, id int64) (string, error) {
 	var image string
 	var hirerKeys []string
 	var devEnc, hirerEnc []byte
-	var peers []int64
-	err := pool.QueryRow(ctx, `select h.image, h.hirer_env_keys, h.dev_env_enc, e.env_enc, s.peers
+	var peers []peer
+	err := pool.QueryRow(ctx, `select h.image, h.hirer_env_keys, h.dev_env_enc, e.env_enc,
+		(select coalesce(json_agg(json_build_object('id', p.id, 'name', coalesce(a.label, 'agent-' || p.agent_id)) order by p.id), '[]')
+		 from sessions p left join agents a on a.id = p.agent_id where p.id = any(s.peers))
 		from sessions s join hosted_agents h on h.agent_id = s.agent_id left join session_env e on e.session_id = s.id
 		where s.id = $1`, id).Scan(&image, &hirerKeys, &devEnc, &hirerEnc, &peers)
 	if err != nil {
@@ -110,13 +128,9 @@ func provisionSteps(ctx context.Context, id int64) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("hirer env: %w", err)
 	}
-	peerURLs := []string{}
-	for _, p := range peers {
-		peerURLs = append(peerURLs, gatewayURL(p))
-	}
 	env, err := mergeEnv(dev, hirer, hirerKeys, map[string]string{
 		"PAYCALL_SESSION_TOKEN": sessionToken(id),
-		"PAYCALL_PEERS":         strings.Join(peerURLs, ","),
+		"PAYCALL_PEERS":         peersJSON(id, peers),
 		"PAYCALL_SESSION_ID":    fmt.Sprint(id),
 	})
 	if err != nil {
@@ -247,42 +261,47 @@ func startup(ctx context.Context) error {
 	return nil
 }
 
-// Billing.sol is not merged yet: ABI from docs/hosted-agents.md; getSession tuple order is assumed.
-// Swap for chain.load("Billing") once contracts/out has it.
+// Subset of Billing.sol (feat/hosted-contracts); inline so the runner needs no contracts/out.
 const billingABI = `[
 {"name":"charge","type":"function","stateMutability":"nonpayable","inputs":[{"name":"sessionId","type":"uint256"}],"outputs":[]},
 {"name":"close","type":"function","stateMutability":"nonpayable","inputs":[{"name":"sessionId","type":"uint256"}],"outputs":[]},
 {"name":"open","type":"function","stateMutability":"nonpayable","inputs":[{"name":"agentId","type":"uint256"},{"name":"maxHours","type":"uint32"}],"outputs":[{"type":"uint256"}]},
 {"name":"getSession","type":"function","stateMutability":"view","inputs":[{"name":"sessionId","type":"uint256"}],"outputs":[{"type":"tuple","components":[
- {"name":"hirer","type":"address"},{"name":"agentId","type":"uint256"},{"name":"pricePerHour","type":"uint256"},{"name":"maxHours","type":"uint32"},
- {"name":"openedAt","type":"uint64"},{"name":"escrowed","type":"uint256"},{"name":"charged","type":"uint256"},{"name":"closed","type":"bool"}]}]}]`
+ {"name":"hirer","type":"address"},{"name":"start","type":"uint64"},{"name":"maxHours","type":"uint32"},{"name":"closed","type":"bool"},
+ {"name":"agentId","type":"uint256"},{"name":"price","type":"uint256"},{"name":"escrowed","type":"uint256"},{"name":"charged","type":"uint256"}]}]},
+{"name":"agent","type":"function","stateMutability":"view","inputs":[{"type":"uint256"}],"outputs":[{"type":"tuple","components":[
+ {"name":"owner","type":"address"},{"name":"wallet","type":"address"},{"name":"runtime","type":"address"},{"name":"token","type":"address"},
+ {"name":"poolId","type":"bytes32"},{"name":"node","type":"bytes32"},{"name":"reputation","type":"uint8"},{"name":"label","type":"string"}]}]}]`
 
+// field order = Billing.Session
 type OnSession struct {
-	Hirer        common.Address
-	AgentId      *big.Int
-	PricePerHour *big.Int
-	MaxHours     uint32
-	OpenedAt     uint64
-	Escrowed     *big.Int
-	Charged      *big.Int
-	Closed       bool
+	Hirer    common.Address
+	Start    uint64
+	MaxHours uint32
+	Closed   bool
+	AgentId  *big.Int
+	Price    *big.Int
+	Escrowed *big.Int
+	Charged  *big.Int
 }
 
 var (
 	billing   *chain.Contract // nil: no Billing in deployments json, sessions are trusted from the authed hirer (dev)
+	registry  chain.Contract
 	billerKey string
 )
 
-func initBilling(addr common.Address) {
-	if addr == (common.Address{}) {
-		chain.Log("runner", "WARN: no `billing` in deployments json: sessions not checked or charged onchain")
-		return
-	}
+func initChain(registryAddr, billingAddr common.Address) {
 	a, err := abi.JSON(strings.NewReader(billingABI))
 	if err != nil {
 		panic(err)
 	}
-	billing = &chain.Contract{Addr: addr, ABI: a}
+	registry = chain.Contract{Addr: registryAddr, ABI: a}
+	if billingAddr == (common.Address{}) {
+		chain.Log("runner", "WARN: no `billing` in deployments json: sessions not checked or charged onchain")
+		return
+	}
+	billing = &chain.Contract{Addr: billingAddr, ABI: a}
 }
 
 func onchainSession(id int64) (OnSession, error) {

@@ -21,6 +21,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -147,7 +148,7 @@ func registerHosted(r *http.Request) (int, any) {
 	if err := checkKeys(b.DevEnv); err != nil {
 		return errf(400, "devEnv: %v", err)
 	}
-	a, err := chain.Read[chain.Agent](chain.Registry, "agent", big.NewInt(b.AgentID))
+	a, err := chain.Read[chain.Agent](registry, "agent", big.NewInt(b.AgentID))
 	if err != nil {
 		return errf(502, "registry: %v", err)
 	}
@@ -403,7 +404,13 @@ func gateway(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, obj{"error": "not found"})
 		return
 	}
-	if !gatewayAllowed(r.Context(), bearerOf(r), hirer, id) {
+	prefix := fmt.Sprintf("/sessions/%d/a2a", id)
+	rest := strings.TrimPrefix(r.URL.Path, prefix)
+	if rest == "" {
+		rest = "/"
+	}
+	// card is public on the sandbox too; peers fetch it before authenticating
+	if !(r.Method == "GET" && rest == cardPath) && !gatewayAllowed(r.Context(), bearerOf(r), hirer, id) {
 		writeJSON(w, 401, obj{"error": "hirer bearer (POST /auth) or peer session token required"})
 		return
 	}
@@ -416,11 +423,6 @@ func gateway(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, obj{"error": err.Error()})
 		return
 	}
-	prefix := fmt.Sprintf("/sessions/%d/a2a", id)
-	rest := strings.TrimPrefix(r.URL.Path, prefix)
-	if rest == "" {
-		rest = "/"
-	}
 	proxy(target, rest, sessionToken(id), gatewayURL(id)).ServeHTTP(w, r)
 }
 
@@ -430,18 +432,22 @@ func main() {
 	if envKey, err = hex.DecodeString(strings.TrimPrefix(os.Getenv("PAYCALL_ENV_KEY"), "0x")); err != nil || len(envKey) != 32 {
 		panic("PAYCALL_ENV_KEY must be 32 bytes hex (openssl rand -hex 32)")
 	}
-	chain.Init()
 	pool, err = db.Open(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		panic(err)
 	}
+	// no chain.Init: it needs contracts/out; the runner only needs registry.agent + Billing
 	var dep struct{ Billing common.Address }
-	if b, err := os.ReadFile(chain.Env("DEPLOYMENTS", chain.Root+"/contracts/deployments/anvil.json")); err == nil {
+	if b, err := os.ReadFile(chain.Env("DEPLOYMENTS", "contracts/deployments/anvil.json")); err == nil {
+		json.Unmarshal(b, &chain.Dep)
 		json.Unmarshal(b, &dep)
 	}
-	initBilling(dep.Billing)
-	// anvil #8 (keeper) until the contracts branch fixes the BILLER key index
-	billerKey = chain.Env("BILLER_KEY", "0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97")
+	if chain.Client, err = ethclient.Dial(chain.Env("RPC_URL", "http://127.0.0.1:8545")); err != nil {
+		panic(err)
+	}
+	initChain(chain.Dep.Registry, dep.Billing)
+	// anvil mnemonic #17 = Deploy.s.sol default biller
+	billerKey = chain.Env("BILLER_KEY", "0x689af8efa8c651a91ad287602527f3af2fe9f6501a7ac4b061667b5a93e037fd")
 	maxSandboxes, _ = strconv.Atoi(chain.Env("PAYCALL_MAX_SANDBOXES", "5"))
 	tick, err := time.ParseDuration(chain.Env("BILLING_TICK", "1h"))
 	if err != nil {
