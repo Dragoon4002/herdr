@@ -25,7 +25,7 @@ type Fn = ContractFunctionName<typeof abi>;
 const send = async (key: Hex, to: Address, functionName: Fn, args: readonly unknown[]) => {
   const w = wallet(key);
   const hash = await w.sendTransaction({ account: w.account!, chain, to, data: encodeFunctionData({ abi, functionName, args } as any) });
-  const r = await client.waitForTransactionReceipt({ hash });
+  const r = await client.waitForTransactionReceipt({ hash, timeout: 600_000 });
   if (r.status !== 'success') throw new Error(`${functionName} reverted ${hash}`);
 };
 const read = (address: Address, functionName: Fn, args: readonly unknown[] = []) => client.readContract({ address, abi, functionName, args } as any) as Promise<bigint>;

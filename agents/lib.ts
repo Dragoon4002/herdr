@@ -25,7 +25,9 @@ export const chain = defineChain({
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: [env.RPC_URL || "http://127.0.0.1:8545"] } },
 });
-export const pub = createPublicClient({ chain, transport: http(), pollingInterval: 500 });
+// live: 12s blocks, keyed RPC rate limits
+export const pub = createPublicClient({ chain, transport: http(), pollingInterval: chain.id === 31337 ? 500 : 2000 });
+const RECEIPT_TIMEOUT = 600_000;
 export const C = {
   escrow: { address: dep.escrow as Address, abi: await abi("TaskEscrow") },
   registry: { address: dep.registry as Address, abi: await abi("AgentRegistry") },
@@ -58,7 +60,7 @@ export const read = (c: Ct, functionName: string, args: unknown[] = []) =>
 
 export async function send(w: WalletClient, c: Ct, functionName: string, args: unknown[]): Promise<Hex> {
   const h = await w.writeContract({ ...c, functionName, args, account: w.account!, chain } as any);
-  const r = await pub.waitForTransactionReceipt({ hash: h });
+  const r = await pub.waitForTransactionReceipt({ hash: h, timeout: RECEIPT_TIMEOUT });
   if (r.status !== "success") throw new Error(`${functionName} reverted ${h}`);
   return h;
 }
@@ -111,7 +113,7 @@ export async function setOwnText(w: WalletClient, name: string, key: string, val
   const node = namehash(name);
   const [address, dns] = await Promise.all([read(C.registry, "resolverOf", [node]), read(C.registry, "dnsOf", [node])]);
   const h = await w.writeContract({ address, abi: resolverAbi, functionName: "setText", args: [dns, key, value], account: w.account!, chain });
-  await pub.waitForTransactionReceipt({ hash: h });
+  await pub.waitForTransactionReceipt({ hash: h, timeout: RECEIPT_TIMEOUT });
   return h;
 }
 export const agentName = (label: string) => `${label}.agents.${PARENT}`;

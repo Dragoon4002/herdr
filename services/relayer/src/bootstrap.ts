@@ -124,7 +124,7 @@ async function fund(s: Spec, account: Address) {
   const deployer = wallet((process.env.DEPLOYER_KEY || hdKey(0).key) as Hex);
   const send = (token: Address, amt: bigint) => deployer.sendTransaction({
     account: deployer.account!, chain, to: token, data: encodeFunctionData({ abi: ERC20, functionName: 'mint', args: [account, amt] }),
-  }).then((h) => client.waitForTransactionReceipt({ hash: h }));
+  }).then((h) => client.waitForTransactionReceipt({ hash: h, timeout: 600_000 }));
   if (s.kind === 'creator') await send(D.usdc, parseUnits('100000', 6));
   if (s.kind === 'resolver') await send(D.plat, parseUnits('500', 18));
 }
