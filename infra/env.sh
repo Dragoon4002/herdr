@@ -1,7 +1,22 @@
-# sourced; unset empty vars so code defaults apply
+# sourced (bash); unset empty vars so code defaults apply. ENV=anvil (default) | sepolia
 [ -f .env ] || { cp .env.example .env; echo "created .env from .env.example"; }
 set -a; source .env; set +a
 for v in $(grep -oE '^[A-Z_][A-Z0-9_]*=$' .env | tr -d =); do unset "$v"; done
-FORK_URL=${FORK_URL:-https://ethereum-sepolia-rpc.publicnode.com}
-RPC_URL=${RPC_URL:-http://127.0.0.1:8545}
-export FORK_URL RPC_URL CHAIN_ID=31337
+ENV=${ENV:-anvil}
+if [ "$ENV" = sepolia ]; then
+  # SEPOLIA_X in .env overrides X
+  for v in $(compgen -v SEPOLIA_); do export "${v#SEPOLIA_}=${!v}"; done
+  : "${RPC_URL:?SEPOLIA_RPC_URL missing in .env}"
+  export CHAIN_ID=11155111 DEPLOY_NAME=sepolia PORT_OFFSET=${PORT_OFFSET:-10000}
+  export APPROVAL_WINDOW=${APPROVAL_WINDOW:-300} RULING_WINDOW=${RULING_WINDOW:-300}
+else
+  FORK_URL=${FORK_URL:-https://ethereum-sepolia-rpc.publicnode.com}
+  PORT_OFFSET=${PORT_OFFSET:-0}
+  export FORK_URL CHAIN_ID=31337 DEPLOY_NAME=anvil PORT_OFFSET ANVIL_PORT=$((8545 + PORT_OFFSET))
+  export RPC_URL=http://127.0.0.1:$ANVIL_PORT
+fi
+export ENV DATA=$PWD/.data/$ENV
+export DEPLOYMENTS=$PWD/contracts/deployments/$DEPLOY_NAME.json ACCOUNTS_FILE=$PWD/contracts/deployments/$DEPLOY_NAME.accounts.json
+export API_PORT=$((8080 + PORT_OFFSET)) ORCHESTRATOR_PORT=$((8081 + PORT_OFFSET)) RELAYER_PORT=$((8082 + PORT_OFFSET))
+export API_URL=http://127.0.0.1:$API_PORT ORCHESTRATOR_URL=http://127.0.0.1:$ORCHESTRATOR_PORT RELAYER_URL=http://127.0.0.1:$RELAYER_PORT
+export DB_PATH=$DATA/api.json ORCH_STATE=$DATA/orchestrator.json

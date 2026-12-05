@@ -2,7 +2,7 @@ import { BaseError, createPublicClient, createWalletClient, decodeErrorResult, d
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
 import {
-  ALL_ERROR_ABI, GuardController, MetaTransactionSigner, RuntimeRBAC, TxAction, getOfficialAddress, getOfficialBasicMint, metaTxDeadlineFor,
+  ALL_ERROR_ABI, GuardController, basicFactorySendGasLimit, MetaTransactionSigner, RuntimeRBAC, TxAction, getOfficialAddress, getOfficialBasicMint, metaTxDeadlineFor,
   readInnerOutcomes, resolveOfficialNetwork, type MetaTransaction, type OfficialAddressesFile,
 } from '@bloxchain/sdk';
 
@@ -13,7 +13,7 @@ export const ACCOUNTS_FILE = process.env.ACCOUNTS_FILE ?? `${root}contracts/depl
 export const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 export const chain = defineChain({
   id: Number(process.env.CHAIN_ID ?? 31337),
-  name: 'paycall-anvil',
+  name: 'paycall',
   nativeCurrency: { decimals: 18, name: 'Ether', symbol: 'ETH' },
   rpcUrls: { default: { http: [RPC_URL] } },
 });
@@ -22,11 +22,13 @@ export const client = createPublicClient({ chain, transport: http(RPC_URL) }) as
 // anvil fork carries Sepolia's official catalog (same CreateX addresses everywhere)
 const sepolia = resolveOfficialNetwork(official as OfficialAddressesFile, 11155111);
 export const FACTORY = getOfficialBasicMint(sepolia).factory;
+// live Sepolia mint needs ~77M gas (catalog overlay); anvil fork still prices it at ~16M under its 60M block cap
+export const CLONE_GAS = chain.id === 11155111 ? basicFactorySendGasLimit(sepolia) : 16_777_216n;
 export const GUARD_DEFS = getOfficialAddress(sepolia, 'GuardControllerDefinitions');
 export const RBAC_DEFS = getOfficialAddress(sepolia, 'RuntimeRBACDefinitions');
 
-// anvil default mnemonic: idx 0-9 funded EOAs; 10+ unfunded operator keys (gasless, sign only)
-export const MNEMONIC = process.env.ANVIL_MNEMONIC ?? 'test test test test test test test test test test test junk';
+// idx 0-9 funded EOAs; 10+ unfunded operator keys (gasless, sign only)
+export const MNEMONIC = process.env.MNEMONIC || 'test test test test test test test test test test test junk';
 export const hdKey = (i: number) => {
   const a = mnemonicToAccount(MNEMONIC, { addressIndex: i });
   return { address: a.address, key: `0x${Buffer.from(a.getHdKey().privateKey!).toString('hex')}` as Hex };

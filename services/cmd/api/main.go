@@ -128,6 +128,7 @@ func index(from *uint64) error {
 	if err != nil || to < *from {
 		return err
 	}
+	to = min(to, *from+9) // Alchemy free tier: 10-block getLogs
 	logs, err := chain.Client.FilterLogs(ctx, ethereum.FilterQuery{
 		FromBlock: new(big.Int).SetUint64(*from), ToBlock: new(big.Int).SetUint64(to),
 		Addresses: []common.Address{chain.Escrow.Addr, chain.Staking.Addr, chain.Registry.Addr},

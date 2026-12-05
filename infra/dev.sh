@@ -2,9 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source infra/env.sh
-LOGS=.data/logs PIDS=.data/pids
-mkdir -p $LOGS; : > $PIDS
-rm -f .data/orchestrator.json .data/api.json # fresh fork -> task ids restart; stale state would replay old plans
+LOGS=$DATA/logs PIDS=$DATA/pids
+mkdir -p $LOGS
+[ -s $PIDS ] && { echo "$ENV stack already running ($PIDS); 'make down' first"; exit 1; }
+: > $PIDS
 
 start() {
   local n=$1; shift
@@ -15,21 +16,31 @@ wait_http() {
   echo "$2 did not come up; see $LOGS/$2.log"; exit 1
 }
 rpc_up() { cast block-number --rpc-url "$RPC_URL" >/dev/null 2>&1; }
+A=$((9001 + PORT_OFFSET)) R=$((9101 + PORT_OFFSET))
+PORTS="$API_PORT $ORCHESTRATOR_PORT $RELAYER_PORT $A $((A + 1)) $((A + 2)) $R $((R + 1)) $((R + 2))"
+for p in $PORTS; do lsof -iTCP:$p -sTCP:LISTEN -t >/dev/null && { echo "port $p busy (set PORT_OFFSET)"; : > $PIDS; exit 1; }; done
 
-rpc_up && { echo "something already on $RPC_URL; run 'make down' first"; exit 1; }
-echo "anvil: forking $FORK_URL"
-start anvil anvil --fork-url "$FORK_URL" --chain-id 31337 --port 8545 --gas-limit 60000000 --code-size-limit 50000 --silent
-for _ in $(seq 1 60); do rpc_up && break; sleep 0.5; done
-rpc_up || { echo "anvil fork failed; see $LOGS/anvil.log"; exit 1; }
-
-echo "deploy contracts"
-(cd contracts && forge build -q && ./script/deploy-anvil.sh >"../$LOGS/deploy.log" 2>&1) || { echo "deploy failed; see $LOGS/deploy.log"; exit 1; }
-cp contracts/deployments/anvil.json apps/client/src/deployments.json
+if [ "$ENV" = anvil ]; then
+  rpc_up && { echo "something already on $RPC_URL; run 'make down' first"; exit 1; }
+  rm -f "$DB_PATH" "$ORCH_STATE" # fresh fork -> task ids restart; stale state would replay old plans
+  echo "anvil: forking $FORK_URL on :$ANVIL_PORT"
+  start anvil anvil --fork-url "$FORK_URL" --chain-id 31337 --port $ANVIL_PORT --gas-limit 60000000 --code-size-limit 50000 --silent
+  for _ in $(seq 1 60); do rpc_up && break; sleep 0.5; done
+  rpc_up || { echo "anvil fork failed; see $LOGS/anvil.log"; exit 1; }
+  echo "deploy contracts"
+  (cd contracts && forge build -q && ./script/deploy-anvil.sh >"$LOGS/deploy.log" 2>&1) || { echo "deploy failed; see $LOGS/deploy.log"; exit 1; }
+  cp "$DEPLOYMENTS" apps/client/src/deployments.json
+else
+  [ -f "$DEPLOYMENTS" ] && [ -f "$ACCOUNTS_FILE" ] || { echo "no $DEPLOYMENTS; run 'make deploy-live'"; exit 1; }
+  (cd contracts && forge build -q)
+fi
 
 (cd agents && bun install --silent) && (cd services/relayer && bun install --silent)
 (cd services && go build -o ../bin/ ./cmd/...) || { echo "go build failed"; exit 1; }
-echo "relayer bootstrap (8 governed Bloxchain accounts)"
-bun services/relayer/src/bootstrap.ts >"$LOGS/bootstrap.log" 2>&1 || { echo "bootstrap failed; see $LOGS/bootstrap.log"; exit 1; }
+if [ "$ENV" = anvil ]; then
+  echo "relayer bootstrap (8 governed Bloxchain accounts)"
+  bun services/relayer/src/bootstrap.ts >"$LOGS/bootstrap.log" 2>&1 || { echo "bootstrap failed; see $LOGS/bootstrap.log"; exit 1; }
+fi
 
 start relayer bun services/relayer/src/server.ts
 start orchestrator bin/orchestrator
@@ -38,9 +49,9 @@ start keeper bin/keeper
 for r in researcher analyst writer; do start "$r" env ROLE=$r bun agents/demo/agent.ts; done
 for i in 1 2 3; do off=0; [ $i = 3 ] && off=1; start "resolver-$i" env INDEX=$i OFFLINE=$off bun agents/resolver/resolver.ts; done
 
-wait_http localhost:8082/health relayer
-wait_http localhost:8080/health api
-wait_http localhost:8081/.well-known/agent-card.json orchestrator
-for p in 9001 9002 9003 9101 9102 9103; do wait_http localhost:$p/.well-known/agent-card.json "agent :$p"; done
+wait_http $RELAYER_URL/health relayer
+wait_http $API_URL/health api
+wait_http $ORCHESTRATOR_URL/.well-known/agent-card.json orchestrator
+for p in $A $((A + 1)) $((A + 2)) $R $((R + 1)) $((R + 2)); do wait_http localhost:$p/.well-known/agent-card.json "agent :$p"; done
 [ -n "${LLM_API_KEY:-}" ] || echo "WARN: no LLM_API_KEY, LLM calls return stubs"
-echo "up. next: make seed  (client: cd apps/client && bun run dev)"
+echo "$ENV up. next: make seed / make check (ENV=$ENV)"

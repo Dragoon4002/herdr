@@ -1,24 +1,39 @@
 ROOT := $(abspath ..)
+SHELL := bash
+ENV ?= anvil
+DATA = $(ROOT)/.data/$(ENV)
 .DEFAULT_GOAL := help
 
-.PHONY: help dev down logs seed check client
+.PHONY: help dev live deploy-live down logs seed check check-live client client-live
 help: ## show this
-	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-8s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 dev: ## anvil fork + deploy + bloxchain bootstrap + relayer, api, keeper, orchestrator, 3 agents, 3 resolvers
-	@$(ROOT)/infra/dev.sh
+	@ENV=$(ENV) $(ROOT)/infra/dev.sh
 
-down: ## stop everything started by dev
-	@test -f $(ROOT)/.data/pids && awk '{print $$1}' $(ROOT)/.data/pids | xargs kill 2>/dev/null; rm -f $(ROOT)/.data/pids; echo down
+live: ## same services against Sepolia (SEPOLIA_* in .env, contracts/deployments/sepolia.json), ports +10000
+	@ENV=sepolia $(ROOT)/infra/dev.sh
 
-logs: ## tail all logs
-	@tail -n 20 -F $(ROOT)/.data/logs/*.log
+deploy-live: ## one-time Sepolia: deploy, fund keys, bloxchain bootstrap, ENS parent -> registry
+	@ENV=sepolia $(ROOT)/infra/deploy-live.sh
+
+down: ## stop everything started by dev (ENV=sepolia make down for live)
+	@test -f $(DATA)/pids && awk '{print $$1}' $(DATA)/pids | xargs kill 2>/dev/null; rm -f $(DATA)/pids; echo down $(ENV)
+
+logs: ## tail all logs (ENV=sepolia for live)
+	@tail -n 20 -F $(DATA)/logs/*.log
 
 seed: ## register demo agents + resolvers (ENS, stakes) and create a sample task
-	@cd $(ROOT) && . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts task
+	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts task
 
 check: ## end-to-end smoke: settle w/ buyback, dispute + slash, bloxchain allowed/rejected
-	@cd $(ROOT) && . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts check
+	@cd $(ROOT) && ENV=$(ENV) . infra/env.sh && bun agents/seed.ts && bun infra/e2e.ts check
+
+check-live: ## e2e against Sepolia (real time windows, real LLM)
+	@$(MAKE) --no-print-directory check ENV=sepolia
 
 client: ## run the client (not part of dev)
 	cd $(ROOT)/apps/client && bun run dev
+
+client-live: ## client on Sepolia: browser wallet, Etherscan links
+	cd $(ROOT) && ENV=sepolia . infra/env.sh && cd apps/client && NEXT_PUBLIC_CHAIN=sepolia NEXT_PUBLIC_EXPLORER=https://sepolia.etherscan.io bun run dev

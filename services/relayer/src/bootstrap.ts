@@ -1,4 +1,4 @@
-// re-run skips accounts already in anvil.accounts.json
+// re-run skips accounts already in ACCOUNTS_FILE
 import { encodeFunctionData, keccak256, parseAbi, parseUnits, toBytes, toFunctionSelector, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
@@ -7,7 +7,7 @@ import {
   encodeAddFunctionToRole, encodeAddTargetToWhitelist, encodeAddWallet, encodeCreateRole, encodeRegisterFunction,
   guardConfigBatchExecutionParams, roleConfigBatchExecutionParams,
 } from '@bloxchain/sdk';
-import { ACCOUNTS_FILE, DEPLOYMENTS, FACTORY, GUARD_DEFS, RBAC_DEFS, broadcast, client, chain, hdKey, loadJson, relayer, signMeta, toJson, wallet } from './lib';
+import { ACCOUNTS_FILE, CLONE_GAS, DEPLOYMENTS, FACTORY, GUARD_DEFS, RBAC_DEFS, broadcast, client, chain, hdKey, loadJson, relayer, signMeta, toJson, wallet } from './lib';
 
 const D = await loadJson(DEPLOYMENTS);
 const DAY = 86_400n;
@@ -58,10 +58,10 @@ const sig2op = (sig: string) => (sig === TRANSFER ? keccak256(toBytes('ERC20_TRA
 
 async function mint(s: Spec, ownerKey: Hex): Promise<Address> {
   const owner = privateKeyToAccount(ownerKey).address;
-  const f = new BasicFactory(client, wallet(ownerKey), FACTORY, chain, 16_777_216n);
+  const f = new BasicFactory(client, wallet(ownerKey), FACTORY, chain, CLONE_GAS);
   const res = await f.cloneBlox(
     { initialOwner: owner, broadcaster: relayer.address, recovery: RECOVERY, timeLockPeriodSec: s.timelock },
-    { from: owner, gas: 16_777_216n, simulationMode: 'skip' },
+    { from: owner, gas: CLONE_GAS, simulationMode: 'skip' },
   );
   const r = await res.wait();
   const acct = f.cloneAddressFromReceipt(r);
@@ -148,7 +148,7 @@ for (const s of SPECS.filter((x) => !only.length || only.includes(x.name))) {
   out.accounts[s.name] = {
     kind: s.kind, address,
     owner: privateKeyToAccount(ownerKey).address, ownerIndex: s.ownerIdx,
-    operator: op?.address ?? null, operatorIndex: s.operatorIdx ?? null, // key = anvil mnemonic at this index
+    operator: op?.address ?? null, operatorIndex: s.operatorIdx ?? null, // key = MNEMONIC at this index
     role: s.role ?? null, roleHash: s.role ? keccak256(toBytes(s.role)) : null, timelockSec: Number(s.timelock),
     allowed: s.allowed.map(describe), held: s.held.map(describe),
   };

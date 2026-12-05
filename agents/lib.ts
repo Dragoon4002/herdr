@@ -48,7 +48,7 @@ export function bps(v: number[], n = v.length): number[] {
 
 export function wallet(keyOrIndex: string | number): WalletClient {
   const account = typeof keyOrIndex === "number"
-    ? mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex: keyOrIndex })
+    ? mnemonicToAccount(env.MNEMONIC || "test test test test test test test test test test test junk", { addressIndex: keyOrIndex })
     : privateKeyToAccount(keyOrIndex as Hex);
   return createWalletClient({ chain, transport: http(), account });
 }
@@ -91,11 +91,14 @@ export async function relay(w: WalletClient, account: string | undefined, c: Ct,
   return out.hash;
 }
 
-// anvil key index = owner = runtime key
+// live runs beside a local anvil stack -> shifted ports
+export const PORT_OFFSET = Number(env.PORT_OFFSET || 0);
+export const resolverPort = (i: number) => PORT_OFFSET + 9100 + i;
+// MNEMONIC index = owner = runtime key
 export const DEMO_AGENTS: Record<string, { port: number; key: number; skills: string; persona: string }> = {
-  researcher: { port: 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
-  analyst: { port: 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
-  writer: { port: 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
+  researcher: { port: PORT_OFFSET + 9001, key: 1, skills: "research,sources,facts", persona: "a meticulous researcher. Gather the key facts, context and open questions." },
+  analyst: { port: PORT_OFFSET + 9002, key: 2, skills: "analysis,data,tradeoffs", persona: "a sharp analyst. Turn research into structured insight, trade-offs and recommendations." },
+  writer: { port: PORT_OFFSET + 9003, key: 3, skills: "writing,summaries,reports", persona: "a clear writer. Produce the final polished deliverable from prior work." },
 };
 
 const ensAbi = parseAbi(["function resolver(bytes32) view returns (address)"]);

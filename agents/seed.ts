@@ -1,6 +1,6 @@
 // AGENT_ACCOUNT_<ROLE> / RESOLVER_ACCOUNT_<i> set -> Bloxchain account, else EOA
 import { namehash, parseEther } from "viem";
-import { C, DEMO_AGENTS, agentName, cardUrlFor, log, read, relay, resolverName, send, wallet } from "./lib.ts";
+import { C, DEMO_AGENTS, agentName, cardUrlFor, log, read, relay, resolverName, resolverPort, send, wallet } from "./lib.ts";
 
 const env = process.env;
 const platform = wallet(env.DEPLOYER_KEY || 0); // registry owner: may write any record
@@ -23,7 +23,7 @@ for (const i of [1, 2, 3]) {
   const node = namehash(resolverName(label));
   if ((await read(C.registry, "resolverNode", [staker])) === "0x" + "0".repeat(64)) {
     await send(w, C.registry, "registerResolver", [label, staker]);
-    await send(platform, C.registry, "setText", [node, "a2a", cardUrlFor(9100 + i)]);
+    await send(platform, C.registry, "setText", [node, "a2a", cardUrlFor(resolverPort(i))]);
   }
   const STAKE = parseEther("100");
   if ((await read(C.staking, "stakeOf", [staker])) >= STAKE) continue; // < STAKE after slash -> top up

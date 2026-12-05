@@ -30,7 +30,7 @@ const send = async (key: Hex, to: Address, functionName: Fn, args: readonly unkn
 };
 const read = (address: Address, functionName: Fn, args: readonly unknown[] = []) => client.readContract({ address, abi, functionName, args } as any) as Promise<bigint>;
 
-const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.DEPLOYER_KEY || hdKey(0).key) as Hex;
+const ownerKey = hdKey(agent.ownerIndex).key, creatorKey = hdKey(7).key, orchKey = (process.env.ORCHESTRATOR_KEY || process.env.DEPLOYER_KEY || hdKey(0).key) as Hex;
 const label = `demo${Date.now() % 1e8}`;
 await send(ownerKey, D.registry, 'registerAgent', [label, 'DEMO', agent.address, privateKeyToAccount(operatorKey).address, 'http://127.0.0.1:9001', 'demo']);
 const agentId = await read(D.registry, 'agentCount');

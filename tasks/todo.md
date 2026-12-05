@@ -32,3 +32,15 @@
 
 ### Review
 All green. Hook address moved (comment edit -> bytecode metadata), deployments JSON committed.
+
+## Live Sepolia (feat/sepolia)
+- [ ] contracts: approval/ruling windows via constructor (env at deploy), registry.setWriter (orchestrator != deployer)
+- [ ] Deploy.s.sol: DEPLOY_NAME json, MNEMONIC for test-token mints, ENS init only if parent owned
+- [ ] getLogs chunked to 10 blocks (Alchemy free tier): api indexer, resolver poll
+- [ ] MNEMONIC env everywhere (anvil default); bloxchain clone gas from catalog on Sepolia
+- [ ] infra: ENV=sepolia (SEPOLIA_* -> unprefixed), PORT_OFFSET, make deploy-live / live / check-live; e2e waits real time on live
+- [ ] client: NEXT_PUBLIC_CHAIN=sepolia, injected only, explorer links
+- [ ] keys: fresh mnemonic, fund minimal ETH
+- [ ] deploy + bloxchain bootstrap on Sepolia, commit sepolia.json + sepolia.accounts.json
+- [ ] ENS: wait for paycall.eth, unwrap if wrapped, setOwner(registry) + init
+- [ ] make check (anvil) + make check-live (Groq) green; README live section
