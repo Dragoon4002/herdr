@@ -8,7 +8,7 @@ const LABEL = `resolver-${INDEX}`;
 const NAME = resolverName(LABEL);
 const OFFLINE = env.OFFLINE === "1";
 const me = wallet(env.RESOLVER_KEY || 3 + INDEX); // anvil 4..6
-const account = env.RESOLVER_ACCOUNT; // Bloxchain account (= staker) if set
+const account = env.RESOLVER_ACCOUNT || undefined; // Bloxchain account (= staker) if set
 const staker = (account ?? me.account!.address).toLowerCase();
 
 /** Normalize to n non-negative ints summing to 10_000 (dust to last). */

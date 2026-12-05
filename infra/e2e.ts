@@ -41,7 +41,8 @@ async function check() {
   step("plan + stages + split proposed", t.stages.every((s: any) => s.status === "submitted"),
     `plan ${t.planHash}; stages ${t.stages.map((s: any) => `${s.agent}:${s.score}`).join(", ")}; split ${t.split}`);
   for (const w of [creator, ...owners.slice(0, t.agents.length)]) await send(w, C.escrow, "approve", [BigInt(t1)]);
-  t = await waitState(t1, "Settled", 30);
+  await waitState(t1, "Settled", 30);
+  t = await until("payout indexed", async () => { const x = await get(`/tasks/${t1}`); return x.settlement.some((e: any) => e.type === "Payout") && x; }, 15);
   const pays = t.settlement.filter((e: any) => e.type === "Payout");
   step("approvals -> settled w/ buyback", pays.length === t.agents.length && pays.every((p: any) => BigInt(p.args.buybackUsdc) > 0n),
     `approvals ${t.approvals.length}, settle tx ${pays[0]?.tx}, payouts ${pays.map((p: any) => `${p.args.usdc}+buyback ${p.args.buybackUsdc}`).join(", ")}`);
@@ -53,12 +54,14 @@ async function check() {
   step("creator rejects -> dispute opened", (await get(`/tasks/${t2}`)).state === "Disputed", `dispute tx ${dtx}`);
   const d = await until("2 rulings", async () => { const x = (await get(`/tasks/${t2}`)).dispute; return x?.resolvers.filter((r: any) => r.ruling.length).length >= 2 && x; }, 120);
   step("online resolvers rule", true, d.resolvers.map((r: any) => `${r.resolver}: ${r.ruling.join("/") || "none"}`).join("; "));
+  const offline = wallet(6).account!.address; // resolver-3, OFFLINE=1
+  const before: bigint = await read(C.staking, "stakeOf", [offline]);
   await pub.request({ method: "evm_increaseTime" as any, params: [86_401] as any });
   await pub.request({ method: "evm_mine" as any, params: [] as any });
-  t = await waitState(t2, "Resolved", 30); // keeper calls staking.resolve
+  await waitState(t2, "Resolved", 30); // keeper calls staking.resolve
+  t = await until("slash indexed", async () => { const x = await get(`/tasks/${t2}`); return x.settlement.some((e: any) => e.type === "Slashed") && x; }, 15);
   const slash = t.settlement.find((e: any) => e.type === "Slashed");
-  const offline = wallet(6).account!.address;
-  step("offline resolver slashed + task resolved", slash?.args.resolver === offline && (await read(C.staking, "stakeOf", [offline])) === 50n * 10n ** 18n,
+  step("offline resolver slashed + task resolved", slash?.args.resolver === offline && (await read(C.staking, "stakeOf", [offline])) === before / 2n,
     `slash tx ${slash?.tx} resolver ${slash?.args.resolver} amount ${slash?.args.amount}; split ${t.split}`);
 
   // ---- Bloxchain: operator meta-tx via relayer, allowed + rejected

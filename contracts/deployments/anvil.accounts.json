@@ -5,45 +5,6 @@
   "relayer": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
   "recovery": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
   "accounts": {
-    "researcher": {
-      "kind": "agent",
-      "address": "0xf3D52597F6DeBA957a92f2CF7c10f223cE8cC22b",
-      "owner": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-      "ownerIndex": 1,
-      "operator": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
-      "operatorIndex": 10,
-      "role": "AGENT_OPERATOR",
-      "roleHash": "0x9c09585aad1d456c4c2a325ed7b2fcab1e9b0e0ad5e3c22cf0b76641b1c7a89c",
-      "timelockSec": 86400,
-      "allowed": [
-        {
-          "signature": "submitStage(uint256,uint256,bytes32)",
-          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
-          "selector": "0x6caf6868",
-          "operationType": "0x115eb21b8fd4873c29a471de309bdb6019d814656e60dbb9ddb78c02fa4aff47"
-        },
-        {
-          "signature": "approve(uint256)",
-          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
-          "selector": "0xb759f954",
-          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
-        },
-        {
-          "signature": "dispute(uint256)",
-          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
-          "selector": "0x86d6282c",
-          "operationType": "0xaa3e7753612a3dd1dbfdb2376615fb545965aef464b7ea4805d841472876245c"
-        }
-      ],
-      "held": [
-        {
-          "signature": "transfer(address,uint256)",
-          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
-          "selector": "0xa9059cbb",
-          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
-        }
-      ]
-    },
     "analyst": {
       "kind": "agent",
       "address": "0x7B4A81B4783fb7510f03E1Fa95DcD609C6CF1F2B",
@@ -323,6 +284,45 @@
         {
           "signature": "transfer(address,uint256)",
           "target": "0xF1a38678E30ffb4990ee31B522AB145711390E0c",
+          "selector": "0xa9059cbb",
+          "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
+        }
+      ]
+    },
+    "researcher": {
+      "kind": "agent",
+      "address": "0xf0C8610E0C8434b1Df58a25115a7a15CA0B62D5D",
+      "owner": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "ownerIndex": 1,
+      "operator": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+      "operatorIndex": 10,
+      "role": "AGENT_OPERATOR",
+      "roleHash": "0x9c09585aad1d456c4c2a325ed7b2fcab1e9b0e0ad5e3c22cf0b76641b1c7a89c",
+      "timelockSec": 86400,
+      "allowed": [
+        {
+          "signature": "submitStage(uint256,uint256,bytes32)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x6caf6868",
+          "operationType": "0x115eb21b8fd4873c29a471de309bdb6019d814656e60dbb9ddb78c02fa4aff47"
+        },
+        {
+          "signature": "approve(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0xb759f954",
+          "operationType": "0x5219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c"
+        },
+        {
+          "signature": "dispute(uint256)",
+          "target": "0x0a9f15dD01430aEcC30ac51e0517962766d5EE16",
+          "selector": "0x86d6282c",
+          "operationType": "0xaa3e7753612a3dd1dbfdb2376615fb545965aef464b7ea4805d841472876245c"
+        }
+      ],
+      "held": [
+        {
+          "signature": "transfer(address,uint256)",
+          "target": "0xCC66Aa66328d11Ed170c5EA687ef2ba0aEd3fcB3",
           "selector": "0xa9059cbb",
           "operationType": "0xe24d44a191ef8d85246f55e6af92a50eac5a8eebeb30d6037150b06f93bb12e5"
         }

@@ -56,13 +56,17 @@ contract ResolverStaking is Ownable {
         escrow = e;
     }
 
+    /// Stake or top up after a slash back to STAKE.
     function stake() external {
-        require(stakeOf[msg.sender] == 0, "staked");
-        plat.transferFrom(msg.sender, address(this), STAKE);
+        uint256 need = STAKE - stakeOf[msg.sender];
+        require(need > 0, "staked");
+        plat.transferFrom(msg.sender, address(this), need);
         stakeOf[msg.sender] = STAKE;
-        stakers.push(msg.sender);
-        _idx[msg.sender] = stakers.length;
-        emit Staked(msg.sender, STAKE);
+        if (_idx[msg.sender] == 0) {
+            stakers.push(msg.sender);
+            _idx[msg.sender] = stakers.length;
+        }
+        emit Staked(msg.sender, need);
     }
 
     /// ponytail: no timelock here; Bloxchain resolver wallet holds unstake behind its own timelock.

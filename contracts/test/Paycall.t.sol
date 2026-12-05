@@ -279,6 +279,15 @@ contract PaycallTest is Test, Deployer {
         assertEq(d.staking.stakerCount(), 2); // below min -> inactive
         assertEq(d.plat.balanceOf(assigned[0]), 25 ether);
         assertEq(d.plat.balanceOf(assigned[1]), 25 ether);
+
+        // slashed resolver tops up 50 -> active again
+        d.plat.mint(assigned[2], 50 ether);
+        vm.startPrank(assigned[2]);
+        d.plat.approve(address(d.staking), 50 ether);
+        d.staking.stake();
+        vm.stopPrank();
+        assertEq(d.staking.stakeOf(assigned[2]), 100 ether);
+        assertEq(d.staking.stakerCount(), 3);
     }
 
     // ---------------- registry / ENS ----------------

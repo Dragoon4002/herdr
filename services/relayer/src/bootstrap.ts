@@ -136,9 +136,12 @@ const only = process.argv.slice(2);
 
 for (const s of SPECS.filter((x) => !only.length || only.includes(x.name))) {
   const prev = out.accounts[s.name];
-  if (prev && (await client.getCode({ address: prev.address }))) { console.log(`skip ${s.name} (${prev.address})`); continue; }
-  console.log(`${s.name}:`);
   const ownerKey = hdKey(s.ownerIdx).key;
+  // code alone isn't proof: forked Sepolia may hold someone else's clone at a stale address
+  const ownedByUs = prev && (await client.getCode({ address: prev.address })) &&
+    (await client.readContract({ address: prev.address, abi: parseAbi(['function owner() view returns (address)']), functionName: 'owner' }).catch(() => null)) === privateKeyToAccount(ownerKey).address;
+  if (ownedByUs) { console.log(`skip ${s.name} (${prev.address})`); continue; }
+  console.log(`${s.name}:`);
   const op = s.operatorIdx === undefined ? undefined : hdKey(s.operatorIdx);
   const address = await mint(s, ownerKey);
   await configure(s, address, ownerKey, op?.address);
