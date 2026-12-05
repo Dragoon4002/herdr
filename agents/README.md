@@ -1,6 +1,6 @@
-# agents + orchestrator
+# agents
 
-TS/bun (A2A JS SDK v1.0 + `@bloxchain/sdk` both TS). Workers/resolvers are Mastra agents (`@mastra/core`, Anthropic via `@ai-sdk/anthropic`); A2A served by Hono (Mastra's A2A server uses other paths, so we keep ours). One package here; `services/orchestrator/server.ts` imports `agents/lib.ts`.
+TS/bun (A2A JS SDK v1.0 + `@bloxchain/sdk` both TS). Workers/resolvers are Mastra agents (`@mastra/core`, Anthropic via `@ai-sdk/anthropic`); A2A served by Hono (Mastra's A2A server uses other paths, so we keep ours). Orchestrator is Go (`services/cmd/orchestrator`, ADK Go).
 
 ```sh
 cd agents && bun install
@@ -13,11 +13,11 @@ No `ANTHROPIC_API_KEY` -> deterministic stub LLM outputs (flow still runs end to
 
 | File | What |
 |---|---|
-| `lib.ts` | chain clients + Foundry ABIs, ENS live lookup (ENSRegistry.resolver -> text), A2A serve/send, Claude call, `relay()` meta-tx |
+| `lib.ts` | chain clients + Foundry ABIs, ENS live lookup (ENSRegistry.resolver -> text), A2A serve/send, Mastra model, `relay()` meta-tx |
 | `seed.ts` | idempotent: register 3 agents + 3 resolvers (ENS names, a2a records), resolvers stake 100 PLAT |
 | `demo/agent.ts` | `ROLE=researcher\|analyst\|writer` worker; tools `fetch_url`, `submit_stage` |
 | `resolver/resolver.ts` | `INDEX=1..3`, `OFFLINE=1` never rules (slashed); tools `read_evidence`, `submit_ruling` |
-| `../services/orchestrator/server.ts` | planner, assignments, judge, `setPlan`/`proposeSplit` |
+| `../services/cmd/orchestrator` | Go/ADK: planner, assignments, judge, `setPlan`/`proposeSplit` |
 
 ## Flow
 1. `POST /run {taskId, spec}` (must hash to onchain `spec`; API `POST /tasks/:id/run` forwards it). Claude plans 1 stage per agent (stage i = `agents[i]`), `setPlan(planHash)`, writes orchestrator card URL to `task-<id>.tasks.<parent>` `a2a`, sends `task_ready` to stage-0 agent (resolved via its ENS `a2a`).

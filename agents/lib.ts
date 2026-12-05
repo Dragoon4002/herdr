@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import Anthropic from "@anthropic-ai/sdk";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import {
   createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, keccak256,
@@ -37,7 +36,6 @@ export const C = {
 type Ct = (typeof C)[keyof typeof C];
 export const PARENT: string = env.ENS_PARENT_NAME || dep.ensParent || "paycall.eth";
 export const hash = (s: string) => keccak256(toHex(s));
-export const TASK_STATES = ["None", "Funded", "Planned", "InProgress", "Delivered", "SplitProposed", "Settled", "Disputed", "Resolved"];
 
 /** Weights -> n non-negative bps summing to 10_000 (dust to last; all-zero -> even). */
 export function bps(v: number[], n = v.length): number[] {
@@ -166,19 +164,8 @@ export function serve(port: number, name: string, description: string, skills: s
       return c.json({ jsonrpc: "2.0", id: body.id ?? null, error: JsonRpcTransportHandler.mapToJSONRPCError(e) });
     }
   });
-  // ponytail: express-style (req, res) routes only for the TS orchestrator; delete once its Go rewrite lands
-  type Res = { status(n: number): Res; json(b: unknown): Res };
-  const route = (m: "get" | "post") => (path: string, h: (req: { body: any; params: Record<string, string> }, res: Res) => unknown) =>
-    app[m](path, async (c) => {
-      const body = m === "post" ? await c.req.json().catch(() => ({})) : undefined;
-      let status = 200;
-      return new Promise<Response>((done) => {
-        const res: Res = { status: (n) => ((status = n), res), json: (b) => (done(Response.json(b, { status })), res) };
-        Promise.resolve(h({ body, params: c.req.param() }, res)).catch((e) => done(Response.json({ error: String(e) }, { status: 500 })));
-      });
-    });
   const server = Bun.serve({ port, fetch: app.fetch });
-  return { app: { get: route("get"), post: route("post") }, server, cardUrl: cardUrlFor(port) };
+  return { server, cardUrl: cardUrlFor(port) };
 }
 
 export async function a2a(cardUrl: string, data: unknown): Promise<any> {
@@ -194,27 +181,8 @@ export async function a2aName(name: string, data: unknown) {
 }
 
 const MODEL = env.LLM_MODEL || "claude-opus-5-5";
-const llm = env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ? new Anthropic() : null;
-if (!llm) console.warn("[llm] no ANTHROPIC_API_KEY: using stub outputs");
-export const hasLLM = llm !== null;
-/** AI SDK model for Mastra agents; only called when `hasLLM`. */
+export const hasLLM = !!(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
+if (!hasLLM) console.warn("[llm] no ANTHROPIC_API_KEY: using stub outputs");
 export const model = createAnthropic(env.ANTHROPIC_API_KEY ? { apiKey: env.ANTHROPIC_API_KEY } : { authToken: env.ANTHROPIC_AUTH_TOKEN })(MODEL);
-
-/** `schema` -> parsed structured output. No key -> `stub`. */
-export async function claude<T = string>(system: string, prompt: string, schema: object | null, stub: T): Promise<T> {
-  if (!llm) return stub;
-  const r = await llm.beta.messages.create({
-    model: MODEL,
-    max_tokens: 16000,
-    // refusal -> server reroutes to a fallback model
-    ...(/opus-5|fable|sonnet-5-5/.test(MODEL) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
-    system,
-    messages: [{ role: "user", content: prompt }],
-    ...(schema && { output_config: { format: { type: "json_schema", schema } } }),
-  } as any);
-  if (r.stop_reason === "refusal") throw new Error("llm refused");
-  const text = r.content.flatMap((b: any) => (b.type === "text" ? [b.text] : [])).join("");
-  return (schema ? JSON.parse(text) : text) as T;
-}
 
 export const log = (who: string, ...a: unknown[]) => console.log(`[${new Date().toISOString().slice(11, 19)} ${who}]`, ...a);
