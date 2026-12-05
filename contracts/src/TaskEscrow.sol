@@ -6,11 +6,8 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "@uniswap/v4-core/src/interfaces/callback/IUnlockCallback.sol";
-import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
-import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
-import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {AgentRegistry} from "./AgentRegistry.sol";
 import {PoolLib} from "./PoolLib.sol";
 
@@ -252,7 +249,7 @@ contract TaskEscrow is Ownable, IUnlockCallback {
             uint256 pay = share * AGENT_BPS / 10_000;
             uint256 buy = share * BUYBACK_BPS / 10_000;
             usdc.transfer(ag.wallet, pay);
-            if (buy > 0) _buybackToPOL(id, ag.token, ag.wallet, buy);
+            if (buy > 0) PoolLib.buybackToPOL(poolManager, ag.token, address(usdc), hook, ag.wallet, buy, abi.encode(id));
             emit Payout(id, t.agents[i], ag.wallet, pay, buy);
             swapIn += buy;
             platTotal += share * PLAT_BPS / 10_000;
@@ -260,33 +257,13 @@ contract TaskEscrow is Ownable, IUnlockCallback {
         }
         if (platTotal > 0) {
             PoolKey memory k = PoolLib.keyFor(plat, address(usdc), hook);
-            uint256 out = _swapUsdcIn(id, k, platTotal);
+            uint256 out = PoolLib.swapUsdcIn(poolManager, k, address(usdc), platTotal, abi.encode(id));
             poolManager.take(Currency.wrap(plat), owner(), out);
             swapIn += platTotal;
         }
         PoolLib.pay(poolManager, Currency.wrap(address(usdc)), swapIn);
         usdc.transfer(address(staking), t.bounty - paid - swapIn); // reward pool + dust
         return "";
-    }
-
-    /// Swap USDC->agent token at zero fee, lock tokens as single-sided POL, dust -> agent wallet.
-    function _buybackToPOL(uint256 id, address token, address wallet, uint256 usdcIn) internal {
-        PoolKey memory k = PoolLib.keyFor(token, address(usdc), hook);
-        uint256 out = _swapUsdcIn(id, k, usdcIn);
-        bool tokenIs0 = token < address(usdc);
-        BalanceDelta d = PoolLib.addSingleSided(poolManager, k, tokenIs0, out);
-        uint256 used = uint256(uint128(-(tokenIs0 ? d.amount0() : d.amount1())));
-        if (out > used) poolManager.take(Currency.wrap(token), wallet, out - used);
-    }
-
-    function _swapUsdcIn(uint256 id, PoolKey memory k, uint256 amountIn) internal returns (uint256 out) {
-        bool usdcIs0 = Currency.unwrap(k.currency0) == address(usdc);
-        BalanceDelta d = poolManager.swap(
-            k,
-            SwapParams(usdcIs0, -int256(amountIn), usdcIs0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1),
-            abi.encode(id)
-        );
-        out = uint256(uint128(usdcIs0 ? d.amount1() : d.amount0()));
     }
 
     function _partyMask(Task storage t, address who) internal view returns (uint32 mask) {

@@ -12,6 +12,7 @@ import {AgentTokenFactory} from "../src/AgentTokenFactory.sol";
 import {AgentRegistry, EnsV2} from "../src/AgentRegistry.sol";
 import {TaskEscrow, IStaking} from "../src/TaskEscrow.sol";
 import {ResolverStaking} from "../src/ResolverStaking.sol";
+import {Billing} from "../src/Billing.sol";
 
 /// Shared by tests (local PoolManager + mock ENS) and the anvil Sepolia-fork deploy.
 contract Deployer {
@@ -30,6 +31,7 @@ contract Deployer {
         AgentRegistry registry;
         TaskEscrow escrow;
         ResolverStaking staking;
+        Billing billing;
     }
 
     function _deployCore(
@@ -39,6 +41,7 @@ contract Deployer {
         string memory platSymbol,
         address owner,
         address orchestrator,
+        address biller,
         address create2Deployer,
         uint256 approvalWindow,
         uint256 rulingWindow
@@ -59,7 +62,11 @@ contract Deployer {
             pm, address(d.usdc), address(d.plat), address(d.hook), d.registry, IStaking(address(d.staking)), orchestrator, owner, approvalWindow
         );
 
-        d.hook.setup(address(d.registry), address(d.escrow), address(d.factory), address(d.staking), address(d.usdc));
+        d.billing = new Billing(pm, address(d.usdc), address(d.hook), d.registry, biller, owner);
+
+        d.hook.setup(
+            address(d.registry), address(d.escrow), address(d.billing), address(d.factory), address(d.staking), address(d.usdc)
+        );
         d.factory.setRegistry(address(d.registry));
         d.staking.setEscrow(address(d.escrow));
     }
@@ -93,14 +100,17 @@ contract Deploy is Script, Deployer {
         EnsV2 memory ens = EnsV2(V2_FACTORY, V2_USER_REGISTRY, V2_RESOLVER, V2_ETH_REGISTRY);
         string memory parentLabel = vm.split(parent, ".")[0];
 
+        string memory mnemonic = vm.envOr("MNEMONIC", string("test test test test test test test test test test test junk"));
+        // MNEMONIC index 17: first free after operators 10-16
+        address biller = vm.envOr("BILLER_ADDRESS", vm.addr(vm.deriveKey(mnemonic, 17)));
+
         vm.startBroadcast(pk);
         D memory d = _deployCore(
-            IPoolManager(pmAddr), ens, parentLabel, platSymbol, deployer, orchestrator, CREATE2,
+            IPoolManager(pmAddr), ens, parentLabel, platSymbol, deployer, orchestrator, biller, CREATE2,
             vm.envOr("APPROVAL_WINDOW", uint256(1 days)), vm.envOr("RULING_WINDOW", uint256(1 days))
         );
         if (orchestrator != deployer) d.registry.setWriter(orchestrator, true);
         _finish(d);
-        string memory mnemonic = vm.envOr("MNEMONIC", string("test test test test test test test test test test test junk"));
         for (uint32 i; i < 10; i++) {
             address a = vm.addr(vm.deriveKey(mnemonic, i));
             d.usdc.mint(a, 1_000_000e6);
@@ -121,6 +131,8 @@ contract Deploy is Script, Deployer {
         vm.serializeAddress(k, "hook", address(d.hook));
         vm.serializeAddress(k, "escrow", address(d.escrow));
         vm.serializeAddress(k, "staking", address(d.staking));
+        vm.serializeAddress(k, "billing", address(d.billing));
+        vm.serializeAddress(k, "biller", d.billing.biller());
         vm.serializeAddress(k, "poolManager", address(d.pm));
         vm.serializeAddress(k, "universalResolver", V2_UNIVERSAL_RESOLVER);
         vm.serializeAddress(k, "ensEthRegistry", d.registry.ethRegistry());

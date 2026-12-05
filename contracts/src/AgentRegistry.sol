@@ -83,12 +83,14 @@ contract AgentRegistry is Ownable {
     mapping(bytes32 => uint256) public agentOfNode;
     mapping(uint256 => mapping(address => bool)) internal _operators;
     mapping(address => bytes32) public resolverNode;
+    mapping(uint256 => uint256) public pricePerHour; // USDC 6dp; Billing reads it at session open
 
     event AgentRegistered(uint256 indexed id, string label, bytes32 node, address owner, address wallet, address token, bytes32 poolId);
     event ResolverRegistered(address indexed wallet, string label, bytes32 node);
     event TaskNamed(uint256 indexed taskId, bytes32 node);
     event OperatorSet(uint256 indexed id, address indexed operator, bool enabled);
     event ReputationSet(uint256 indexed id, uint8 reputation);
+    event PriceSet(uint256 indexed id, uint256 pricePerHour);
 
     error Unauthorized();
     error Taken();
@@ -130,6 +132,42 @@ contract AgentRegistry is Ownable {
         string calldata a2a,
         string calldata skills
     ) external returns (uint256 id) {
+        return _register(label, symbol, wallet, runtime, a2a, skills);
+    }
+
+    /// distinct name, not an overload: go-ethereum renames overloads by ABI order
+    function registerHostedAgent(
+        string calldata label,
+        string calldata symbol,
+        address wallet,
+        address runtime,
+        string calldata a2a,
+        string calldata skills,
+        uint256 price
+    ) external returns (uint256 id) {
+        id = _register(label, symbol, wallet, runtime, a2a, skills);
+        _setPrice(id, price);
+    }
+
+    function setPrice(uint256 id, uint256 price) external {
+        if (msg.sender != _agents[id - 1].owner) revert Unauthorized();
+        _setPrice(id, price);
+    }
+
+    function _setPrice(uint256 id, uint256 price) internal {
+        pricePerHour[id] = price;
+        _setText(_agents[id - 1].node, "price.hour", price.toString());
+        emit PriceSet(id, price);
+    }
+
+    function _register(
+        string calldata label,
+        string calldata symbol,
+        address wallet,
+        address runtime,
+        string calldata a2a,
+        string calldata skills
+    ) internal returns (uint256 id) {
         bytes32 node = _sub(agentsNode, label);
         if (agentOfNode[node] != 0) revert Taken();
         address res = _newResolver(uint256(node));
@@ -154,8 +192,8 @@ contract AgentRegistry is Ownable {
         _setText(node, "status", "active");
         _setText(node, "version", "1");
         // EAC: owner + runtime may write only these keys, and only on this agent's resolver
-        string[4] memory keys = ["a2a", "skills", "version", "connectors"];
-        for (uint256 i; i < 4; i++) {
+        string[6] memory keys = ["a2a", "skills", "version", "connectors", "image", "env.hirer"];
+        for (uint256 i; i < 6; i++) {
             bytes memory setter = abi.encodeCall(IPermissionedResolver.setText, ("", keys[i], ""));
             IPermissionedResolver(res).grantSetterRoles(setter, msg.sender);
             if (runtime != msg.sender) IPermissionedResolver(res).grantSetterRoles(setter, runtime);
@@ -220,7 +258,7 @@ contract AgentRegistry is Ownable {
         return _sub(tasksNode, string.concat("task-", taskId.toString()));
     }
 
-    /// platform writes any key on any name; agents write a2a/skills/version/connectors straight to their resolver
+    /// platform writes any key on any name; agents write a2a/skills/version/connectors/image/env.hirer straight to their resolver
     function setText(bytes32 node, string calldata key, string calldata value) external {
         if (!writers[msg.sender] && msg.sender != owner()) revert Unauthorized();
         _setText(node, key, value);

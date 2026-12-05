@@ -16,6 +16,7 @@ import {Deployer} from "../script/Deploy.s.sol";
 import {AgentHook} from "../src/AgentHook.sol";
 import {AgentRegistry, EnsV2, Grant} from "../src/AgentRegistry.sol";
 import {TaskEscrow} from "../src/TaskEscrow.sol";
+import {Billing} from "../src/Billing.sol";
 
 /// ENSv2 stand-ins: factory deploys a fresh mock per proxy (impl 1 = registry, else resolver)
 contract MockV2Factory {
@@ -93,10 +94,11 @@ contract PaycallTest is Test, Deployer {
     address aliceRt = makeAddr("aliceRt");
     address bobRt = makeAddr("bobRt");
     address trader = makeAddr("trader");
+    address biller = makeAddr("biller");
 
     function setUp() public {
         EnsV2 memory ens = EnsV2(address(new MockV2Factory()), address(1), address(2), address(3));
-        d = _deployCore(new PoolManager(address(this)), ens, "paycall", "PLAT", address(this), orch, address(this), 1 days, 1 days);
+        d = _deployCore(new PoolManager(address(this)), ens, "paycall", "PLAT", address(this), orch, biller, address(this), 1 days, 1 days);
         _finish(d);
         router = new PoolSwapTest(d.pm);
 
@@ -352,5 +354,168 @@ contract PaycallTest is Test, Deployer {
         vm.prank(aliceRt);
         vm.expectRevert(AgentRegistry.Unauthorized.selector);
         d.registry.setText(node, "a2a", "http://x");
+    }
+
+    address hirer = makeAddr("hirer");
+
+    function _open(uint32 maxHours) internal returns (uint256 id) {
+        vm.prank(alice);
+        d.registry.setPrice(1, 2e6);
+        d.usdc.mint(hirer, 100e6);
+        vm.startPrank(hirer);
+        d.usdc.approve(address(d.billing), type(uint256).max);
+        id = d.billing.open(1, maxHours);
+        vm.stopPrank();
+    }
+
+    function _charge(uint256 id) internal returns (uint256) {
+        vm.prank(biller);
+        return d.billing.charge(id);
+    }
+
+    function test_HostedAgentPriceAndRecords() public {
+        address carol = makeAddr("carol");
+        address carolRt = makeAddr("carolRt");
+        vm.prank(carol);
+        uint256 id = d.registry.registerHostedAgent("analyst", "ANLS", makeAddr("carolW"), carolRt, "http://a", "analysis", 3e6);
+        assertEq(d.registry.pricePerHour(id), 3e6);
+        bytes32 node = d.registry.agent(id).node;
+        assertEq(_text(node, "price.hour"), "3000000");
+
+        vm.prank(carolRt);
+        vm.expectRevert(AgentRegistry.Unauthorized.selector);
+        d.registry.setPrice(id, 1);
+        vm.prank(carol);
+        d.registry.setPrice(id, 4e6);
+        assertEq(_text(node, "price.hour"), "4000000");
+
+        MockResolver res = MockResolver(d.registry.resolverOf(node));
+        bytes memory dns = d.registry.dnsOf(node);
+        vm.prank(carolRt);
+        res.setText(dns, "image", "paycall/analyst:dev");
+        vm.prank(carol);
+        res.setText(dns, "env.hirer", "NOTION_TOKEN");
+        assertEq(res.text(dns, "image"), "paycall/analyst:dev");
+        assertEq(res.text(dns, "env.hirer"), "NOTION_TOKEN");
+        vm.prank(carolRt);
+        vm.expectRevert(bytes("EACUnauthorizedAccountRoles"));
+        res.setText(dns, "price.hour", "1"); // onchain price is the source of truth
+    }
+
+    function test_BillingOpenEscrows() public {
+        uint256 id = _open(3);
+        assertEq(d.usdc.balanceOf(address(d.billing)), 6e6);
+        assertEq(d.usdc.balanceOf(hirer), 94e6);
+        Billing.Session memory s = d.billing.getSession(id);
+        assertEq(s.hirer, hirer);
+        assertEq(s.price, 2e6);
+        assertEq(s.escrowed, 6e6);
+
+        vm.prank(hirer);
+        vm.expectRevert(bytes("args"));
+        d.billing.open(2, 1); // agent 2 has no price
+    }
+
+    function test_BillingChargeOnlyBiller() public {
+        uint256 id = _open(3);
+        vm.warp(block.timestamp + 1);
+        vm.prank(hirer);
+        vm.expectRevert(Billing.Unauthorized.selector);
+        d.billing.charge(id);
+    }
+
+    function test_BillingChargeCapsAtElapsedAndEscrow() public {
+        uint256 id = _open(3);
+        assertEq(_charge(id), 0); // 0s elapsed
+        vm.warp(block.timestamp + 1);
+        assertEq(_charge(id), 2e6); // hour 1 billed on start
+        vm.warp(block.timestamp + 30 minutes);
+        assertEq(_charge(id), 0); // same hour
+        vm.warp(block.timestamp + 1 hours);
+        assertEq(_charge(id), 2e6); // hour 2
+        vm.warp(block.timestamp + 10 hours);
+        assertEq(_charge(id), 2e6); // capped at escrow
+        assertEq(_charge(id), 0);
+        assertEq(d.billing.getSession(id).charged, 6e6);
+    }
+
+    function test_BillingSplitAndBuyback() public {
+        uint256 id = _open(3);
+        vm.warp(block.timestamp + 2 hours);
+        uint256 treasury = d.usdc.balanceOf(address(this));
+        vm.recordLogs();
+        assertEq(_charge(id), 4e6);
+        assertEq(d.usdc.balanceOf(aliceW), 3.2e6); // 80%
+        assertEq(d.usdc.balanceOf(address(this)) - treasury, 0.2e6); // 5%
+        assertEq(d.usdc.balanceOf(address(d.billing)), 2e6); // rest of escrow only
+        assertEq(IERC20(_token(1)).balanceOf(address(d.billing)), 0); // bought tokens locked as POL
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bool charged;
+        bool buyback;
+        bool pol;
+        for (uint256 i; i < logs.length; i++) {
+            bytes32 t = logs[i].topics[0];
+            if (t == Billing.Charged.selector) {
+                (uint256 amt, uint256 pay, uint256 buy, uint256 prot) = abi.decode(logs[i].data, (uint256, uint256, uint256, uint256));
+                assertEq(amt, pay + buy + prot);
+                assertEq(buy, 0.6e6); // 15%
+                charged = true;
+            }
+            if (t == AgentHook.SessionBuyback.selector) {
+                assertEq(uint256(logs[i].topics[1]), id);
+                assertEq(uint256(logs[i].topics[2]), 1);
+                buyback = true;
+            }
+            if (t == AgentHook.POLAdded.selector) {
+                assertEq(address(uint160(uint256(logs[i].topics[2]))), address(d.billing));
+                pol = true;
+            }
+            assertTrue(t != AgentHook.Buyback.selector); // task event stays task-only
+        }
+        assertTrue(charged && buyback && pol);
+
+        PoolKey memory k = _key(1);
+        vm.prank(address(d.pm));
+        vm.expectRevert(AgentHook.POLLocked.selector);
+        d.hook.beforeRemoveLiquidity(address(d.billing), k, ModifyLiquidityParams(0, 60, -1, 0), "");
+    }
+
+    function test_BillingCloseRefunds() public {
+        uint256 id = _open(3);
+        vm.warp(block.timestamp + 1);
+        vm.prank(biller);
+        d.billing.close(id);
+        assertEq(d.usdc.balanceOf(hirer), 98e6); // 1 hour billed, 2 refunded
+        assertEq(d.usdc.balanceOf(address(d.billing)), 0);
+        assertTrue(d.billing.getSession(id).closed);
+        vm.prank(biller);
+        vm.expectRevert(Billing.Closed.selector);
+        d.billing.charge(id);
+    }
+
+    function test_BillingHirerCloseOnlyAfterMaxHours() public {
+        uint256 id = _open(3);
+        vm.warp(block.timestamp + 3 hours - 1);
+        vm.prank(hirer);
+        vm.expectRevert(Billing.Unauthorized.selector);
+        d.billing.close(id);
+        vm.prank(trader);
+        vm.expectRevert(Billing.Unauthorized.selector);
+        d.billing.close(id);
+        vm.warp(block.timestamp + 1);
+        vm.prank(hirer);
+        d.billing.close(id);
+        assertEq(d.billing.getSession(id).charged, 6e6);
+        assertEq(d.usdc.balanceOf(hirer), 94e6);
+    }
+
+    function test_BillingPriceFrozenAtOpen() public {
+        uint256 id = _open(3);
+        vm.prank(alice);
+        d.registry.setPrice(1, 5e6);
+        vm.warp(block.timestamp + 1);
+        assertEq(_charge(id), 2e6);
+        assertEq(d.billing.getSession(id).price, 2e6);
     }
 }
