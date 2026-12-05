@@ -122,7 +122,7 @@ async function configure(s: Spec, account: Address, ownerKey: Hex, operator?: Ad
 
 const ERC20 = parseAbi(['function mint(address,uint256)']);
 async function fund(s: Spec, account: Address) {
-  const deployer = wallet(hdKey(0).key);
+  const deployer = wallet((process.env.DEPLOYER_KEY || hdKey(0).key) as Hex);
   const send = (token: Address, amt: bigint) => deployer.sendTransaction({
     account: deployer.account!, chain, to: token, data: encodeFunctionData({ abi: ERC20, functionName: 'mint', args: [account, amt] }),
   }).then((h) => client.waitForTransactionReceipt({ hash: h }));

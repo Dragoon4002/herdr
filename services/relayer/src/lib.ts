@@ -1,9 +1,9 @@
 // Shared: clients, keys, deployments, meta-tx signing + broadcast.
-import { createPublicClient, createWalletClient, defineChain, http, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
+import { createPublicClient, createWalletClient, decodeErrorResult, defineChain, http, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
 import {
-  GuardController, MetaTransactionSigner, RuntimeRBAC, TxAction, getOfficialAddress, getOfficialBasicMint, metaTxDeadlineFor,
+  ALL_ERROR_ABI, GuardController, MetaTransactionSigner, RuntimeRBAC, TxAction, getOfficialAddress, getOfficialBasicMint, metaTxDeadlineFor,
   readInnerOutcomes, resolveOfficialNetwork, type MetaTransaction, type OfficialAddressesFile,
 } from '@bloxchain/sdk';
 
@@ -76,5 +76,17 @@ export async function broadcast(account: Address, metaTx: MetaTransaction, kind:
     : await gc.requestAndApproveExecution(metaTx, opts);
   const receipt = await res.wait();
   const inner = readInnerOutcomes(receipt).map((o) => ({ txId: o.txId, status: o.statusName }));
-  return { hash: res.hash as Hex, status: receipt.status as string, inner };
+  return { hash: res.hash as Hex, status: receipt.status as string, inner, error: receipt.status === 'reverted' ? await revertReason(res.hash) : undefined };
+}
+
+// replay reverted tx at parent block, decode Bloxchain custom error
+async function revertReason(hash: Hex) {
+  const tx = await client.getTransaction({ hash });
+  try {
+    await client.call({ account: tx.from, to: tx.to!, data: tx.input, gas: tx.gas, blockNumber: tx.blockNumber! - 1n });
+  } catch (e) {
+    const data = (e as any).walk?.((x: any) => typeof x?.data === 'string')?.data as Hex | undefined;
+    try { const d = decodeErrorResult({ abi: ALL_ERROR_ABI, data: data! }); return `${d.errorName}(${(d.args ?? []).join(',')})`; } catch { return data ?? 'reverted'; }
+  }
+  return 'reverted';
 }
