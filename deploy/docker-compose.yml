@@ -37,22 +37,22 @@ services:
 
   orchestrator:
     <<: *go-service
-    build: { context: .., dockerfile: deploy/Dockerfile.go, args: { SERVICE: orchestrator } }
+    build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: orchestrator } }
     environment: { <<: *go-env, PORT: "8081" }
 
   marketdata:
     <<: *go-service
-    build: { context: .., dockerfile: deploy/Dockerfile.go, args: { SERVICE: marketdata } }
+    build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: marketdata } }
     environment: { <<: *go-env, PORT: "8082" }
 
   strategy:
     <<: *go-service
-    build: { context: .., dockerfile: deploy/Dockerfile.go, args: { SERVICE: strategy } }
+    build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: strategy } }
     environment: { <<: *go-env, PORT: "8083" }
 
   executor:
     <<: *go-service
-    build: { context: .., dockerfile: deploy/Dockerfile.go, args: { SERVICE: executor } }
+    build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: executor } }
     environment: { <<: *go-env, PORT: "8084" }
 
   caddy:
