@@ -293,10 +293,10 @@ export const useAssociateTokens = () =>
 export const useConnectTelegram = () =>
   useMutation({ mutationFn: (bot_token: string) => api<{ chat_id: string; test_sent: boolean }>("orchestrator", "/integrations/telegram", { body: { bot_token } }) });
 
-export const useLogin = () => useMutation({ mutationFn: (passphrase: string) => api<{ ok: boolean }>("orchestrator", "/auth/login", { body: { passphrase } }) });
+export const useLogin = () => useMutation({ mutationFn: (passphrase: string) => api<void>("orchestrator", "/auth/login", { body: { passphrase } }) });
 
 export const useSetupPassphrase = () =>
-  useMutation({ mutationFn: (body: { passphrase: string; setup_code: string }) => api<{ ok: boolean }>("orchestrator", "/auth/setup", { body }) });
+  useMutation({ mutationFn: (body: { passphrase: string; setup_code: string }) => api<void>("orchestrator", "/auth/setup", { body }) });
 
 export function useAuthStatus() {
   return useQuery({ queryKey: ["auth-status"], queryFn: ({ signal }) => api<AuthStatus>("orchestrator", "/auth/status", { signal }) });
@@ -305,7 +305,7 @@ export function useAuthStatus() {
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<{ ok: boolean }>("orchestrator", "/auth/logout", { body: {} }),
+    mutationFn: () => api<void>("orchestrator", "/auth/logout", { body: {} }),
     onSuccess: () => qc.clear(),
   });
 }

@@ -250,18 +250,18 @@ export const handlers = [
     if (passphrase.length < MIN_PASSPHRASE) return err(422, "weak_passphrase", `Use at least ${MIN_PASSPHRASE} characters.`);
     db.setupRequired = false;
     localStorage.setItem(MOCK_SESSION_KEY, "1");
-    return HttpResponse.json({ ok: true });
+    return new HttpResponse(null, { status: 204 });
   }),
   http.post(api("/orchestrator/auth/login"), async ({ request }) => {
     const { passphrase } = (await request.json()) as { passphrase: string };
     await sleep(400);
     if (passphrase.length < MIN_PASSPHRASE) return err(401, "bad_passphrase", "That passphrase didn’t match. Check caps lock and try again.");
     localStorage.setItem(MOCK_SESSION_KEY, "1");
-    return HttpResponse.json({ ok: true });
+    return new HttpResponse(null, { status: 204 });
   }),
   http.post(api("/orchestrator/auth/logout"), () => {
     localStorage.setItem(MOCK_SESSION_KEY, "0");
-    return HttpResponse.json({ ok: true });
+    return new HttpResponse(null, { status: 204 });
   }),
   http.get(api("/marketdata/sodax/tokens"), ({ request }) => {
     const kind = new URL(request.url).searchParams.get("kind");

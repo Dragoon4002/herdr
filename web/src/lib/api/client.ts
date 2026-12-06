@@ -40,7 +40,8 @@ export async function api<T>(service: Service, path: string, opts: RequestOption
     signal: opts.signal,
   });
   if (!res.ok) throw await toApiError(res);
-  return (await res.json()) as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export async function apiStream(service: Service, path: string, opts: RequestOptions = {}): Promise<Response> {
