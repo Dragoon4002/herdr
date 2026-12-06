@@ -160,16 +160,16 @@ func (m *guarded) complete(ctx context.Context, req *model.LLMRequest) (*model.L
 	strict := responseSchema(req) != nil && !m.gw.knownNonStrict(key)
 	resp, err := m.provider.complete(ctx, req, strict)
 	switch {
-	case isGenerationFailure(err):
-		return m.provider.complete(ctx, req, strict)
-	case strict && isSchemaRejection(err):
+	case strict && (isSchemaRejection(err) || isGenerationFailure(err)):
 		m.gw.nonStrict.Store(key, m.gw.now())
+		return m.provider.complete(ctx, req, false)
+	case isGenerationFailure(err):
 		return m.provider.complete(ctx, req, false)
 	}
 	return resp, err
 }
 
-// Groq rejects a sampled answer that missed the schema with a 400; the next sample usually fits.
+// Groq 400s a sampled answer that missed the format; JSON mode plus our own schema check is more forgiving.
 func isGenerationFailure(err error) bool {
 	code, body := apiError(err)
 	return code == http.StatusBadRequest && (strings.Contains(body, "json_validate_failed") || strings.Contains(body, "failed_generation"))
