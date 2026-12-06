@@ -86,6 +86,27 @@ export interface Forecast {
   latency_ms: number;
 }
 
+export type ForecastBackend = "builtin_cpu" | "builtin_gpu" | "native" | "remote" | "off";
+export type ForecastPreset = "fast" | "balanced" | "precise" | "custom";
+
+export interface ForecastSettings {
+  backend: ForecastBackend;
+  url: string;
+  token_set: boolean;
+  preset: ForecastPreset;
+  paths: number;
+  max_context: number;
+  watchlist: string[];
+  tf: string;
+}
+
+export interface ForecastTest {
+  reachable: boolean;
+  device: string;
+  latency_ms: number;
+  p_up: number;
+}
+
 export interface PaperStats {
   days: number;
   trades: number;

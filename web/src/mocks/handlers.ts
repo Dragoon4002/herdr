@@ -4,6 +4,7 @@ import type {
   Approval,
   Backtest,
   ChatEvent,
+  ForecastSettings,
   DecisionSummary,
   HerdrEvent,
   Mode,
@@ -39,6 +40,7 @@ function freshDb() {
     backtests: new Map<string, number>(),
     nextId: 2000,
     demoScriptPlayed: false,
+    forecast: { backend: "builtin_cpu", url: "http://forecast:8090", token_set: false, preset: "balanced", paths: 30, max_context: 256, watchlist: ["HBAR", "NVDA", "SAUCE"], tf: "1h" } as ForecastSettings,
   };
 }
 
@@ -271,6 +273,14 @@ export const handlers = [
     }),
   ),
 
+  http.get(api("/forecast/forecast/latest"), ({ request }) => {
+    const asset = new URL(request.url).searchParams.get("asset") ?? "HBAR";
+    if (db.forecast.backend === "off") return err(503, "forecast_unavailable", "Forecasting is turned off in Settings.");
+    if (!db.forecast.watchlist.includes(asset)) return err(404, "not_ready", `${asset} is not precomputed`);
+    const last = F.PRICES[asset] ?? 1;
+    const f = (k: number) => (last * k).toPrecision(5);
+    return HttpResponse.json({ p_up: asset === "NVDA" ? 0.68 : 0.74, last: String(last), end_p5: f(0.955), end_p50: f(1.018), end_p95: f(1.071), low_p10: f(0.962), regime: "up", model: "Kronos-small", latency_ms: 0, as_of: new Date().toISOString(), stale: false });
+  }),
   http.post(api("/forecast/forecast"), async ({ request }) => {
     const body = (await request.json()) as { asset: string };
     const last = F.PRICES[body.asset] ?? 1;
@@ -460,6 +470,20 @@ export const handlers = [
   http.get(api("/orchestrator/llm/usage"), () =>
     HttpResponse.json({ rows: [{ connection: "OpenRouter", role: "deep", input_tokens: 182_400, output_tokens: 21_300, budget: 1_000_000 }, { connection: "OpenRouter", role: "quick", input_tokens: 96_000, output_tokens: 8_400, budget: 1_000_000 }] }),
   ),
+  http.get(api("/orchestrator/forecast/settings"), () => HttpResponse.json(db.forecast)),
+  http.put(api("/orchestrator/forecast/settings"), async ({ request }) => {
+    const { token, ...rest } = (await request.json()) as ForecastSettings & { token?: string };
+    if (rest.backend === "remote" && !/^https?:\/\//.test(rest.url)) return err(422, "invalid_url", "Enter the full URL, like http://gpu-box:8090.");
+    db.forecast = { ...rest, token_set: !!token || db.forecast.token_set };
+    return HttpResponse.json(db.forecast);
+  }),
+  http.post(api("/orchestrator/forecast/settings/test"), async () => {
+    const devices = { builtin_cpu: "cpu", builtin_gpu: "cuda:0 (RTX 4090)", native: "mps (Apple M3 Pro)", remote: "cuda:0 (A10G)", off: "none" } as const;
+    const perPath = { builtin_cpu: 42, builtin_gpu: 3, native: 9, remote: 5, off: 0 }[db.forecast.backend];
+    await sleep(Math.min(2500, 400 + perPath * db.forecast.paths * (db.forecast.max_context / 256) * 0.3));
+    if (db.forecast.backend === "off") return err(409, "forecast_off", "Forecasting is off. Pick a backend first.");
+    return HttpResponse.json({ reachable: true, device: devices[db.forecast.backend], latency_ms: Math.round(perPath * db.forecast.paths * (db.forecast.max_context / 256) + 120), p_up: 0.71 });
+  }),
   http.get(api("/orchestrator/agent-tokens"), () => HttpResponse.json({ tokens: db.tokens })),
   http.post(api("/orchestrator/agent-tokens"), async ({ request }) => {
     const body = (await request.json()) as { name: string; client: "claude-code" | "codex" | "opencode"; scopes: string[] };

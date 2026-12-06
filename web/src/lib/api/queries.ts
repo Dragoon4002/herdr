@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, ApiError } from "./client";
 import type {
   Action,
   AgentToken,
@@ -11,6 +11,8 @@ import type {
   Decision,
   Equity,
   Forecast,
+  ForecastSettings,
+  ForecastTest,
   FundingRow,
   GoLiveResult,
   HerdrEvent,
@@ -78,18 +80,38 @@ export function useHistory(asset: string, tf = "1h") {
   });
 }
 
+async function fetchForecast(history: History, signal: AbortSignal): Promise<Forecast> {
+  try {
+    return await api<Forecast>("forecast", `/forecast/latest${qs({ asset: history.asset, tf: history.tf })}`, { signal });
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 404)) throw err;
+    return api<Forecast>("forecast", "/forecast", {
+      signal,
+      body: { asset: history.asset, tf: history.tf, candles: history.candles.slice(-512), horizon: 24, temperature: 1.0, top_p: 0.9 },
+    });
+  }
+}
+
 export function useForecast(history: History | undefined) {
   return useQuery({
     queryKey: ["forecast", history?.asset, history?.candles.at(-1)?.ts],
     enabled: !!history?.candles.length,
     retry: false,
-    queryFn: ({ signal }) =>
-      api<Forecast>("forecast", "/forecast", {
-        signal,
-        body: { asset: history!.asset, tf: history!.tf, candles: history!.candles.slice(-512), horizon: 24, paths: 100, temperature: 1.0, top_p: 0.9 },
-      }),
+    queryFn: ({ signal }) => fetchForecast(history!, signal),
   });
 }
+
+export function useForecastSettings() {
+  return useQuery({ queryKey: ["forecast-settings"], queryFn: ({ signal }) => api<ForecastSettings>("orchestrator", "/forecast/settings", { signal }) });
+}
+
+export const useSaveForecastSettings = () =>
+  useInvalidating(
+    (body: Omit<ForecastSettings, "token_set"> & { token?: string }) => api<ForecastSettings>("orchestrator", "/forecast/settings", { method: "PUT", body }),
+    [["forecast-settings"], ["forecast"]],
+  );
+
+export const useTestForecast = () => useMutation({ mutationFn: () => api<ForecastTest>("orchestrator", "/forecast/settings/test", { body: {} }) });
 
 export function useFunding(symbol: string) {
   return useQuery({
