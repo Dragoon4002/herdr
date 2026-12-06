@@ -82,7 +82,7 @@ func TestDepthZeroWakeRunsPipelineAndActs(t *testing.T) {
 	if err := w.Handle(t.Context(), event(3, events.MonitorFired, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.reqs) != 1 || !r.reqs[0].Act || r.reqs[0].Source != "rule:7" || r.reqs[0].Asset != "HBAR" {
+	if len(r.reqs) != 1 || !r.reqs[0].Act || r.reqs[0].Source != "rule:monitor:7" || r.reqs[0].Asset != "HBAR" {
 		t.Fatalf("reqs %+v", r.reqs)
 	}
 }
@@ -133,6 +133,20 @@ func TestHoldBackoffNeverOverflows(t *testing.T) {
 	wait := b.state["HBAR"].until.Sub(now)
 	if wait != HOLD_BACKOFF_MAX {
 		t.Fatalf("wait %s want %s", wait, HOLD_BACKOFF_MAX)
+	}
+}
+
+func TestManualTriggerSkipsFilterAndBackoff(t *testing.T) {
+	w, r, inbox, _ := newWaker("Hold")
+	_ = w.Handle(t.Context(), event(1, events.MonitorFired, 0))
+	if _, err := w.Trigger(t.Context(), event(1, events.MonitorFired, 0), true); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.reqs) != 2 || !r.reqs[1].SkipFilter || !r.reqs[1].Act || r.reqs[1].CauseEventID != 1 || len(inbox.ids) != 0 {
+		t.Fatalf("reqs %+v inbox %v", r.reqs, inbox.ids)
+	}
+	if _, err := w.Trigger(t.Context(), event(2, events.OrderFilled, 1), true); !errors.Is(err, ErrNotWakeable) {
+		t.Fatalf("fill-caused event must never wake the committee, err %v", err)
 	}
 }
 

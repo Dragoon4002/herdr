@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,7 +21,22 @@ import (
 	"github.com/snehendu098/herdr/internal/vault"
 )
 
-const SHUTDOWN_GRACE = 10 * time.Second
+const (
+	SHUTDOWN_GRACE         = 10 * time.Second
+	DEFAULT_MCP_TOKEN_FILE = "/run/herdr/mcp.token"
+)
+
+// MCPToken is shared by executor and orchestrator; compose keygen writes it next to the master key.
+func MCPToken(env *config.Env) string {
+	if token := env.String("EXECUTOR_MCP_TOKEN", ""); token != "" {
+		return token
+	}
+	raw, err := os.ReadFile(env.String("HERDR_MCP_TOKEN_FILE", DEFAULT_MCP_TOKEN_FILE))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
 
 type Deps struct {
 	Env      *config.Env

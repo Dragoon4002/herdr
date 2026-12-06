@@ -20,7 +20,7 @@ services:
   keygen:
     image: alpine:3.22
     volumes: [herdr-keys:/keys]
-    command: ["sh", "-c", "[ -s /keys/master.key ] || (umask 077 && head -c 32 /dev/urandom > /keys/master.key); chown 65532:65532 /keys/master.key && chmod 0400 /keys/master.key"]
+    command: ["sh", "-c", "[ -s /keys/master.key ] || (umask 077 && head -c 32 /dev/urandom > /keys/master.key); [ -s /keys/mcp.token ] || (umask 077 && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /keys/mcp.token); chown 65532:65532 /keys/master.key /keys/mcp.token && chmod 0400 /keys/master.key /keys/mcp.token"]
 
   postgres:
     image: pgvector/pgvector:pg17
@@ -54,7 +54,7 @@ services:
       FORECAST_URL: ${FORECAST_URL:-http://forecast:8090}
       FORECAST_API_TOKEN: ${FORECAST_API_TOKEN:-}
       STRATEGY_URL: http://strategy:8083
-      EXECUTOR_MCP_URL: http://executor:8084/mcp
+      EXECUTOR_MCP_URL: http://executor:8085/mcp
       DEBATE_ROUNDS: ${DEBATE_ROUNDS:-2}
       FORECAST_P_UP_THRESHOLD: ${FORECAST_P_UP_THRESHOLD:-0.70}
       EMBED_BASE_URL: ${EMBED_BASE_URL:-}
@@ -68,6 +68,7 @@ services:
       <<: *go-env
       PORT: "8082"
       MARKET_ASSETS: ${MARKET_ASSETS:-HBAR,BTC,ETH}
+      STOCK_ASSETS: ${STOCK_ASSETS:-NVDA,AAPL,TSLA,SPY}
       SODAX_BASE_URL: ${SODAX_BASE_URL:-https://api.sodax.com}
       SODAX_RATE_LIMIT_PER_SEC: ${SODAX_RATE_LIMIT_PER_SEC:-5}
       SAUCERSWAP_API_URL: ${SAUCERSWAP_API_URL:-https://api.saucerswap.finance}

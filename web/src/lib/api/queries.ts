@@ -1,6 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { toDecision } from "@/lib/decision";
+import { toOrder } from "@/lib/orders";
 import { api } from "./client";
 import type {
   TelegramState,
@@ -13,7 +15,8 @@ import type {
   Approval,
   Backtest,
   DecisionSummary,
-  Decision,
+  DecisionWire,
+  HcsRecord,
   Forecast,
   ForecastSettings,
   ForecastTest,
@@ -21,13 +24,16 @@ import type {
   GoLiveResult,
   HerdrEvent,
   History,
+  LimitChange,
   Limits,
   LlmConnection,
-  LlmRoles,
+  LlmConnectionInput,
+  LlmRoleBinding,
   LlmTestResult,
   ModeState,
   NewsItem,
   Order,
+  OrderWire,
   Portfolio,
   Price,
   ProposeResult,
@@ -37,6 +43,7 @@ import type {
   TokenKind,
   ValidationError,
   Wallet,
+  WalletBackup,
 } from "./types";
 
 const qs = (params: Record<string, string | number | undefined>) => {
@@ -140,7 +147,7 @@ export function usePortfolio(mode?: string) {
 export function useOrders(status?: string) {
   return useQuery({
     queryKey: [...keys.orders, status],
-    queryFn: ({ signal }) => api<{ orders: Order[] }>("executor", `/orders${qs({ status })}`, { signal }).then((r) => r.orders),
+    queryFn: ({ signal }) => api<{ orders: OrderWire[] }>("executor", `/orders${qs({ status })}`, { signal }).then((r) => r.orders.map(toOrder)),
     refetchInterval: POLL_FAST,
   });
 }
@@ -169,7 +176,14 @@ export function useDecision(id: string) {
   return useQuery({
     queryKey: [...keys.decisions, "detail", id],
     enabled: !!id && id !== "_",
-    queryFn: ({ signal }) => api<Decision>("orchestrator", `/decisions/${id}`, { signal }),
+    queryFn: ({ signal }) => api<DecisionWire>("orchestrator", `/decisions/${id}`, { signal }).then(toDecision),
+  });
+}
+
+export function useHcsRecords(decisionId: number) {
+  return useQuery({
+    queryKey: [...keys.decisions, "hcs", decisionId],
+    queryFn: ({ signal }) => api<{ records: HcsRecord[] }>("executor", `/decisions/hcs${qs({ decision_id: decisionId })}`, { signal }).then((r) => r.records ?? []),
   });
 }
 
@@ -204,7 +218,10 @@ export function useLlmConnections() {
 }
 
 export function useLlmRoles() {
-  return useQuery({ queryKey: [...keys.llm, "roles"], queryFn: ({ signal }) => api<LlmRoles>("orchestrator", "/llm/roles", { signal }) });
+  return useQuery({
+    queryKey: [...keys.llm, "roles"],
+    queryFn: ({ signal }) => api<{ roles: LlmRoleBinding[] }>("orchestrator", "/llm/roles", { signal }).then((r) => r.roles),
+  });
 }
 
 export function useAgentTokens() {
@@ -242,9 +259,9 @@ export const useGoLive = () =>
 export const useBackToPaper = () => useInvalidating(() => api<GoLiveResult>("executor", "/mode", { body: { mode: "paper" } }), [keys.mode, keys.portfolio]);
 
 export const useChangeLimits = () =>
-  useInvalidating((changes: Record<string, string>) => api<Limits>("executor", "/limits", { body: { changes, by: "user" } }), [keys.limits]);
+  useInvalidating((changes: Record<string, string>) => api<{ applied: Record<string, string>; pending: LimitChange[] }>("executor", "/limits", { body: { changes, by: "user" } }), [keys.limits]);
 
-export const useConfirmLimit = () => useInvalidating((id: string) => api<Limits>("executor", `/limits/pending/${id}/confirm`, { body: {} }), [keys.limits]);
+export const useConfirmLimit = () => useInvalidating((id: number) => api<LimitChange>("executor", `/limits/pending/${id}/confirm`, { body: {} }), [keys.limits]);
 
 export const useDraftStrategy = () => useMutation({ mutationFn: (prompt: string) => api<StrategyDraft>("strategy", "/strategies/draft", { body: { prompt } }) });
 
@@ -260,12 +277,16 @@ export const useCreateStrategy = () =>
 export const useStopStrategy = () => useInvalidating((id: string) => api<Strategy>("strategy", `/strategies/${id}`, { method: "DELETE" }), [keys.strategies]);
 
 export const useAddLlmConnection = () =>
-  useInvalidating((body: { provider: string; base_url: string; api_key: string }) => api<LlmConnection>("orchestrator", "/llm/connections", { body }), [keys.llm]);
+  useInvalidating((body: LlmConnectionInput) => api<{ id: number }>("orchestrator", "/llm/connections", { body }), [keys.llm]);
 
 export const useTestLlmConnection = () =>
-  useInvalidating((id: string) => api<LlmTestResult>("orchestrator", `/llm/connections/${id}/test`, { body: {} }), [keys.llm]);
+  useMutation({ mutationFn: ({ id, model }: { id: number; model: string }) => api<LlmTestResult>("orchestrator", `/llm/connections/${id}/test`, { body: { model } }) });
 
-export const useSaveLlmRoles = () => useInvalidating((roles: LlmRoles) => api<LlmRoles>("orchestrator", "/llm/roles", { body: roles }), [keys.llm]);
+export const useSaveLlmRoles = () =>
+  useInvalidating(
+    (bindings: LlmRoleBinding[]) => Promise.all(bindings.map((body) => api<LlmRoleBinding>("orchestrator", "/llm/roles", { body }))),
+    [keys.llm],
+  );
 
 export const useCreateAgentToken = () =>
   useInvalidating((body: Pick<AgentToken, "name" | "client" | "scopes">) => api<AgentToken>("orchestrator", "/agent-tokens", { body }), [keys.agentTokens]);
@@ -277,7 +298,7 @@ export const useImportWallet = () =>
   useInvalidating((body: { private_key: string; passphrase: string }) => api<Wallet>("executor", "/wallet/import", { body }), [keys.wallet]);
 
 export const useGenerateWallet = () =>
-  useInvalidating((body: { passphrase: string }) => api<Wallet & { backup: string }>("executor", "/wallet/generate", { body }), [keys.wallet]);
+  useInvalidating((body: { passphrase: string }) => api<Wallet & { backup: WalletBackup }>("executor", "/wallet/generate", { body }), [keys.wallet]);
 
 export const useUnlockWallet = () => useInvalidating((passphrase: string) => api<Wallet>("executor", "/wallet/unlock", { body: { passphrase } }), [keys.wallet]);
 

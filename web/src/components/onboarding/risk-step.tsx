@@ -8,14 +8,16 @@ import { LIMIT_LABELS, RISK_PRESETS, type RiskPreset } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { FieldError, StepFrame } from "./step-frame";
 
-export const formatLimit = (key: string, value: string) => {
+export const formatLimit = (key: string, value: string | null) => {
+  if (value == null) return "default";
   const unit = LIMIT_LABELS[key]?.unit;
   if (unit === "$") return `$${value}`;
-  if (unit === "%") return `${value}%`;
+  if (unit === "bps") return `${Number(value) / 100}%`;
+  if (unit === "s") return `${Math.round(Number(value) / 60)} min`;
   return value;
 };
 
-const SHOWN = ["risk_per_trade_pct", "per_trade_usd", "daily_cap_usd", "approval_above_usd", "drawdown_kill_pct"];
+const SHOWN = ["risk_per_trade_bps", "per_trade_usd", "per_day_usd", "approval_above_usd", "drawdown_kill_bps"];
 
 export function RiskStep({ onDone }: { onDone: () => void }) {
   const [preset, setPreset] = useState<RiskPreset["id"]>("balanced");

@@ -21,6 +21,7 @@ export const VERDICT_TONE: Record<VerdictRating, Tone> = {
   Hold: "neutral",
   Underweight: "bear",
   Sell: "bear",
+  Skipped: "neutral",
 };
 
 export function Delta({ value, children, className }: { value: number; children: React.ReactNode; className?: string }) {

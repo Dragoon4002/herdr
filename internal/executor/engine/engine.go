@@ -64,6 +64,7 @@ type ProposeResult struct {
 	OrderID    *int64          `json:"order_id,omitempty"`
 	ApprovalID *int64          `json:"approval_id,omitempty"`
 	Risk       riskgate.Result `json:"risk"`
+	Mode       trade.Mode      `json:"mode,omitempty"`
 }
 
 func (e *Engine) Propose(ctx context.Context, a trade.Action) (ProposeResult, error) {
@@ -108,6 +109,12 @@ func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (Pro
 	}
 	risk := riskgate.Evaluate(snap.input)
 	defer e.auditAsync(a, snap.mode, risk)
+	res, err := e.route(ctx, a, snap, risk, lin)
+	res.Mode = snap.mode
+	return res, err
+}
+
+func (e *Engine) route(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, lin policy.Lineage) (ProposeResult, error) {
 	switch {
 	case !risk.Passed:
 		return e.deny(ctx, a, snap, risk, lin)

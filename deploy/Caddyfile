@@ -1,3 +1,8 @@
+{
+	# Default order runs request_header after forward_auth, which would strip the principal the auth check just set.
+	order request_header before forward_auth
+}
+
 :3000 {
 	# Only the auth check may assert a principal; never trust one sent by a client.
 	request_header -X-Herdr-Principal

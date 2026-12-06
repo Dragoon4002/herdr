@@ -155,6 +155,23 @@ func (w *Wallet) Unlock(ctx context.Context, passphrase string) error {
 	return nil
 }
 
+// Backup is the passphrase-sealed key exactly as stored; useless without the passphrase.
+type Backup struct {
+	Version       int       `json:"version"`
+	EVMAddress    string    `json:"evm_address"`
+	KeyCiphertext []byte    `json:"key_ciphertext"`
+	KDFParams     kdfParams `json:"kdf_params"`
+}
+
+func (w *Wallet) Backup(ctx context.Context) (Backup, error) {
+	b := Backup{Version: 1}
+	err := w.db.QueryRow(ctx, `SELECT evm_address, key_ciphertext, kdf_params FROM exec.wallet`).Scan(&b.EVMAddress, &b.KeyCiphertext, &b.KDFParams)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Backup{}, ErrNoWallet
+	}
+	return b, err
+}
+
 func (w *Wallet) Lock() { w.setKey(nil) }
 
 func (w *Wallet) setKey(key *ecdsa.PrivateKey) {

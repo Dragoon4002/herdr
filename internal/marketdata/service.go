@@ -27,6 +27,7 @@ const (
 
 type serviceConfig struct {
 	assets      []string
+	stocks      []string
 	binance     Binance
 	hyperliquid Hyperliquid
 	saucerSwap  *SaucerSwap
@@ -45,6 +46,7 @@ func loadConfig(env *config.Env, store *settings.Store) serviceConfig {
 	sodaxKey := settingValue(store.SODAXKey)
 	return serviceConfig{
 		assets:      strings.Split(env.String("MARKET_ASSETS", "HBAR,BTC,ETH"), ","),
+		stocks:      strings.Split(env.String("STOCK_ASSETS", "NVDA,AAPL,TSLA,SPY"), ","),
 		binance:     loadBinance(env, client),
 		hyperliquid: Hyperliquid{URL: env.String("HYPERLIQUID_API_URL", "https://api.hyperliquid.xyz"), HTTP: client},
 		saucerSwap:  loadSaucerSwap(env, client, rpcURL),
@@ -99,6 +101,8 @@ func startPriceWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig
 	go pollTicks(ctx, deps.Redis, cfg.binance, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.hyperliquid, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
+	stockTicks := SodaxTicks{Sodax: cfg.sodax, DB: deps.DB, Limiter: sodaxLimiter(deps, cfg)}
+	go pollTicks(ctx, deps.Redis, stockTicks, cfg.stocks, DEX_TICK_INTERVAL)
 	go runEvery(ctx, CANDLE_INTERVAL, func(ctx context.Context) error {
 		return syncCandles(ctx, deps.DB, cfg.binance, cfg.assets)
 	})
@@ -114,8 +118,7 @@ func startPriceWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig
 }
 
 func startCatalogWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
-	limiter := redisx.RateLimiter{Client: deps.Redis, Provider: VenueSodax, Limit: int64(cfg.sodaxLimit), Window: time.Second}
-	catalog := &Catalog{Sodax: cfg.sodax, DB: deps.DB, RetryDelay: SODAX_RETRY_DELAY, Limiter: limiter}
+	catalog := &Catalog{Sodax: cfg.sodax, DB: deps.DB, RetryDelay: SODAX_RETRY_DELAY, Limiter: sodaxLimiter(deps, cfg)}
 	go runEvery(ctx, CATALOG_REFRESH, catalog.Refresh)
 	news := &News{Feeds: cfg.newsFeeds, UserAgent: cfg.newsAgent, HTTP: &http.Client{Timeout: HTTP_TIMEOUT}, DB: deps.DB}
 	go runEvery(ctx, NEWS_INTERVAL, func(ctx context.Context) error {
@@ -131,4 +134,8 @@ func startCatalogWorkers(ctx context.Context, deps service.Deps, cfg serviceConf
 func sseConsumerName() string {
 	host, _ := os.Hostname()
 	return "marketdata-sse:" + host
+}
+
+func sodaxLimiter(deps service.Deps, cfg serviceConfig) redisx.RateLimiter {
+	return redisx.RateLimiter{Client: deps.Redis, Provider: VenueSodax, Limit: int64(cfg.sodaxLimit), Window: time.Second}
 }

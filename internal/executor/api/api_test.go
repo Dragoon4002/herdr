@@ -197,6 +197,18 @@ func TestWalletNeverReturnsKey(t *testing.T) {
 	}
 }
 
+func TestWalletGenerateReturnsEncryptedBackupOnce(t *testing.T) {
+	srv, _ := server(t)
+	status, body := call(t, srv, http.MethodPost, "/wallet/generate", `{"passphrase":"correct horse battery"}`, true)
+	backup, _ := body["backup"].(map[string]any)
+	if status != http.StatusOK || backup == nil || backup["key_ciphertext"] == "" || backup["kdf_params"] == nil || backup["evm_address"] != body["evm_address"] {
+		t.Fatalf("generate %d %v", status, body)
+	}
+	if _, body = call(t, srv, http.MethodGet, "/wallet", "", false); body["backup"] != nil {
+		t.Fatalf("wallet must not return the backup: %v", body)
+	}
+}
+
 type bearerRT struct{ token string }
 
 func (b bearerRT) RoundTrip(r *http.Request) (*http.Response, error) {

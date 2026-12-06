@@ -9,11 +9,14 @@ import type {
   ForecastSettings,
   DecisionSummary,
   HerdrEvent,
+  LlmConnectionInput,
+  LlmRoleBinding,
   Mode,
   Order,
   Strategy,
   Wallet,
 } from "@/lib/api/types";
+import { isLoosening } from "@/lib/prefs";
 import * as F from "./fixtures";
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -25,10 +28,11 @@ function freshDb() {
       account_id: "0.0.4821337",
       evm_address: "0x3f5ce5fbfe3e9af3971dd833d26ba9b5c936f0be",
       locked: false,
-      balances: [
-        { asset: "HBAR", amount: "4200000000000", decimals: 8 },
-        { asset: "USDC", amount: "18400000", decimals: 6 },
-      ],
+      created_via: "imported",
+      balances: {
+        HBAR: { amount: "4200000000000", decimals: 8 },
+        USDC: { amount: "18400000", decimals: 6 },
+      },
     } as Wallet,
     approvals: clone(F.APPROVALS),
     orders: clone(F.ORDERS),
@@ -37,7 +41,7 @@ function freshDb() {
     strategies: clone(F.STRATEGIES),
     limits: clone(F.LIMITS),
     llm: clone(F.LLM_CONNECTIONS),
-    roles: { deep: "anthropic/claude-sonnet-4.5", quick: "openai/gpt-5-mini" },
+    roles: clone(F.LLM_ROLES),
     tokens: clone(F.AGENT_TOKENS),
     backtests: new Map<string, number>(),
     nextId: 2000,
@@ -137,9 +141,9 @@ function propose(action: Action) {
 
 function fill(action: Action): Order {
   const order: Order = {
-    id: `ord_${(db.nextId++).toString(16)}`,
+    id: String(db.nextId++),
     mode: db.mode.current,
-    status: action.venue === "sodax" ? "solved" : "filled",
+    status: "filled",
     action,
     created_at: new Date().toISOString(),
     filled_px: String(F.PRICES[action.asset_out] ?? 1),
@@ -201,7 +205,7 @@ function chatScript(message: string): { events: ChatEvent[]; pause: number } {
     events: [
       ...tools,
       ...words(
-        `The committee looked at ${asset}. Kronos puts the odds of a higher close in 24h at ${Math.round(verdict.p_up * 100)}%, analysts lean constructive, and the bear case is mostly about price, not the business. Verdict below.`,
+        `The committee looked at ${asset}. Kronos puts the odds of a higher close in 24h at ${Math.round((verdict.p_up ?? 0) * 100)}%, analysts lean constructive, and the bear case is mostly about price, not the business. Verdict below.`,
       ),
       { event: "verdict", data: verdict },
     ],
@@ -395,7 +399,7 @@ export const handlers = [
   http.get(api("/executor/portfolio"), () => HttpResponse.json({ ...F.PORTFOLIO, mode: db.mode.current })),
   http.get(api("/executor/orders"), ({ request }) => {
     const status = new URL(request.url).searchParams.get("status");
-    return HttpResponse.json({ orders: status ? db.orders.filter((o) => o.status === status) : db.orders });
+    return HttpResponse.json({ orders: (status ? db.orders.filter((o) => o.status === status) : db.orders).map(F.toWireOrder) });
   }),
   http.post(api("/executor/orders/:id/cancel"), ({ params }) => {
     const order = db.orders.find((o) => o.id === params.id);
@@ -417,22 +421,24 @@ export const handlers = [
   http.get(api("/executor/limits"), () => HttpResponse.json(db.limits)),
   http.post(api("/executor/limits"), async ({ request }) => {
     const { changes, by } = (await request.json()) as { changes: Record<string, string>; by: string };
-    const looser = (key: string, v: string) => (key === "forecast_p_up_gte" ? Number(v) < Number(db.limits.limits[key]) : Number(v) > Number(db.limits.limits[key]));
+    const unknown = Object.keys(changes).find((k) => !(k in F.LIMIT_DEFAULTS));
+    if (unknown) return err(400, "invalid_limit", `policy: invalid limit: unknown key "${unknown}"`);
+    const applied: Record<string, string> = {};
     for (const [key, value] of Object.entries(changes)) {
-      if (looser(key, value)) {
-        db.limits.pending.push({ id: `lc_${db.nextId++}`, key, from: db.limits.limits[key], to: value, by, created_at: new Date().toISOString() });
+      if (isLoosening(key, db.limits.limits[key], value)) {
+        db.limits.pending.push({ id: db.nextId++, key, old: db.limits.limits[key], new: value, by, status: "pending", created_at: new Date().toISOString() });
       } else {
-        db.limits.limits[key] = value;
+        db.limits.limits[key] = applied[key] = value;
       }
     }
-    return HttpResponse.json(db.limits);
+    return HttpResponse.json({ applied, pending: db.limits.pending });
   }),
   http.post(api("/executor/limits/pending/:id/confirm"), ({ params }) => {
-    const change = db.limits.pending.find((p) => p.id === params.id);
+    const change = db.limits.pending.find((p) => p.id === Number(params.id));
     if (!change) return err(404, "not_found", "Pending change not found");
-    db.limits.limits[change.key] = change.to;
-    db.limits.pending = db.limits.pending.filter((p) => p.id !== params.id);
-    return HttpResponse.json(db.limits);
+    db.limits.limits[change.key] = change.new;
+    db.limits.pending = db.limits.pending.filter((p) => p.id !== change.id);
+    return HttpResponse.json({ ...change, status: "confirmed" });
   }),
   http.get(api("/executor/mode"), () => HttpResponse.json(db.mode)),
   http.post(api("/executor/mode"), async ({ request }) => {
@@ -444,7 +450,7 @@ export const handlers = [
   }),
   http.post(api("/executor/pause"), () => {
     db.mode.paused = true;
-    const cancelled = db.orders.filter((o) => o.status === "open" || o.status === "pending");
+    const cancelled = db.orders.filter((o) => o.status === "open" || o.status === "submitted");
     cancelled.forEach((o) => (o.status = "cancelled"));
     pushEvent({ source: "executor", type: "risk.breach", severity: "critical", payload: { check: "paused", cancelled: cancelled.length }, cause_id: null, depth: 0 });
     return HttpResponse.json({ paused: true, cancelled: cancelled.length });
@@ -457,10 +463,16 @@ export const handlers = [
   http.post(api("/executor/wallet/import"), async ({ request }) => {
     const { private_key } = (await request.json()) as { private_key: string };
     if (!/^(0x)?[0-9a-f]{64}$/i.test(private_key.trim())) return err(422, "invalid_key", "That is not a 32-byte ECDSA private key (64 hex characters).");
-    return HttpResponse.json(db.wallet);
+    return HttpResponse.json({ ...db.wallet, balances: undefined });
   }),
   http.post(api("/executor/wallet/generate"), () =>
-    HttpResponse.json({ ...db.wallet, account_id: null, balances: [], backup: "herdr-backup-v1:Zm9vYmFyLWVuY3J5cHRlZC1rZXk=" }),
+    HttpResponse.json({
+      account_id: "",
+      evm_address: db.wallet.evm_address,
+      locked: false,
+      created_via: "generated",
+      backup: { version: 1, evm_address: db.wallet.evm_address, key_ciphertext: "Zm9vYmFyLWVuY3J5cHRlZC1rZXk=", kdf_params: { kdf: "argon2id" } },
+    }),
   ),
   http.post(api("/executor/wallet/unlock"), async ({ request }) => {
     const { passphrase } = (await request.json()) as { passphrase: string };
@@ -470,7 +482,7 @@ export const handlers = [
   }),
   http.get(api("/executor/decisions/hcs"), ({ request }) => {
     const id = Number(new URL(request.url).searchParams.get("decision_id"));
-    return HttpResponse.json({ records: F.makeDecision({ id, asset: "HBAR", verdict: "Buy", source: "committee", created_at: "", mode: "paper" }).hcs });
+    return HttpResponse.json({ records: F.hcsRecords(id) });
   }),
 
   http.post(api("/orchestrator/chat"), async ({ request }) => {
@@ -501,26 +513,28 @@ export const handlers = [
   }),
   http.get(api("/orchestrator/llm/connections"), () => HttpResponse.json({ connections: db.llm })),
   http.post(api("/orchestrator/llm/connections"), async ({ request }) => {
-    const body = (await request.json()) as { provider: string; base_url: string };
-    await sleep(600);
-    const conn = { id: `llm_${db.nextId++}`, provider: body.provider, base_url: body.base_url, models: ["qwen3:14b", "gpt-5-mini", "claude-sonnet-4.5"], status: "untested" as const };
-    db.llm.push(conn);
-    return HttpResponse.json(conn);
+    const body = (await request.json()) as Omit<LlmConnectionInput, "api_key"> & { api_key?: string };
+    delete body.api_key;
+    if (!body.name || !["openai", "anthropic"].includes(body.type)) return err(400, "invalid_connection", "name and type (openai|anthropic) are required");
+    await sleep(300);
+    const id = db.nextId++;
+    db.llm.push({ extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: false, ...body, id });
+    return HttpResponse.json({ id }, { status: 201 });
   }),
   http.post(api("/orchestrator/llm/connections/:id/test"), async ({ params }) => {
-    await sleep(900);
-    const conn = db.llm.find((c) => c.id === params.id);
-    if (!conn) return err(404, "not_found", "Connection not found");
-    conn.status = "ok";
-    return HttpResponse.json({ ok: true, tool_call: true, json: true });
+    await sleep(600);
+    if (!db.llm.some((c) => c.id === Number(params.id))) return err(404, "not_found", "connection not found");
+    return HttpResponse.json({ tools: true, json: true, latency_ms: 640 });
   }),
-  http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json(db.roles)),
+  http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json({ roles: db.roles })),
   http.post(api("/orchestrator/llm/roles"), async ({ request }) => {
-    db.roles = (await request.json()) as typeof db.roles;
-    return HttpResponse.json(db.roles);
+    const binding = (await request.json()) as LlmRoleBinding;
+    if (!binding.role || !binding.model || !binding.connection_id) return err(400, "invalid_role", "role, connection_id and model are required");
+    db.roles = [...db.roles.filter((r) => r.role !== binding.role), binding];
+    return HttpResponse.json(binding);
   }),
   http.get(api("/orchestrator/llm/usage"), () =>
-    HttpResponse.json({ rows: [{ connection: "OpenRouter", role: "deep", input_tokens: 182_400, output_tokens: 21_300, budget: 1_000_000 }, { connection: "OpenRouter", role: "quick", input_tokens: 96_000, output_tokens: 8_400, budget: 1_000_000 }] }),
+    HttpResponse.json({ rows: [{ connection: "Groq", role: "deep", input_tokens: 182_400, output_tokens: 21_300, budget: 1_000_000 }, { connection: "Groq", role: "quick", input_tokens: 96_000, output_tokens: 8_400, budget: 1_000_000 }] }),
   ),
   http.get(api("/orchestrator/forecast/settings"), () => HttpResponse.json(db.forecast)),
   http.put(api("/orchestrator/forecast/settings"), async ({ request }) => {

@@ -2,13 +2,16 @@ import type {
   AgentToken,
   Approval,
   Candle,
-  Decision,
   DecisionSummary,
+  DecisionWire,
+  HcsRecord,
   HerdrEvent,
   Limits,
   LlmConnection,
+  LlmRoleBinding,
   NewsItem,
   Order,
+  OrderWire,
   Portfolio,
   SodaxToken,
   Strategy,
@@ -129,17 +132,36 @@ const swap = (asset_in: string, asset_out: string, amount: string, decimals: num
 
 export const ORDERS: Order[] = [
   {
-    id: "ord_7f3a",
+    id: "101",
     mode: "paper",
     status: "open",
     action: { ...swap("USDC", "HBAR", "40000000", 6, "saucerswap_orderbook"), type: "limit_place", price: "0.2702" },
     created_at: ago(3),
   },
-  { id: "ord_7f2c", mode: "paper", status: "pending", action: swap("USDC", "AAPL", "25000000", 6, "sodax"), created_at: ago(0.2) },
-  { id: "ord_7e91", mode: "paper", status: "solved", action: swap("USDC", "NVDA", "20000000", 6, "sodax"), created_at: ago(5), filled_px: "183.95", tx_id: "0.0.4821337@1765020001.112" },
-  { id: "ord_7e10", mode: "paper", status: "filled", action: swap("USDC", "HBAR", "20000000", 6), created_at: ago(9), filled_px: "0.2741", tx_id: "0.0.4821337@1765005601.880" },
-  { id: "ord_7d55", mode: "paper", status: "failed", action: swap("HBAR", "SAUCE", "50000000000", 8), created_at: ago(26) },
+  { id: "102", mode: "paper", status: "submitted", action: swap("USDC", "AAPL", "25000000", 6, "sodax"), created_at: ago(0.2) },
+  { id: "103", mode: "paper", status: "filled", action: swap("USDC", "NVDA", "20000000", 6, "sodax"), created_at: ago(5), filled_px: "183.95", tx_id: "0.0.4821337@1765020001.112" },
+  { id: "104", mode: "paper", status: "filled", action: swap("USDC", "HBAR", "20000000", 6), created_at: ago(9), filled_px: "0.2741", tx_id: "0.0.4821337@1765005601.880" },
+  { id: "105", mode: "paper", status: "failed", action: swap("HBAR", "SAUCE", "50000000000", 8), created_at: ago(26) },
 ];
+
+// Executor GET /orders rows are flat ledger records (internal/executor/ledger.Order).
+export const toWireOrder = (o: Order): OrderWire => ({
+  id: Number(o.id) || 0,
+  venue: o.action.venue,
+  type: o.action.type,
+  side: o.action.asset_in === "USDC" ? "buy" : "sell",
+  asset_in: o.action.asset_in,
+  asset_out: o.action.asset_out,
+  amount: o.action.amount,
+  decimals: o.action.decimals,
+  price: o.action.price ?? null,
+  status: o.status,
+  venue_ref: o.tx_id ?? null,
+  mode: o.mode,
+  decision_id: o.action.decision_id ?? null,
+  source: o.action.source,
+  created_at: o.created_at,
+});
 
 export const APPROVALS: Approval[] = [
   {
@@ -165,7 +187,7 @@ const LEGENDS = ["Buffett", "Munger", "Graham", "Lynch", "Druckenmiller"] as con
 export const NVDA_VERDICT: Verdict = {
   asset: "NVDA",
   verdict: "Overweight",
-  confidence: 0.72,
+  confidence: 72,
   p_up: 0.68,
   stop: "171.80",
   target: "205.00",
@@ -175,25 +197,25 @@ export const NVDA_VERDICT: Verdict = {
   bear_summary:
     "Valuation already prices in two more beats. Tokenized NVDA trades through the weekend while the oracle is frozen, so gap risk on Monday open is real.",
   legends: [
-    { legend: "Buffett", signal: "neutral", confidence: 0.55, reasoning: "Wonderful business, but I would rather wait for a fairer price than chase this one." },
-    { legend: "Munger", signal: "bullish", confidence: 0.61, reasoning: "Dominant moat in accelerated computing; the incentives of its customers all point to more spend." },
-    { legend: "Graham", signal: "bearish", confidence: 0.7, reasoning: "Price is far above any conservative estimate of intrinsic value. No margin of safety." },
-    { legend: "Lynch", signal: "bullish", confidence: 0.74, reasoning: "Earnings growth still outruns the multiple. PEG near 1.1 for a category leader is fine." },
-    { legend: "Druckenmiller", signal: "bullish", confidence: 0.8, reasoning: "Liquidity is easing and leadership is narrow. Ride the strongest horse with a tight stop." },
+    { legend: "Buffett", signal: "neutral", confidence: 55, reasoning: "Wonderful business, but I would rather wait for a fairer price than chase this one." },
+    { legend: "Munger", signal: "bullish", confidence: 61, reasoning: "Dominant moat in accelerated computing; the incentives of its customers all point to more spend." },
+    { legend: "Graham", signal: "bearish", confidence: 70, reasoning: "Price is far above any conservative estimate of intrinsic value. No margin of safety." },
+    { legend: "Lynch", signal: "bullish", confidence: 74, reasoning: "Earnings growth still outruns the multiple. PEG near 1.1 for a category leader is fine." },
+    { legend: "Druckenmiller", signal: "bullish", confidence: 80, reasoning: "Liquidity is easing and leadership is narrow. Ride the strongest horse with a tight stop." },
   ],
 };
 
 export const HBAR_VERDICT: Verdict = {
   asset: "HBAR",
   verdict: "Buy",
-  confidence: 0.77,
+  confidence: 77,
   p_up: 0.74,
   stop: "0.2650",
   target: "0.3120",
   decision_id: 43,
   bull_summary: "Kronos sees 74% odds of a higher close in 24h. Funding is flat, so the move is spot-led, not leverage.",
   bear_summary: "HBAR is still below the weekly high and SaucerSwap depth thins above 0.29.",
-  legends: [{ legend: "Druckenmiller", signal: "bullish", confidence: 0.71, reasoning: "Momentum plus neutral funding is the setup I want. Size small, trail the stop." }],
+  legends: [{ legend: "Druckenmiller", signal: "bullish", confidence: 71, reasoning: "Momentum plus neutral funding is the setup I want. Size small, trail the stop." }],
 };
 
 const VERDICTS = ["Buy", "Hold", "Overweight", "Overweight", "Hold", "Underweight", "Buy", "Hold"] as const;
@@ -213,77 +235,65 @@ export const DECISIONS: DecisionSummary[] = [
   })),
 ];
 
-export function makeDecision(summary: DecisionSummary): Decision {
+export const hcsRecords = (id: number): HcsRecord[] => [
+  {
+    seq: 1200 + id,
+    topic_id: "0.0.4821990",
+    tx_id: `0.0.4821337@17650${id}0001.000`,
+    hashscan_url: `https://hashscan.io/mainnet/topic/0.0.4821990/message/${1200 + id}`,
+  },
+];
+
+const PASSED_CHECKS = ["paused", "mode_mismatch", "stale_price", "risk_per_trade", "max_position", "daily_cap", "slippage"].map((name) => ({ name, passed: true }));
+
+const DENIED_RISK = {
+  passed: false,
+  failed_check: "max_position",
+  reason: "TSLA would be 24% of the portfolio; your max position is 20%.",
+  checks: [...PASSED_CHECKS.slice(0, 4), { name: "max_position", passed: false, reason: "24% > 20%" }],
+};
+
+// Mirrors orchestrator GET /decisions/:id: the stored run, not the page model.
+export function makeDecision(summary: DecisionSummary): DecisionWire {
   const verdict = summary.asset === "NVDA" ? NVDA_VERDICT : { ...HBAR_VERDICT, asset: summary.asset, verdict: summary.verdict };
   const denied = summary.asset === "TSLA";
+  const action = summary.verdict === "Hold" ? null : { ...swap("USDC", summary.asset, "20000000", 6, STOCK_SYMBOLS.includes(summary.asset) ? "sodax" : "saucerswap"), decision_id: summary.id, p_up: String(verdict.p_up) };
   return {
     id: summary.id,
-    trigger: summary.source.startsWith("rule:")
-      ? { type: "monitor.fired", event_id: 900 + summary.id, detail: `${summary.asset} crossed below its 20-period lower band` }
-      : { type: "chat", detail: `How does ${summary.asset} look?` },
-    reports: [
-      { analyst: "Technical", summary: `${summary.asset} is basing above the 50-period average; RSI 54 and rising.` },
-      { analyst: "News & sentiment", summary: "Headline flow neutral-to-positive. No single story dominates." },
-      { analyst: "On-chain flow", summary: "Net inflow to SaucerSwap pools over 24h; whales accumulating in small clips." },
-      { analyst: "Derivatives", summary: "Perp funding +0.004% per 8h, open interest flat. No crowding." },
-    ],
+    trigger: summary.source.startsWith("rule:") ? { type: "monitor.fired", event_id: 900 + summary.id, payload: { asset: summary.asset } } : { source: summary.source },
+    source: summary.source,
+    asset: summary.asset,
+    verdict: summary.verdict,
+    reports: {
+      analysts: {
+        technical: `${summary.asset} is basing above the 50-period average; RSI 54 and rising.`,
+        news: "Headline flow neutral-to-positive. No single story dominates.",
+        onchain: "Net inflow to SaucerSwap pools over 24h; whales accumulating in small clips.",
+        derivatives: "Perp funding +0.004% per 8h, open interest flat. No crowding.",
+      },
+      trader: `Propose ${summary.verdict === "Sell" ? "selling" : "buying"} $20 of ${summary.asset} with stop ${verdict.stop} and target ${verdict.target}.`,
+      risk_team: { aggressive: "Approve. Odds favor us and the stop is defined.", neutral: "Approve at proposed size.", conservative: "Approve only at half size until the weekly high clears." },
+      pm: { verdict: summary.verdict, confidence: verdict.confidence, stop: verdict.stop, target: verdict.target, size_usd: "20", rationale: `${summary.verdict}. Execute at proposed size.`, bull_summary: verdict.bull_summary, bear_summary: verdict.bear_summary },
+      forecast: { p_up: verdict.p_up ?? undefined },
+    },
     debate: [
-      { speaker: "Bull", round: 1, text: verdict.bull_summary },
-      { speaker: "Bear", round: 1, text: verdict.bear_summary },
-      { speaker: "Bull", round: 2, text: "The stop sits under last week's low, so the bear case costs us 6% at most against a 11% target." },
-      { speaker: "Bear", round: 2, text: "Fine on risk/reward, but size it small. Thin books above the high will make fills worse than the quote." },
-      { speaker: "Trader", round: 3, text: `Propose ${summary.verdict === "Sell" ? "selling" : "buying"} $20 of ${summary.asset} with stop ${verdict.stop} and target ${verdict.target}.` },
-      { speaker: "Aggressive risk", round: 3, text: "Approve. Odds favor us and the stop is defined." },
-      { speaker: "Neutral risk", round: 3, text: "Approve at proposed size." },
-      { speaker: "Conservative risk", round: 3, text: "Approve only at half size until the weekly high clears." },
-      { speaker: "Portfolio manager", round: 4, text: `${summary.verdict}. Confidence ${Math.round(verdict.confidence * 100)}%. Execute at proposed size.` },
+      { side: "bull", round: 1, text: verdict.bull_summary },
+      { side: "bear", round: 1, text: verdict.bear_summary },
+      { side: "bull", round: 2, text: "The stop sits under last week's low, so the bear case costs us 6% at most against a 11% target." },
+      { side: "bear", round: 2, text: "Fine on risk/reward, but size it small. Thin books above the high will make fills worse than the quote." },
     ],
     legends: verdict.legends,
-    verdict: { ...verdict, decision_id: summary.id },
-    action:
-      summary.verdict === "Hold"
-        ? null
-        : { ...swap("USDC", summary.asset, "20000000", 6, STOCK_SYMBOLS.includes(summary.asset) ? "sodax" : "saucerswap"), decision_id: summary.id },
-    risk_result:
-      summary.verdict === "Hold"
-        ? null
-        : denied
-          ? {
-              passed: false,
-              failed_check: "max_position",
-              reason: "TSLA would be 24% of the portfolio; your max position is 20%.",
-              checks: [
-                { name: "stale_price", passed: true },
-                { name: "risk_per_trade", passed: true },
-                { name: "max_position", passed: false, detail: "24% > 20%" },
-                { name: "daily_cap", passed: true },
-              ],
-            }
-          : {
-              passed: true,
-              checks: [
-                { name: "stale_price", passed: true, detail: "price 4s old" },
-                { name: "risk_per_trade", passed: true, detail: "0.4% of equity" },
-                { name: "max_position", passed: true, detail: "9% after fill" },
-                { name: "daily_cap", passed: true, detail: "$20 of $50" },
-                { name: "slippage", passed: true, detail: "0.18% quoted" },
-              ],
-            },
-    hcs: [
-      {
-        seq: 1200 + summary.id,
-        topic_id: "0.0.4821990",
-        tx_id: `0.0.4821337@17650${summary.id}0001.000`,
-        hashscan_url: `https://hashscan.io/mainnet/topic/0.0.4821990/message/${1200 + summary.id}`,
-      },
-    ],
+    action,
+    risk_result: action && { result: denied ? "denied" : "executed", order_id: 7000 + summary.id, mode: "paper", risk: denied ? DENIED_RISK : { passed: true, checks: PASSED_CHECKS } },
+    hcs: null,
+    created_at: summary.created_at,
   };
 }
 
 export const EVENTS: HerdrEvent[] = [
   { id: 1031, ts: ago(0.1), source: "executor", type: "approval.pending", severity: "warn", payload: { approval_id: "apr_19", asset: "NVDA", usd: "250" }, cause_id: null, depth: 0 },
   { id: 1030, ts: ago(0.4), source: "strategy", type: "strategy.signal", severity: "info", payload: { strategy_id: "str_hbar_mr", asset: "HBAR", side: "buy" }, cause_id: null, depth: 0 },
-  { id: 1029, ts: ago(5), source: "executor", type: "order.filled", severity: "info", payload: { order_id: "ord_7e91", asset: "NVDA", px: "183.95", decision_id: 40 }, cause_id: 1027, depth: 1 },
+  { id: 1029, ts: ago(5), source: "executor", type: "order.filled", severity: "info", payload: { order_id: 103, asset: "NVDA", px: "183.95", decision_id: 40 }, cause_id: 1027, depth: 1 },
   { id: 1028, ts: ago(9), source: "marketdata", type: "data.stale", severity: "warn", payload: { venue: "sodax", asset: "TSLA", age_s: 95 }, cause_id: null, depth: 0 },
   { id: 1027, ts: ago(12), source: "executor", type: "risk.breach", severity: "critical", payload: { check: "max_position", asset: "TSLA", decision_id: 37 }, cause_id: null, depth: 0 },
   { id: 1026, ts: ago(16), source: "strategy", type: "monitor.fired", severity: "info", payload: { monitor_id: "mon_hbar_dip", asset: "HBAR", condition: "px < 0.27" }, cause_id: null, depth: 0 },
@@ -330,23 +340,31 @@ export const STRATEGIES: Strategy[] = [
   },
 ];
 
-export const LIMITS: Limits = {
-  limits: {
-    risk_per_trade_pct: "1",
-    max_position_pct: "20",
-    per_trade_usd: "20",
-    daily_cap_usd: "50",
-    approval_above_usd: "20",
-    drawdown_kill_pct: "10",
-    forecast_p_up_gte: "0.70",
-  },
-  pending: [],
+// Executor policy defaults (internal/executor/policy/limits.go).
+export const LIMIT_DEFAULTS: Record<string, string> = {
+  risk_per_trade_bps: "100",
+  max_position_bps: "2000",
+  per_trade_usd: "20",
+  per_day_usd: "50",
+  drawdown_kill_bps: "1000",
+  approval_above_usd: "20",
+  slippage_bps: "100",
+  oracle_deviation_bps: "200",
+  forecast_p_up_min: "0.70",
+  cooldown_sec: "1800",
+  approval_ttl_sec: "900",
+  chase_max_moves: "3",
+  chase_max_distance_bps: "300",
 };
 
+export const LIMITS: Limits = { limits: { ...LIMIT_DEFAULTS }, pending: [] };
+
 export const LLM_CONNECTIONS: LlmConnection[] = [
-  { id: "llm_or", provider: "OpenRouter", base_url: "https://openrouter.ai/api/v1", models: ["anthropic/claude-sonnet-4.5", "openai/gpt-5-mini", "qwen/qwen3-235b"], status: "ok" },
-  { id: "llm_ollama", provider: "Ollama", base_url: "http://ollama:11434/v1", models: ["qwen3:14b", "llama3.3:8b"], status: "untested" },
+  { id: 1, name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", extra_params: { reasoning_format: "hidden" }, tls_mode: "verify", max_concurrency: 3, unlimited: false },
+  { id: 2, name: "Ollama", type: "openai", base_url: "http://ollama:11434/v1", extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: true },
 ];
+
+export const LLM_ROLES: LlmRoleBinding[] = [{ role: "default", connection_id: 1, model: "qwen/qwen3.8-27b" }];
 
 export const AGENT_TOKENS: AgentToken[] = [
   { id: "tok_1", name: "Laptop Claude Code", client: "claude-code", scopes: ["read", "analyze", "intent"], created_at: ago(50), last_used_at: ago(0.5) },

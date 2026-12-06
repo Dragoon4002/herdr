@@ -4,6 +4,7 @@ import { precisionScore } from "@/components/forecast/forecast-form";
 import { db } from "@/mocks/handlers";
 import { renderWithClient } from "@/test/render";
 import { passphraseProblem } from "./passphrase-step";
+import { WalletStep } from "./wallet-step";
 import { SetupWizard } from "./wizard";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -65,6 +66,17 @@ describe("SetupWizard", () => {
     await user.click(screen.getByRole("button", { name: /save watchlist/i }));
     expect(await screen.findByRole("heading", { name: "Herdr is ready" })).toBeInTheDocument();
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Paper");
+  });
+
+  it("generates an unfunded wallet and continues in paper mode", async () => {
+    Object.assign(db.wallet, { account_id: "", balances: null });
+    const { user } = renderWithClient(<WalletStep passphrase="correct horse battery" onDone={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /generate a wallet/i }));
+    await user.click(await screen.findByLabelText(/saved the backup/i));
+    await user.click(screen.getByRole("button", { name: /continue to funding/i }));
+    await user.click(await screen.findByRole("button", { name: /paper trade without funding/i }));
+    expect(await screen.findByText(/not activated yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
   it("restarts at the passphrase after a reload and flags a mismatch", async () => {

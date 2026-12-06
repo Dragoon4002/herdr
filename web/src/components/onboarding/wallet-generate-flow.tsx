@@ -10,15 +10,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { api, errorMessage } from "@/lib/api/client";
 import { useGenerateWallet } from "@/lib/api/queries";
-import type { Wallet } from "@/lib/api/types";
+import type { Wallet, WalletBackup } from "@/lib/api/types";
 import { FieldError } from "./step-frame";
 
 const MIN_FUNDING_HBAR = 10;
 const FUNDING_POLL_MS = 3_000;
 
-function downloadBackup(backup: string) {
-  const url = URL.createObjectURL(new Blob([backup], { type: "text/plain" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: "herdr-wallet-backup.txt" });
+function downloadBackup(backup: WalletBackup) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: "herdr-wallet-backup.json" });
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -55,10 +55,16 @@ function FundPanel({ address, onFunded }: { address: string; onFunded: (w: Walle
             </>
           )}
         </p>
-        {funded && (
+        {funded ? (
           <Button className="h-9" onClick={() => onFunded(funded)}>
             Continue
           </Button>
+        ) : (
+          wallet.data && (
+            <Button variant="outline" className="h-9" onClick={() => onFunded(wallet.data)}>
+              Paper trade without funding
+            </Button>
+          )
         )}
       </div>
     </div>

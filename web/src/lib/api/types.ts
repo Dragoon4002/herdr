@@ -1,6 +1,6 @@
 export type Mode = "paper" | "live";
 export type Severity = "info" | "warn" | "critical";
-export type VerdictRating = "Buy" | "Overweight" | "Hold" | "Underweight" | "Sell";
+export type VerdictRating = "Buy" | "Overweight" | "Hold" | "Underweight" | "Sell" | "Skipped";
 export type TokenKind = "stock" | "stable" | "native" | "crypto";
 
 export interface ApiErrorBody {
@@ -208,7 +208,26 @@ export interface Action {
   source: string;
 }
 
-export type OrderStatus = "open" | "pending" | "solved" | "filled" | "failed" | "cancelled";
+// Executor ledger statuses (internal/executor/ledger/orders.go).
+export type OrderStatus = "submitted" | "open" | "stale" | "filled" | "failed" | "cancelled" | "moved" | "denied" | "pending_approval" | "unknown";
+
+export interface OrderWire {
+  id: number;
+  venue: Action["venue"];
+  type: ActionType;
+  side: "buy" | "sell";
+  asset_in: string;
+  asset_out: string;
+  amount: string;
+  decimals: number;
+  price: string | null;
+  status: OrderStatus;
+  venue_ref: string | null;
+  mode: Mode;
+  decision_id: number | null;
+  source: string;
+  created_at: string;
+}
 
 export interface Order {
   id: string;
@@ -250,11 +269,12 @@ export interface Approval {
 }
 
 export interface LimitChange {
-  id: string;
+  id: number;
   key: string;
-  from: string;
-  to: string;
+  old: string | null;
+  new: string;
   by: string;
+  status: string;
   created_at: string;
 }
 
@@ -276,10 +296,18 @@ export interface GoLiveResult {
 }
 
 export interface Wallet {
-  account_id: string | null;
+  account_id: string;
   evm_address: string;
   locked: boolean;
-  balances: CashBalance[];
+  created_via?: "imported" | "generated";
+  balances?: Record<string, { amount: string; decimals: number }> | null;
+}
+
+export interface WalletBackup {
+  version: number;
+  evm_address: string;
+  key_ciphertext: string;
+  kdf_params: Record<string, unknown>;
 }
 
 export interface HcsRecord {
@@ -300,7 +328,7 @@ export interface Verdict {
   asset: string;
   verdict: VerdictRating;
   confidence: number;
-  p_up: number;
+  p_up: number | null;
   stop: string;
   target: string;
   legends: Legend[];
@@ -341,24 +369,83 @@ export interface Decision {
   hcs: HcsRecord[];
 }
 
-export interface LlmConnection {
-  id: string;
-  provider: string;
-  base_url: string;
-  models: string[];
-  status?: "ok" | "failed" | "untested";
+export type LlmType = "openai" | "anthropic";
+
+export interface CommitteeVerdict {
+  verdict: VerdictRating;
+  confidence: number;
+  stop: string;
+  target: string;
+  size_usd: string;
+  rationale: string;
+  bull_summary: string;
+  bear_summary: string;
 }
 
-export interface LlmRoles {
-  deep: string;
-  quick: string;
+export interface WireRisk {
+  passed: boolean;
+  failed_check?: string;
+  reason?: string;
+  checks?: { name: string; passed: boolean; reason?: string }[];
+}
+
+export interface DecisionWire {
+  id: number;
+  trigger: { type?: string; source?: string; event_id?: number; payload?: Record<string, unknown> };
+  source: string;
+  asset: string;
+  verdict: VerdictRating | null;
+  reports: {
+    analysts?: Record<string, string>;
+    trader?: string;
+    risk_team?: Record<string, string>;
+    pm?: CommitteeVerdict;
+    forecast?: { p_up?: number } | null;
+    reason?: string;
+  } | null;
+  debate: { round: number; side: string; text: string }[] | null;
+  legends: Legend[] | null;
+  action: (Action & { p_up?: string }) | null;
+  risk_result: ({ result?: string; order_id?: number; mode?: Mode; risk?: WireRisk; error?: string }) | null;
+  hcs: HcsRecord[] | null;
+  created_at: string;
+}
+
+export interface LlmConnection {
+  id: number;
+  name: string;
+  type: LlmType;
+  base_url: string;
+  extra_params: Record<string, unknown> | null;
+  tls_mode: string;
+  max_concurrency: number;
+  daily_token_budget?: number;
+  unlimited: boolean;
+}
+
+export interface LlmConnectionInput {
+  name: string;
+  type: LlmType;
+  base_url: string;
+  api_key: string;
+  extra_params?: Record<string, unknown>;
+  max_concurrency?: number;
+  daily_token_budget?: number;
+}
+
+export type LlmRole = "default" | "deep" | "quick" | "chat" | "compiler";
+
+export interface LlmRoleBinding {
+  role: LlmRole;
+  connection_id: number;
+  model: string;
 }
 
 export interface LlmTestResult {
-  ok: boolean;
-  tool_call: boolean;
+  tools: boolean;
   json: boolean;
-  message?: string;
+  latency_ms: number;
+  error?: string;
 }
 
 export interface AgentToken {

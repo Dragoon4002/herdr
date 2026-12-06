@@ -14,7 +14,7 @@ describe("KillSwitch", () => {
     await user.click(screen.getByRole("button", { name: /pause and cancel orders/i }));
     expect(await screen.findByRole("button", { name: /resume trading/i })).toBeInTheDocument();
     expect(db.mode.paused).toBe(true);
-    expect(db.orders.filter((o) => o.status === "open" || o.status === "pending")).toHaveLength(0);
+    expect(db.orders.filter((o) => o.status === "open" || o.status === "submitted")).toHaveLength(0);
   });
 
   it("can be dismissed without pausing", async () => {
