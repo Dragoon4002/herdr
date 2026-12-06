@@ -128,7 +128,7 @@ func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
 	}
 	key := fmt.Sprintf("%s|act=%t|skip=%t", snap.cacheKey(), req.Act, req.SkipFilter)
 	if out, ok := p.cache.get(key); ok && !req.Fresh {
-		out.Cached = true
+		out.Cached, out.Mode = true, p.mode(ctx)
 		return out, nil
 	}
 	out, err := p.decide(ctx, req, snap)
@@ -138,6 +138,8 @@ func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
 	if !out.failedToAct(req) {
 		p.cache.put(key, out)
 	}
+	// Chat reports the mode from here; left to itself the model claims PAPER while the desk is LIVE.
+	out.Mode = p.mode(ctx)
 	return out, nil
 }
 

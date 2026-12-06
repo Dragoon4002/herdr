@@ -162,7 +162,7 @@ func (c *Chat) tools(guard *turnGuard) []tool.Tool {
 }
 
 func committeeReply(o Outcome) map[string]any {
-	reply := map[string]any{"card": verdictCard(o), "skipped": o.Skipped, "cached": o.Cached}
+	reply := map[string]any{"card": verdictCard(o), "skipped": o.Skipped, "cached": o.Cached, "mode": orDefault(o.Mode, "unknown")}
 	if o.Proposal != nil {
 		reply["proposal"] = o.Proposal
 	}
