@@ -127,6 +127,18 @@ func TestForecastOffAndPaperOracleGapPass(t *testing.T) {
 	}
 }
 
+func TestRuleStrategiesSkipForecastButAgentsDoNot(t *testing.T) {
+	in := baseInput()
+	in.Action.PUp, in.Action.Source = "", "rule:strategy:7"
+	if r := Evaluate(in); !r.Passed {
+		t.Fatalf("rule buy: %s %s", r.FailedCheck, r.Reason)
+	}
+	in.Action.Source = "agent:mcp"
+	if r := Evaluate(in); r.Passed || r.FailedCheck != ForecastFilter {
+		t.Fatalf("agent buy without p_up passed: %+v", r)
+	}
+}
+
 func TestBoundariesPass(t *testing.T) {
 	cases := []struct {
 		name   string

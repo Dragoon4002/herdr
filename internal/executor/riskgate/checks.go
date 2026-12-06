@@ -2,6 +2,7 @@ package riskgate
 
 import (
 	"math/big"
+	"strings"
 
 	"github.com/snehendu098/herdr/internal/executor/trade"
 )
@@ -175,8 +176,9 @@ func checkOracle(e *eval) string {
 	return ""
 }
 
+// User-authored rules are deterministic and carry their own filters; the p_up gate guards AI-originated buys.
 func checkForecast(e *eval) string {
-	if !e.isBuy() || e.Limits.ForecastPUpMin.Sign() == 0 || e.Action.Forecast == trade.FORECAST_OFF {
+	if !e.isBuy() || e.Limits.ForecastPUpMin.Sign() == 0 || e.Action.Forecast == trade.FORECAST_OFF || strings.HasPrefix(e.Action.Source, "rule:") {
 		return ""
 	}
 	if e.Action.PUp == "" {
