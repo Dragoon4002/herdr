@@ -201,6 +201,34 @@ export function useHcsRecords(decisionId: number) {
   });
 }
 
+const MIRROR_PAGE = 100;
+type MirrorMessage = { consensus_timestamp: string; sequence_number: number; message: string };
+
+// The relay posts each verdict to the fund's decisions topic, so the receipt lives on the mirror node, not in our DB.
+export function useDecisionMessage(decisionId: number) {
+  const fund = useFund().data;
+  const topic = fund?.decisionsTopic ?? "";
+  const network = fund?.hashscan.split("/").pop() || "testnet";
+  return useQuery({
+    queryKey: ["hcs-message", topic, decisionId],
+    enabled: !!topic,
+    queryFn: async ({ signal }): Promise<HcsRecord | null> => {
+      const res = await fetch(`https://${network}.mirrornode.hedera.com/api/v1/topics/${topic}/messages?limit=${MIRROR_PAGE}&order=desc`, { signal });
+      const { messages = [] } = (await res.json()) as { messages?: MirrorMessage[] };
+      const hit = messages.find((m) => {
+        try {
+          const msg = JSON.parse(atob(m.message)) as { t?: string; id?: string };
+          return msg.t === "decision" && msg.id === String(decisionId);
+        } catch {
+          return false;
+        }
+      });
+      return hit ? { seq: hit.sequence_number, topic_id: topic, tx_id: hit.consensus_timestamp, hashscan_url: `${fund!.hashscan}/transaction/${hit.consensus_timestamp}` } : null;
+    },
+    refetchInterval: (q) => (q.state.data ? false : 10_000),
+  });
+}
+
 export function useEventLog() {
   return useQuery({
     queryKey: keys.events,
