@@ -2,7 +2,7 @@ import { links } from "@/lib/links";
 import { Button, Logo, Reveal } from "./ui";
 
 const cols = [
-  { title: "Product", items: [{ label: "Herdr Invest", href: links.invest }, { label: "Herdr Desk", href: links.github }] },
+  { title: "Product", items: [{ label: "Herdr Invest", href: links.investGuide }, { label: "Herdr Desk", href: links.runDesk }] },
   { title: "Network", items: [{ label: "HashScan testnet", href: links.hashscan }, { label: "Hyperliquid", href: links.hyperliquid }] },
   { title: "Code", items: [{ label: "Docs", href: links.docs }, { label: "GitHub", href: links.github }] },
 ];
@@ -14,8 +14,8 @@ export default function Footer() {
         <Reveal className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-10 lg:flex-row lg:items-end">
           <h2 className="max-w-xl text-4xl leading-[1.08] text-foreground sm:text-[56px]">Stop asking for trust. Show the ledger.</h2>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button href={links.invest}>Open Herdr Invest</Button>
-            <Button href={links.github} variant="ghost" external>
+            <Button href={links.investGuide}>Open Herdr Invest</Button>
+            <Button href={links.runDesk} variant="ghost">
               Run the desk
             </Button>
           </div>

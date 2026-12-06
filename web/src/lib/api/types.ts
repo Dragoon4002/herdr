@@ -480,7 +480,7 @@ export interface ToolCall {
   id: string;
   name: string;
   args?: Record<string, unknown>;
-  status: "running" | "done" | "error";
+  status: "running" | "done" | "error" | "stopped";
   result?: Record<string, unknown>;
 }
 

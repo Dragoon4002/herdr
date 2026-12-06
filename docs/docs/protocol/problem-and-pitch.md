@@ -17,8 +17,8 @@ title: Overview
 
 ## Two sides
 
-- **Manager** runs the private [Desk](../products/desk.md): AI committee, risk gate, approvals, kill switch, fund screen.
-- **Investors** use [Herdr Invest](../products/herdr-invest.md): browse funds, read the AI's decision feed, deposit, redeem, exit.
+- **Manager** runs the private [Desk](../products/desk.md): AI committee, manager orders, risk gate, approvals, kill switch, vault screen, investor allowlist.
+- **Investors** use [Herdr Invest](../products/herdr-invest.md): see live NAV, read the AI's decision feed, deposit (if allowlisted), redeem, exit.
 
 ```mermaid
 flowchart TB

@@ -19,11 +19,12 @@ title: Pricing and NAV
 - Stocks come from trade[XYZ] HIP-3 perps, which trade around the clock, so there is no weekend gap or market-hours gate on testnet.
 - One source keeps it simple: the same numbers feed the committee, the oracle and NAV.
 
-## Just-in-time posting
+## When prices are posted
 
-**No timer.** Posting every few minutes burns HBAR for nothing. The desk posts prices right before they are needed, via Market Data `POST /pricebot/sync {symbols}` (price bot, operator key):
+The price bot (operator key) posts oracle prices:
 
-- before `vault.trade`: the 2 tokens of the trade;
+- on start and then every 5 minutes, for every h-token, so on-chain NAV tracks the market and an investor's `settle()` usually finds fresh prices;
+- before `vault.trade`: the non-cash token of the trade (hUSDC is fixed at 1.00);
 - before `settle()`: every **allowed** asset, held or not. The vault values all allowed assets with `freshPrice`, so one missing or stale price reverts `settle()` and `trade()`.
 
 The price bot clamps each move to 950 bps, below the oracle's 1000 bps guard, and reports clamped symbols. Each post is a `PriceOracle.setPrices` tx plus an HCS `px` message on the global prices topic carrying the oracle tx hash. `emergencyExit` needs no price.
@@ -49,7 +50,7 @@ sequenceDiagram
 
 - 8-decimal USD prices.
 - `PriceJump`: a move above 10% vs the previous price reverts (owner `forcePrices` for real gaps).
-- `StalePrice`: `freshPrice` reverts if the price is zero or older than 30 min. Trades and settles need fresh prices; an investor-triggered `settle()` without a recent desk post reverts until prices are posted.
+- `StalePrice`: `freshPrice` reverts if the price is zero or older than 30 min. Trades and settles need fresh prices; if the desk is offline for more than 30 min, an investor-triggered `settle()` reverts until prices are posted again.
 
 ## Venue pricing
 
@@ -59,6 +60,7 @@ sequenceDiagram
 
 - `navUsd` = sum of holdings x oracle price (8 dp); pending deposits excluded.
 - `sharePriceUsd` = NAV / supply (1.00 when supply is 0).
+- Herdr Invest headlines a **live NAV**: the vault's on-chain holdings valued at live Hyperliquid mids in the browser. It moves with the market between oracle posts and is an estimate only; deposits and redemptions settle at the on-chain NAV.
 
 `settle()` (callable by anyone):
 

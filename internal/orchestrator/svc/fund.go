@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Fund is the executor's GET /fund; amounts are human units, USD values decimal strings.
@@ -59,6 +60,9 @@ func (f Fund) Value(symbol string) float64 {
 	return 0
 }
 
+// A live trade posts oracle prices and waits for Hedera receipts before it answers.
+const PROPOSE_TIMEOUT = 150 * time.Second
+
 // ExecutorAPI is the executor's plain HTTP surface; trades still go through MCP.
 type ExecutorAPI struct{ client }
 
@@ -68,6 +72,24 @@ func (e *ExecutorAPI) Fund(ctx context.Context) (Fund, error) {
 	var out Fund
 	err := e.get(ctx, "/fund", nil, &out)
 	return out, err
+}
+
+// Manager orders go over HTTP as the human: over MCP the executor would label them agent:mcp and apply AI-only checks.
+func (e *ExecutorAPI) ProposeAsHuman(ctx context.Context, a Action) (ProposeResult, error) {
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.base+"/propose", bytes.NewReader(raw))
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	req.Header.Set("content-type", "application/json")
+	req.Header.Set("X-Herdr-Principal", "human")
+	var out ProposeResult
+	slow := e.client
+	slow.http = &http.Client{Timeout: PROPOSE_TIMEOUT}
+	return out, slow.do(req, &out)
 }
 
 // Called only right after the human proved the passphrase at login, so it acts as that human.

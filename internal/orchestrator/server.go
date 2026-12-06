@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"google.golang.org/adk/session"
 
 	"github.com/snehendu098/herdr/internal/llm"
+	"github.com/snehendu098/herdr/internal/orchestrator/svc"
 	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/settings"
 )
@@ -36,7 +38,9 @@ type Server struct {
 	CommitteeCap redisx.RateLimiter
 	// One passphrase: a successful login also unlocks the executor wallet so the desk never asks twice.
 	UnlockWallet func(ctx context.Context, passphrase string) error
-	gate         runGate
+	// ProposeAsHuman sends manager orders to the gate as the human; nil falls back to MCP.
+	ProposeAsHuman func(ctx context.Context, a svc.Action) (svc.ProposeResult, error)
+	gate           runGate
 }
 
 func (s *Server) Register(mux *http.ServeMux) {
@@ -352,13 +356,21 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var body struct {
+		SkipRisk bool `json:"skip_risk"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, MAX_REQUEST_BYTES)).Decode(&body)
 	action, err := s.Store.ClaimExecution(r.Context(), id)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	action.DecisionID, action.Source = id, SOURCE_USER
-	res, err := s.Executor.Propose(r.Context(), action)
+	propose := s.Executor.Propose
+	if (action.Source == SOURCE_USER || body.SkipRisk) && s.ProposeAsHuman != nil {
+		propose = s.ProposeAsHuman
+	}
+	action.DecisionID, action.Source, action.SkipRisk = id, SOURCE_USER, body.SkipRisk
+	res, err := propose(r.Context(), action)
 	if err != nil {
 		risk, _ := json.Marshal(map[string]string{"error": err.Error()})
 		_ = s.Store.SetRiskResult(r.Context(), id, risk)

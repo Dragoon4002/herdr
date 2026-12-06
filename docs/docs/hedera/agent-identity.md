@@ -13,7 +13,7 @@ uaid:aid:<base58(sha384(canonical json of {name, version, protocol, nativeId, sk
 ```
 
 - Computed locally in Go (`internal/identity`).
-- name `Herdr <fund> AI`, version `1.0`, skills `[0, 9, 10]` (text-gen, market-intel, tx-analytics).
+- name `Herdr <fund> AI` (`<fund> AI` when the fund name already starts with Herdr), version `1.0`, skills `[0, 9, 10]` (text-gen, market-intel, tx-analytics).
 - `uid=0` because identity is created before the vault exists; uid is outside the hash so the id stays stable.
 
 ## HCS-11 profile

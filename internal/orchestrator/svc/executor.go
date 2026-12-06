@@ -39,6 +39,7 @@ type Action struct {
 	Forecast   string `json:"forecast,omitempty"`
 	// CauseEventID is the wake event behind an autonomous decision; executor events it causes get depth>0.
 	CauseEventID int64 `json:"cause_event_id,omitempty"`
+	SkipRisk     bool  `json:"skip_risk,omitempty"`
 }
 
 type ProposeResult struct {

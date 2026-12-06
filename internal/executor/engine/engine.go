@@ -120,6 +120,9 @@ func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (Pro
 		return ProposeResult{}, err
 	}
 	risk := riskgate.Evaluate(snap.input)
+	if a.SkipRisk {
+		risk = riskgate.Result{Passed: true, Reason: "risk gate skipped by the manager", Checks: risk.Checks, NotionalUSD: risk.NotionalUSD}
+	}
 	defer e.auditAsync(a, snap.mode, risk)
 	res, err := e.route(ctx, a, snap, risk, lin)
 	res.Mode = snap.mode
@@ -155,7 +158,7 @@ func (e *Engine) checkDuplicate(ctx context.Context, a trade.Action, approved bo
 	}
 	var dup bool
 	err := e.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM exec.orders
-			WHERE decision_id = $1 AND status NOT IN ('denied', 'moved'))
+			WHERE decision_id = $1 AND status NOT IN ('denied', 'moved', 'failed'))
 		OR (NOT $2 AND EXISTS (SELECT 1 FROM exec.approvals WHERE decision_id = $1 AND status = 'pending'))`,
 		*a.DecisionID, approved).Scan(&dup)
 	if err == nil && dup {

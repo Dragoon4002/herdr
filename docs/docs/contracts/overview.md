@@ -11,16 +11,18 @@ Checked against `contracts/src` (Solidity 0.8.24). Where this page states a rule
 
 Solidity 0.8.24 + OpenZeppelin, Foundry, in `main/contracts/`. Deployed on Hedera testnet.
 
-Deployed addresses are written to `contracts/deployments/testnet.json` by `script/Deploy.s.sol`. ABIs are in `contracts/abi/`.
+Deployed addresses are written to `contracts/deployments/testnet.json` by `script/Deploy.s.sol` (`script/DeployFactory.s.sol` redeploys only the factory). ABIs are in `contracts/abi/`.
 
 | Contract | Hedera testnet address |
 |---|---|
 | oracle | [`0x4DE3c591DC39b9856d78cc02c31fCEdF2c6a6d2a`](https://hashscan.io/testnet/contract/0x4DE3c591DC39b9856d78cc02c31fCEdF2c6a6d2a) |
 | venue | [`0xbe333D45FA7930cBE985a45b3a0e892A8fF8F66e`](https://hashscan.io/testnet/contract/0xbe333D45FA7930cBE985a45b3a0e892A8fF8F66e) |
-| factory | [`0x7ba7afa4908bd2FD84F8341BB973D8021154428b`](https://hashscan.io/testnet/contract/0x7ba7afa4908bd2FD84F8341BB973D8021154428b) |
+| factory | [`0xb243221408869b66646bF3d44B6405CC3135a676`](https://hashscan.io/testnet/contract/0xb243221408869b66646bF3d44B6405CC3135a676) |
 | faucet | [`0xA0C18967E4c7148e2af16eacD9e374f863036542`](https://hashscan.io/testnet/contract/0xA0C18967E4c7148e2af16eacD9e374f863036542) |
 
 Prices topic: [`0.0.11761578`](https://hashscan.io/testnet/topic/0.0.11761578).
+
+Demo fund "Herdr Alpha": vault [`0x504aBbf15A72dafDc553Ae73FC4edec5B199F3DA`](https://hashscan.io/testnet/contract/0x504aBbf15A72dafDc553Ae73FC4edec5B199F3DA), decisions topic [`0.0.11761599`](https://hashscan.io/testnet/topic/0.0.11761599).
 
 ```mermaid
 flowchart LR
@@ -77,4 +79,4 @@ Real tokenized stocks and DEX liquidity exist only on mainnet. The oracle-priced
 
 ## Tests (Foundry)
 
-`test/Primitives.t.sol`, `test/FundVault.t.sol` cover: happy path (faucet, deposit, settle, trade, redeem); executor and manager cannot extract; emergency exit in-kind while paused and stale; stale price blocks trade and settle; per-trade cap; TVL cap; redeem sells pro-rata when cash is short; deposits at NAV after a gain; first-deposit inflation attack fails; oracle jump limit; venue math; faucet cooldown; factory registry.
+`test/Primitives.t.sol`, `test/FundVault.t.sol` cover: happy path (faucet, deposit, settle, trade, redeem); executor and manager cannot extract; emergency exit in-kind while paused and stale; stale price blocks trade and settle; per-trade cap; TVL cap; redeem sells pro-rata when cash is short; deposits at NAV after a gain; first-deposit inflation attack fails; oracle jump limit; venue math; faucet cooldown; factory registry; deposits need an invite, only the manager sets investors, a removed investor can still leave.

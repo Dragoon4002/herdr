@@ -5,6 +5,7 @@ const cat = (label: string, items: string[]) => ({type: 'category' as const, lab
 const sidebars: SidebarsConfig = {
   docsSidebar: [
     'introduction',
+    cat('Get started', ['guides/run-the-desk', 'guides/use-herdr-invest']),
     cat('Protocol', ['protocol/problem-and-pitch', 'protocol/status', 'protocol/architecture', 'protocol/trust-model', 'protocol/limitations', 'protocol/roadmap']),
     cat('Products', ['products/desk', 'products/herdr-invest', 'products/onboarding']),
     cat('Smart Contracts', ['contracts/overview', 'contracts/fund-vault', 'contracts/factory-and-faucet']),

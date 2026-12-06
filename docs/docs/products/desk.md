@@ -16,8 +16,8 @@ The manager's **private, self-hosted** AI trading desk (`docker compose up`, one
 | [Market Data](../services/market-data.md) | Go | Hyperliquid + other prices, news, history, price bot | operator key (oracle poster) |
 | [Strategy Engine](../services/strategy-engine.md) | Go | always-on watchdog: monitors, strategies, scheduler, event log | no |
 | [Forecast](../services/forecast.md) | Python (Kronos) | 100-path forecast, p_up filter, stop band | no |
-| [Executor](../services/executor.md) | Go | risk gate, approvals, limits, mode, vault trades, fund create / settle | operator key (vault executor) |
-| [Dashboard](../services/dashboard.md) | Next.js | UI incl. fund screen | no |
+| [Executor](../services/executor.md) | Go | risk gate, approvals, limits, mode, vault trades, fund create / settle, investor allowlist | operator key (vault executor and manager) |
+| [Dashboard](../services/dashboard.md) | Next.js | UI incl. Vault screen | no |
 
 Infra: Postgres (state, events, memory), Redis (ticks, cache), Caddy (one origin, auth), optional Ollama. See [Data and coupling](../data/data-and-coupling.md).
 
@@ -29,7 +29,7 @@ Infra: Postgres (state, events, memory), Redis (ticks, cache), Caddy (one origin
 | Investment team | committee sub-agents (analysts, bull vs bear, trader, risk team, PM) |
 | Risk officer | deterministic risk gate (code, no LLM, cannot be argued with) |
 | Trader | Executor, then `FundVault.trade` |
-| Final authority | the manager: approvals, limits, kill switch |
+| Final authority | the manager: own orders, approvals, limits, kill switch, investor allowlist |
 
 ## Pipeline (per trigger)
 
@@ -50,6 +50,10 @@ flowchart TB
 
 Details: [Committee](../ai/committee.md), [Risk gate](../ai/risk-gate.md).
 
+## Manager orders
+
+The manager can also trade directly from chat ("buy $20 of NVDA"). Chat prepares an order card without running the committee; plain tickers map to h-tokens (NVDA to hNVDA). Nothing trades until the manager clicks **Execute**. A manager order is a human order, so the AI-only checks (forecast filter, cooldown) do not apply; every other risk check does. **Execute without risk checks** lets the manager skip the risk gate for that one order; only a human can use it, and the result is still logged. A denied or failed decision can be executed again.
+
 ## Modes
 
 | Mode | Execution | Chain |
@@ -59,10 +63,10 @@ Details: [Committee](../ai/committee.md), [Risk gate](../ai/risk-gate.md).
 
 Paper to live is a loosening, so it needs a typed human confirmation.
 
-## Fund screen
+## Vault screen
 
-Create fund (name, symbol, allowlist, TVL cap, max trade %), then identity + vault. Shows NAV, share price, holdings, pending deposits / redemptions, **Settle now**, identity badge (UAID, topics) and HashScan links.
+**New fund** (name, symbol, allowed assets, TVL cap, max trade %), then identity + vault; the same form is the optional Fund step of the setup wizard. Shows NAV, share price, holdings, pending deposits / redemptions, **Settle now**, identity badge (UAID, topics) and HashScan links. The **Investors** panel manages the vault's deposit allowlist: add or remove a wallet. Only listed wallets can deposit; removed investors can still redeem or exit.
 
 ## Access
 
-Login with passphrase (setup code on first boot), session cookie, Caddy `forward_auth` (planned). Secrets encrypted at rest (AES-256-GCM, master key file). See [Onboarding](onboarding.md).
+Login with passphrase (setup code on first boot), session cookie; every API call checks the session. Secrets encrypted at rest (AES-256-GCM, master key file). See [Onboarding](onboarding.md).

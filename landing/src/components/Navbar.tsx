@@ -26,7 +26,7 @@ export default function Navbar() {
             </a>
           ))}
         </div>
-        <a href={links.invest} className="hidden rounded-full bg-primary px-5 py-2 text-sm text-primary-foreground transition-opacity hover:opacity-90 md:block">
+        <a href={links.investGuide} className="hidden rounded-full bg-primary px-5 py-2 text-sm text-primary-foreground transition-opacity hover:opacity-90 md:block">
           Open Herdr Invest
         </a>
         <button onClick={() => setOpen(!open)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} className="p-2 text-muted-foreground md:hidden">
@@ -42,7 +42,7 @@ export default function Navbar() {
                   {n.label}
                 </a>
               ))}
-              <a href={links.invest} className="mt-4 block rounded-full bg-primary px-5 py-2.5 text-center text-sm text-primary-foreground">
+              <a href={links.investGuide} className="mt-4 block rounded-full bg-primary px-5 py-2.5 text-center text-sm text-primary-foreground">
                 Open Herdr Invest
               </a>
             </div>

@@ -395,7 +395,7 @@ export const useRunCommittee = () =>
   );
 
 export const useExecuteDecision = () =>
-  useInvalidating((id: number) => api<ExecuteResult>("orchestrator", `/decisions/${id}/execute`, { body: {} }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);
+  useInvalidating(({ id, skipRisk = false }: { id: number; skipRisk?: boolean }) => api<ExecuteResult>("orchestrator", `/decisions/${id}/execute`, { body: { skip_risk: skipRisk } }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);
 
 export function useNetworkSettings() {
   return useQuery({ queryKey: keys.network, queryFn: ({ signal }) => api<NetworkSettings>("executor", "/settings/network", { signal }) });

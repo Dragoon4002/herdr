@@ -103,6 +103,9 @@ func (h *HTTP) propose(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		a.Source, err = tradeSource(r, a.Source)
 	}
+	if err == nil && a.SkipRisk && !isHuman(r) {
+		err = errHumanOnly
+	}
 	if err != nil {
 		writeError(w, err)
 		return

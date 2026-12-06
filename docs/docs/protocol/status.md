@@ -19,7 +19,9 @@ Everything described in these docs has a counterpart in the repository except th
 | Forecast | `forecast/` | Kronos service, CPU and GPU images |
 | HCS and identity | `internal/hcs`, `internal/identity`, `cmd/herdr-hcs` | topics, messages, HCS-14 UAID, HCS-11 profile |
 | Desk dashboard | `web/` | Next.js app served by Caddy |
-| Herdr Invest | `invest/` | static Next.js site |
+| Herdr Invest | `invest/` | static Next.js site, single-fund mode, invite-only deposits |
+| Manager orders | `internal/orchestrator` | direct orders from chat skip the committee; Execute through the risk gate or the human-only skip |
+| Installer | `install.sh` | one-command install with GPU detection |
 | Landing | `landing/` | marketing site |
 | Infra | `deploy/`, `db/migrations` | compose stack, Caddy gateway with `forward_auth`, goose migrations |
 
@@ -34,4 +36,4 @@ Everything described in these docs has a counterpart in the repository except th
 
 ## Network
 
-The compose stack selects the network with `HERDR_NETWORK` and defaults to testnet. The repository README still says live trading means mainnet and `.env.example` still lists mainnet endpoints; treat the docs and compose defaults as authoritative until those are aligned.
+The compose stack selects the network with `HERDR_NETWORK` and defaults to testnet. `.env.example` still lists a mainnet `MIRROR_NODE_URL`; clear it or set the testnet mirror so the desk reads testnet.

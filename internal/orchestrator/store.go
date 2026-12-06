@@ -122,7 +122,8 @@ func (s *Store) Decision(ctx context.Context, id int64) (DecisionDetail, error) 
 func (s *Store) ClaimExecution(ctx context.Context, id int64) (svc.Action, error) {
 	var a svc.Action
 	err := s.pool.QueryRow(ctx, `UPDATE agent.decisions SET risk_result = '{"result":"pending"}'
-		WHERE id = $1 AND action IS NOT NULL AND risk_result IS NULL RETURNING action`, id).Scan(&a)
+		WHERE id = $1 AND action IS NOT NULL
+		AND (risk_result IS NULL OR risk_result ? 'error' OR risk_result->>'result' = 'denied') RETURNING action`, id).Scan(&a)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return svc.Action{}, ErrNotExecutable
 	}

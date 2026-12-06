@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Loader2, Wrench, X } from "lucide-react";
+import { AlertTriangle, Check, CircleSlash, Loader2, Wrench, X } from "lucide-react";
 import { motion } from "motion/react";
 import type { ChatTurn } from "@/hooks/use-chat";
 import type { Forecast, ToolCall } from "@/lib/api/types";
@@ -12,7 +12,7 @@ import { Answer } from "./answer";
 import { ProposalCard } from "./proposal-card";
 import { VerdictCard } from "./verdict-card";
 
-const TOOL_ICON = { running: Loader2, done: Check, error: X };
+const TOOL_ICON = { running: Loader2, done: Check, error: X, stopped: CircleSlash };
 const COMMITTEE_TOOL = "committee_run";
 const FORECAST_TOOL = "forecast_run";
 

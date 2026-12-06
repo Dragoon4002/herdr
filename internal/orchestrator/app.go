@@ -101,7 +101,8 @@ func newServer(deps service.Deps, cfg upstreams) *Server {
 	return &Server{
 		Auth: NewAuth(deps.Redis, deps.DB), CommitteeCap: committeeCap, Store: store, Executor: cfg.executor, LLM: llmStore, Settings: deps.Settings,
 		Gateway: gw, Chat: chat, Sessions: sessions, Waker: NewWaker(pipeline, store, llmReady), Pipeline: pipeline, Forecast: cfg.forecast, Market: cfg.market,
-		UnlockWallet: cfg.fund.UnlockWallet,
+		UnlockWallet:   cfg.fund.UnlockWallet,
+		ProposeAsHuman: cfg.fund.ProposeAsHuman,
 	}
 }
 

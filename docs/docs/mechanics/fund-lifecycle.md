@@ -11,11 +11,12 @@ title: Fund Lifecycle
 ```mermaid
 stateDiagram-v2
   [*] --> Funded: Faucet.drip (10,000 hUSDC / 24h)
-  Funded --> PendingDeposit: approve + requestDeposit
-  PendingDeposit --> Funded: cancelDeposit
+  Funded --> Invited: manager adds wallet (setInvestor)
+  Invited --> PendingDeposit: approve + requestDeposit
+  PendingDeposit --> Invited: cancelDeposit
   PendingDeposit --> Holder: settle (shares minted at NAV)
   Holder --> PendingRedeem: requestRedeem (shares escrowed)
-  PendingRedeem --> Funded: settle (hUSDC at NAV)
+  PendingRedeem --> Invited: settle (hUSDC at NAV)
   Holder --> Exited: emergencyExit (in-kind, any time)
   Exited --> [*]
 ```
@@ -39,20 +40,22 @@ sequenceDiagram
   V-->>I: hUSDC at NAV (sells pro-rata slice if cash short)
 ```
 
+- Deposits are invite-only: the wallet must be on the vault's investor allowlist. Otherwise `requestDeposit` reverts `NotInvestor` and Herdr Invest shows "This fund is invite-only".
 - Minimum deposit 1 hUSDC; TVL cap enforced.
 - Everyone settled in the same `settle()` gets the same share price.
 - If `settle()` is called without fresh prices it reverts until the desk posts them.
 
 ## Emergency exit
 
-`emergencyExit(shares)` pays a pro-rata, **in-kind** slice of every holding. It needs no price and works while paused or stale. This is the investor's guarantee against a manager who disappears or a broken oracle.
+`emergencyExit(shares)` pays a pro-rata, **in-kind** slice of every holding. It needs no price, works while paused or stale, and works for a wallet the manager has removed from the allowlist. This is the investor's guarantee against a manager who disappears or a broken oracle.
 
 ## Manager controls
 
 | Action | Where |
 |---|---|
-| Create fund | Dashboard fund screen, `FundFactory.createFund` |
-| Settle now | Dashboard fund screen, prices posted first, `POST /fund/settle` |
+| Create fund | **New fund** on the Vault page or the setup wizard's Fund step, `FundFactory.createFund` |
+| Invite / remove investors | **Investors** panel on the Vault page, `setInvestor` |
+| Settle now | Vault page, prices posted first |
 | Pause | manager calls `setPaused` on the vault (the desk kill switch only stops the risk gate) |
 | Change executor / identity | `setExecutor`, `setIdentity` |
 

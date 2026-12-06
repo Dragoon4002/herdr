@@ -42,6 +42,8 @@ flowchart LR
 
 `GET {mirror}/api/v1/topics/{id}/messages?order=desc&limit=50` (`message` is base64).
 
+Herdr Invest keeps only messages whose `fund` is the vault being viewed (a fund recreated under the same name reuses its decisions topic) and links each entry to its HCS message on HashScan.
+
 ## Relay
 
 `internal/hcs/relay` runs inside the orchestrator process. It consumes `committee.progress` verdict events, loads the decision, and publishes the `decision` message to the active fund's topic (`GET executor /fund`). At-least-once delivery; it never wakes the committee.
