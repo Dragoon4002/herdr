@@ -187,7 +187,7 @@ func hasStableLeg(a trade.Action) bool {
 	return trade.IsStable(a.AssetIn) || trade.IsStable(a.AssetOut)
 }
 
-// market.sodax_pairs only holds Hedera tokens, so a row with status ok means both legs are Hedera and routable.
+// sodax_pairs holds only Hedera tokens, so an ok row means both legs are routable.
 func (e *Engine) sodaxPairOK(ctx context.Context, in, out string) (bool, error) {
 	var ok bool
 	err := e.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM market.sodax_pairs

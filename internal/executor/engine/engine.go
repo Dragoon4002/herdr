@@ -100,14 +100,11 @@ func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (Pro
 		return ProposeResult{}, err
 	}
 	snap, err := e.snapshot(ctx, a, approved)
-	if err != nil {
+	lin, linErr := policy.LineageOf(ctx, e.DB, a)
+	if err = errors.Join(err, linErr); err != nil {
 		return ProposeResult{}, err
 	}
 	risk := riskgate.Evaluate(snap.input)
-	lin, err := policy.LineageOf(ctx, e.DB, a)
-	if err != nil {
-		return ProposeResult{}, err
-	}
 	defer e.auditAsync(a, snap.mode, risk)
 	switch {
 	case !risk.Passed:

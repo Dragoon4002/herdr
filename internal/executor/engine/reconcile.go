@@ -65,7 +65,7 @@ func (l *Live) chainResult(ctx context.Context, order ledger.Order) (string, err
 	return l.Mirror.ContractResult(ctx, *order.VenueRef)
 }
 
-// ponytail: a landed swap is marked filled without a fill row; live holdings come from the mirror, only avg cost is lost.
+// ponytail: landed swaps get no fill row (holdings come from the mirror); add one if avg cost matters.
 func (l *Live) landed(ctx context.Context, order ledger.Order) error {
 	return ledger.MarkReconciled(ctx, l.DB, order.ID, ledger.StatusFilled)
 }

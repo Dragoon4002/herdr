@@ -15,6 +15,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/snehendu098/herdr/internal/executor/tokens"
+	"github.com/snehendu098/herdr/internal/hedera"
 )
 
 func TestSelectorsMatchRecordedABI(t *testing.T) {
@@ -192,5 +193,25 @@ func TestSwapAbortsWhenPreflightReverts(t *testing.T) {
 	}
 	if len(f.sent) != 0 {
 		t.Fatal("sent despite no route")
+	}
+}
+
+func TestHBAROutCreditsUnwrappedAmount(t *testing.T) {
+	v, f, _ := setup(t)
+	f.allowance = big.NewInt(1 << 40)
+	f.transferOf, f.transferTo = common.HexToAddress(tokens.SaucerSwap()[tokens.WHBAR].EVMAddress), ROUTER
+	f.amountOut = big.NewInt(3_950_000_000)
+	res, err := v.Swap(context.Background(), "USDC", "HBAR", big.NewInt(10_000_000), 100)
+	if err != nil || res.AmountOut.Int64() != 3_950_000_000 {
+		t.Fatalf("res %+v %v", res, err)
+	}
+}
+
+func TestSwapWithoutTransferLogIsUncertain(t *testing.T) {
+	v, f, _ := setup(t)
+	f.allowance = big.NewInt(1 << 40)
+	f.transferTo = common.Address{9}
+	if _, err := v.Swap(context.Background(), "USDC", "SAUCE", big.NewInt(10_000_000), 100); !errors.Is(err, hedera.ErrUncertain) {
+		t.Fatalf("err %v", err)
 	}
 }

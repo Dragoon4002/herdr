@@ -110,20 +110,26 @@ func (w *Wallet) store(ctx context.Context, key *ecdsa.PrivateKey, accountID, vi
 	if err != nil {
 		return Info{}, err
 	}
-	address := crypto.PubkeyToAddress(key.PublicKey).Hex()
+	if err := w.insert(ctx, crypto.PubkeyToAddress(key.PublicKey).Hex(), accountID, via, ciphertext, params); err != nil {
+		return Info{}, err
+	}
+	w.setKey(key)
+	return w.Info(ctx)
+}
+
+func (w *Wallet) insert(ctx context.Context, address, accountID, via string, ciphertext []byte, params kdfParams) error {
 	if accountID == "" {
 		accountID = PENDING_ACCOUNT_PREFIX + address
 	}
 	tag, err := w.db.Exec(ctx, `INSERT INTO exec.wallet (account_id, evm_address, key_ciphertext, kdf_params, created_via)
 		SELECT $1, $2, $3, $4, $5 WHERE NOT EXISTS (SELECT 1 FROM exec.wallet)`, accountID, address, ciphertext, params, via)
 	if err != nil {
-		return Info{}, fmt.Errorf("wallet: save: %w", err)
+		return fmt.Errorf("wallet: save: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return Info{}, ErrExists
+		return ErrExists
 	}
-	w.setKey(key)
-	return w.Info(ctx)
+	return nil
 }
 
 func (w *Wallet) Unlock(ctx context.Context, passphrase string) error {

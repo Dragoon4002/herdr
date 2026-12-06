@@ -45,6 +45,8 @@ type modeProposal struct {
 func (c *Core) MCPHandler(token string) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: MCP_NAME, Version: MCP_VERSION}, nil)
 	c.addTradingTools(server)
+	c.addReadTools(server)
+	c.addOrderTools(server)
 	c.addSettingsTools(server)
 	return bearer(token, mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
 }
@@ -56,6 +58,9 @@ func (c *Core) addTradingTools(s *mcp.Server) {
 			res, err := c.Engine.Propose(ctx, a)
 			return nil, res, err
 		})
+}
+
+func (c *Core) addReadTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "portfolio", Description: "Cash, positions, PnL and equity for a mode."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in modeArg) (*mcp.CallToolResult, engine.Portfolio, error) {
 			mode, err := c.Mode(ctx, in.Mode)
@@ -70,6 +75,9 @@ func (c *Core) addTradingTools(s *mcp.Server) {
 			v, err := c.Orders(ctx, in.Status, in.Mode)
 			return nil, v, err
 		})
+}
+
+func (c *Core) addOrderTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "cancel", Description: "Cancel an open limit order (always allowed)."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in orderIDArg) (*mcp.CallToolResult, OrderView, error) {
 			v, err := c.Cancel(ctx, in.OrderID)

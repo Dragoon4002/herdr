@@ -26,13 +26,8 @@ const (
 )
 
 func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, lin policy.Lineage) (ProposeResult, error) {
-	if snap.mode == trade.Live && e.Live == nil {
-		return ProposeResult{}, ErrLiveUnavailable
-	}
-	if snap.mode == trade.Live {
-		if err := e.Live.Ready(ctx); err != nil {
-			return ProposeResult{}, err
-		}
+	if err := e.liveReady(ctx, snap.mode); err != nil {
+		return ProposeResult{}, err
 	}
 	order, halt, err := e.createOrder(ctx, a, snap.mode)
 	if err != nil {
@@ -51,6 +46,16 @@ func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, ris
 		return result, e.fillPaper(ctx, order, snap, pxOut, lin)
 	}
 	return result, e.executeLive(ctx, order, snap, pxOut)
+}
+
+func (e *Engine) liveReady(ctx context.Context, mode trade.Mode) error {
+	switch {
+	case mode != trade.Live:
+		return nil
+	case e.Live == nil:
+		return ErrLiveUnavailable
+	}
+	return e.Live.Ready(ctx)
 }
 
 // A pause or mode flip that lands after the snapshot turns the order into a denial.
@@ -131,7 +136,7 @@ func (e *Engine) executeLive(ctx context.Context, order ledger.Order, snap snaps
 	return fmt.Errorf("engine: live %s order %d: %w", order.Venue, order.ID, joinErr(err, recordErr))
 }
 
-// A broadcast that may have landed is parked as unknown; only pre-broadcast and reverted errors fail outright.
+// Only pre-broadcast and reverted errors fail outright; a maybe-landed tx is parked as unknown.
 func recordLiveError(ctx context.Context, tx pgx.Tx, order ledger.Order, err error) error {
 	current, lockErr := ledger.LockOrder(ctx, tx, order.ID)
 	if lockErr != nil || current.Status != ledger.StatusSubmitted {

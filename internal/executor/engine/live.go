@@ -54,7 +54,7 @@ func (l *Live) Ready(ctx context.Context) error {
 	return err
 }
 
-// Generated wallets get their account id only once funded (HIP-583), so it is resolved lazily from the mirror node.
+// Generated wallets get an account id only once funded (HIP-583), so resolve it lazily.
 func (l *Live) accountID(ctx context.Context) (string, error) {
 	info, err := l.Wallet.Info(ctx)
 	if err != nil || info.AccountID != "" {

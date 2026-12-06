@@ -183,11 +183,18 @@ func parseInt(value string, max int64) (*big.Rat, error) {
 	return big.NewRat(n, 1), nil
 }
 
-func Parse(values Values) (Limits, error) {
+func validateValues(values Values) error {
 	for key := range specs {
 		if err := ValidateChange(key, values[key]); err != nil {
-			return Limits{}, err
+			return err
 		}
+	}
+	return nil
+}
+
+func Parse(values Values) (Limits, error) {
+	if err := validateValues(values); err != nil {
+		return Limits{}, err
 	}
 	p, _ := parseProbability(values[ForecastPUpMin])
 	return Limits{

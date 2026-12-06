@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	// venue_ref links every replacement to the first order, so chase bounds survive restarts without new columns.
+	// venue_ref links replacements to the first order so chase bounds survive restarts.
 	CHASE_PREFIX = "chase:"
 	STALE_AFTER  = 15 * time.Minute
 )

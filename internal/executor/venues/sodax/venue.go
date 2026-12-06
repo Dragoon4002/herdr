@@ -45,7 +45,7 @@ type Associator interface {
 	EnsureAssociated(ctx context.Context, tokenID string) error
 }
 
-// Receiver reports what actually reached our account since a time; the chain, not the quote, sets fill size.
+// The chain, not the quote, sets fill size.
 type Receiver interface {
 	Received(ctx context.Context, token tokens.Token, since time.Time) (*big.Int, error)
 }
@@ -234,7 +234,7 @@ func (v *Venue) insertIntent(ctx context.Context, p *Pending) error {
 	return nil
 }
 
-// Resumable lists settles a restart or an uncertain broadcast left behind; the hash may only be on the order.
+// Settles left by a restart or uncertain broadcast; the hash may live only on the order.
 func (v *Venue) Resumable(ctx context.Context) ([]Pending, error) {
 	rows, err := v.DB.Query(ctx, `SELECT i.id, i.order_id, COALESCE(i.src_tx_hash, o.venue_ref), i.intent, i.relay_payload,
 		i.price_out, i.created_at FROM exec.sodax_intents i JOIN exec.orders o ON o.id = i.order_id

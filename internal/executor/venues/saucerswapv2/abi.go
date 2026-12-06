@@ -9,7 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-// Subset of SaucerSwap V2 SwapRouter / QuoterV2 (Uniswap v3 periphery fork) plus ERC-20 facade of HTS tokens.
+// SaucerSwap V2 router/quoter subset (Uniswap v3 fork) plus the HTS ERC-20 facade.
 const abiJSON = `[
 {"type":"function","name":"exactInput","stateMutability":"payable","inputs":[{"name":"params","type":"tuple","components":[
  {"name":"path","type":"bytes"},{"name":"recipient","type":"address"},{"name":"deadline","type":"uint256"},

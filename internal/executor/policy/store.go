@@ -174,25 +174,30 @@ func Confirm(ctx context.Context, db TxStarter, id int64, by string) (Change, er
 	var change Change
 	var stale bool
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		current, err := lockedLoad(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if err := claimPending(ctx, tx, id, current, &change); err != nil {
-			return err
-		}
-		if stale = change.Status == "rejected"; stale {
-			return nil
-		}
-		if err := upsertValue(ctx, tx, change.Key, change.New); err != nil {
-			return err
-		}
-		return publishLimits(ctx, tx, Proposal{Applied: Values{change.Key: change.New}}, by)
+		var err error
+		change, err = confirmTx(ctx, tx, id, by)
+		stale = change.Status == "rejected"
+		return err
 	})
 	if err == nil && stale {
 		err = ErrLimitChanged
 	}
 	return change, err
+}
+
+func confirmTx(ctx context.Context, tx pgx.Tx, id int64, by string) (Change, error) {
+	var change Change
+	current, err := lockedLoad(ctx, tx)
+	if err != nil {
+		return change, err
+	}
+	if err := claimPending(ctx, tx, id, current, &change); err != nil || change.Status == "rejected" {
+		return change, err
+	}
+	if err := upsertValue(ctx, tx, change.Key, change.New); err != nil {
+		return change, err
+	}
+	return change, publishLimits(ctx, tx, Proposal{Applied: Values{change.Key: change.New}}, by)
 }
 
 func claimPending(ctx context.Context, tx pgx.Tx, id int64, current Values, change *Change) error {

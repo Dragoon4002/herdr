@@ -189,7 +189,7 @@ func markPrice(p Position, price PriceFunc) *big.Rat {
 	return avg
 }
 
-// Non-stable inputs are valued at today's price, an approximation the schema forces (orders keep no notional).
+// Orders keep no notional, so non-stable inputs are valued at today's price.
 func SpentToday(ctx context.Context, q policy.DBTX, mode trade.Mode, now time.Time, price PriceFunc) (money.Amount, error) {
 	dayStart := now.UTC().Truncate(24 * time.Hour)
 	rows, err := q.Query(ctx, `SELECT asset_in, mode, amount::text, decimals, '0' FROM exec.orders

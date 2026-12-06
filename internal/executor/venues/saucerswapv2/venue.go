@@ -24,7 +24,7 @@ var (
 	QUOTER    = common.HexToAddress(mustEntity("0.0.3949424"))
 	FEE_TIERS = []uint32{500, 1500, 3000, 10000}
 
-	// Covers both missing pools and an RPC that refuses quoter calls (Hashio blacklists QuoterV2): never swap without minOut.
+	// Also covers RPCs that refuse QuoterV2 (Hashio): never swap without minOut.
 	ErrQuoteUnavailable = errors.New("saucerswapv2: quote_unavailable")
 	ErrUnknownToken     = errors.New("saucerswapv2: unknown token")
 )
@@ -70,6 +70,14 @@ func (v *Venue) Quote(ctx context.Context, in, out string, amountIn *big.Int) (Q
 	if err != nil {
 		return Quote{}, err
 	}
+	best, lastErr := v.bestTier(ctx, tokenIn, tokenOut, amountIn)
+	if best.Path == nil {
+		return Quote{}, fmt.Errorf("%w: %s→%s: %v", ErrQuoteUnavailable, in, out, lastErr)
+	}
+	return best, nil
+}
+
+func (v *Venue) bestTier(ctx context.Context, tokenIn, tokenOut common.Address, amountIn *big.Int) (Quote, error) {
 	best := Quote{AmountOut: new(big.Int)}
 	var lastErr error
 	for _, fee := range FEE_TIERS {
@@ -83,10 +91,7 @@ func (v *Venue) Quote(ctx context.Context, in, out string, amountIn *big.Int) (Q
 			best = Quote{AmountOut: amount, Fee: fee, Path: path}
 		}
 	}
-	if best.Path == nil {
-		return Quote{}, fmt.Errorf("%w: %s→%s: %v", ErrQuoteUnavailable, in, out, lastErr)
-	}
-	return best, nil
+	return best, lastErr
 }
 
 func (v *Venue) quotePath(ctx context.Context, path []byte, amountIn *big.Int) (*big.Int, error) {
@@ -130,11 +135,10 @@ func (v *Venue) Swap(ctx context.Context, in, out string, amountIn *big.Int, sli
 	if err != nil {
 		return Result{}, err
 	}
-	minOut := trade.MinOut(quote.AmountOut, slippageBps)
 	if err := v.ensureAllowance(ctx, in, amountIn); err != nil {
 		return Result{}, err
 	}
-	call, err := v.swapCall(in, out, quote.Path, amountIn, minOut)
+	call, err := v.swapCall(in, out, quote.Path, amountIn, trade.MinOut(quote.AmountOut, slippageBps))
 	if err != nil {
 		return Result{}, err
 	}
@@ -142,7 +146,8 @@ func (v *Venue) Swap(ctx context.Context, in, out string, amountIn *big.Int, sli
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{TxHash: receipt.TxHash.Hex(), AmountOut: v.received(receipt, out, quote.AmountOut)}, nil
+	got, err := v.received(receipt, out)
+	return Result{TxHash: receipt.TxHash.Hex(), AmountOut: got}, err
 }
 
 func (v *Venue) ensureReceivable(ctx context.Context, out string) error {
@@ -226,19 +231,26 @@ func pack(method string, args ...any) ([]byte, error) {
 	return append(append([]byte{}, methods[method].ID...), data...), nil
 }
 
-// HTS output is read from the Transfer log; native HBAR out has no log, so the quoted amount stands in.
-func (v *Venue) received(receipt *types.Receipt, out string, quoted *big.Int) *big.Int {
-	owner, _ := v.Signer.Address()
-	token := common.HexToAddress(v.Tokens[out].EVMAddress)
+// HBAR out is the WHBAR the pool paid the router before unwrapping; a mined swap with no such log is uncertain.
+func (v *Venue) received(receipt *types.Receipt, out string) (*big.Int, error) {
+	token, to := v.payout(out)
 	total := new(big.Int)
 	for _, log := range receipt.Logs {
 		if log.Address == token && len(log.Topics) == 3 && log.Topics[0] == TRANSFER_TOPIC &&
-			common.BytesToAddress(log.Topics[2].Bytes()) == owner {
+			common.BytesToAddress(log.Topics[2].Bytes()) == to {
 			total.Add(total, new(big.Int).SetBytes(log.Data))
 		}
 	}
 	if total.Sign() == 0 {
-		return quoted
+		return nil, &hedera.UncertainError{TxHash: receipt.TxHash.Hex(), Err: errors.New("no payout transfer in receipt")}
 	}
-	return total
+	return total, nil
+}
+
+func (v *Venue) payout(out string) (common.Address, common.Address) {
+	if out == tokens.HBAR {
+		return common.HexToAddress(v.Tokens[tokens.WHBAR].EVMAddress), ROUTER
+	}
+	owner, _ := v.Signer.Address()
+	return common.HexToAddress(v.Tokens[out].EVMAddress), owner
 }
