@@ -35,7 +35,13 @@ func store(t *testing.T, pool *pgxpool.Pool, vars map[string]string) *Store {
 }
 
 func envOf(vars map[string]string) *config.Env {
-	return config.New(func(k string) (string, bool) { v, ok := vars[k]; return v, ok })
+	return config.New(func(k string) (string, bool) {
+		v, ok := vars[k]
+		if k == NETWORK_ENV && !ok {
+			return string(Mainnet), true
+		}
+		return v, ok
+	})
 }
 
 func TestHederaRPCPrecedence(t *testing.T) {
@@ -135,14 +141,66 @@ func rpcServer(t *testing.T, chainID string) string {
 
 func TestCheckHederaRPC(t *testing.T) {
 	ctx := context.Background()
-	if err := CheckHederaRPC(ctx, http.DefaultClient, rpcServer(t, "0x127")); err != nil {
+	if err := CheckHederaRPC(ctx, http.DefaultClient, rpcServer(t, "0x127"), Mainnet); err != nil {
 		t.Fatalf("mainnet rejected: %v", err)
 	}
-	if err := CheckHederaRPC(ctx, http.DefaultClient, rpcServer(t, "0x128")); err == nil {
-		t.Fatal("testnet accepted")
+	if err := CheckHederaRPC(ctx, http.DefaultClient, rpcServer(t, "0x128"), Mainnet); err == nil {
+		t.Fatal("testnet accepted on mainnet")
 	}
-	if err := CheckHederaRPC(ctx, http.DefaultClient, "ftp://x"); err == nil {
+	if err := CheckHederaRPC(ctx, http.DefaultClient, rpcServer(t, "0x128"), Testnet); err != nil {
+		t.Fatalf("testnet rejected on testnet: %v", err)
+	}
+	if err := CheckHederaRPC(ctx, http.DefaultClient, rpcServer(t, "0x127"), Testnet); err == nil {
+		t.Fatal("mainnet accepted on testnet")
+	}
+	if err := CheckHederaRPC(ctx, http.DefaultClient, "ftp://x", Mainnet); err == nil {
 		t.Fatal("non-http url accepted")
+	}
+}
+
+func TestNetworkDefaultsToTestnet(t *testing.T) {
+	cases := map[string]Network{"": Testnet, "testnet": Testnet, "MAINNET": Mainnet, "junk": Testnet}
+	for raw, want := range cases {
+		if got := ParseNetwork(raw); got != want {
+			t.Errorf("%q: got %s want %s", raw, got, want)
+		}
+	}
+	if Testnet.ChainID() != "0x128" || Mainnet.ChainID() != "0x127" {
+		t.Fatal("chain ids")
+	}
+	if Testnet.MirrorURL() != "https://testnet.mirrornode.hedera.com" || Testnet.TxURL("0xab") != "https://hashscan.io/testnet/transaction/0xab" {
+		t.Fatal("testnet urls")
+	}
+}
+
+func TestTestnetRPCIgnoresSavedMainnetURL(t *testing.T) {
+	pool := setup(t)
+	ctx := context.Background()
+	s := store(t, pool, map[string]string{NETWORK_ENV: "testnet"})
+	if err := s.SetSecret(ctx, HEDERA_RPC_KEY, "https://mainnet-db"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.HederaRPC(ctx); got.Value != DEFAULT_TESTNET_RPC || got.Source != SOURCE_DEFAULT {
+		t.Fatalf("default %+v", got)
+	}
+	s = store(t, pool, map[string]string{NETWORK_ENV: "testnet", TESTNET_RPC_ENV: "https://my-testnet"})
+	if got, _ := s.HederaRPC(ctx); got.Value != "https://my-testnet" || got.Source != SOURCE_ENV {
+		t.Fatalf("env %+v", got)
+	}
+}
+
+func TestFundVaultRoundTrip(t *testing.T) {
+	pool := setup(t)
+	ctx := context.Background()
+	s := store(t, pool, map[string]string{FUND_VAULT_ENV: "0xenv"})
+	if got, _ := s.FundVault(ctx); got != "0xenv" {
+		t.Fatalf("env fallback %q", got)
+	}
+	if err := s.SetFundVault(ctx, "0xdb"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.FundVault(ctx); got != "0xdb" {
+		t.Fatalf("saved %q", got)
 	}
 }
 
