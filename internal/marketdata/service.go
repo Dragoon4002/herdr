@@ -2,7 +2,6 @@ package marketdata
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -81,7 +80,7 @@ func startWorkers(ctx context.Context, deps service.Deps, cfg settings) {
 	go pollTicks(ctx, deps.Redis, cfg.binance, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.hyperliquid, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
-	go syncCandles(ctx, deps, cfg)
+	go runCandleSync(ctx, deps, cfg)
 	for _, source := range []FundingSource{cfg.binance, cfg.hyperliquid} {
 		go runEvery(ctx, FUNDING_INTERVAL, func(ctx context.Context) error {
 			return syncFunding(ctx, deps.DB, deps.Redis, source, cfg.assets)
@@ -104,11 +103,8 @@ func startWorkers(ctx context.Context, deps service.Deps, cfg settings) {
 	})
 }
 
-func syncCandles(ctx context.Context, deps service.Deps, cfg settings) {
-	if err := backfillCandles(ctx, deps.DB, cfg.binance, cfg.assets, BACKFILL_LIMIT); err != nil {
-		slog.Warn("marketdata: candle backfill failed", "err", err)
-	}
+func runCandleSync(ctx context.Context, deps service.Deps, cfg settings) {
 	runEvery(ctx, CANDLE_INTERVAL, func(ctx context.Context) error {
-		return backfillCandles(ctx, deps.DB, cfg.binance, cfg.assets, REFRESH_LIMIT)
+		return syncCandles(ctx, deps.DB, cfg.binance, cfg.assets)
 	})
 }

@@ -1,10 +1,13 @@
 package marketdata
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -84,30 +87,35 @@ func (a *API) price(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "missing_asset", "asset is required")
 		return
 	}
+	if venue != "" && !slices.Contains(priceVenues, venue) {
+		writeError(w, http.StatusBadRequest, "bad_venue", "venue must be one of "+strings.Join(priceVenues, ", "))
+		return
+	}
 	venues := priceVenues
 	if venue != "" {
 		venues = []string{venue}
 	}
 	for _, v := range venues {
 		if tick, err := redisx.LatestPrice(r.Context(), a.Redis, v, asset); err == nil {
-			writeJSON(w, http.StatusOK, priceResponse{asset, v, tick.Px, freshness{v, tick.TS, false}})
+			writeJSON(w, http.StatusOK, priceResponse{asset, v, tick.Px, freshness{v, tick.TS.UTC(), false}})
 			return
 		}
 	}
-	a.stalePrice(w, r, asset)
+	a.stalePrice(w, r, asset, cmp.Or(venue, VenueBinance))
 }
 
-func (a *API) stalePrice(w http.ResponseWriter, r *http.Request, asset string) {
-	candle, err := latestClose(r.Context(), a.DB, asset)
+// Only candles from the requested venue count: another venue's close is not that venue's price.
+func (a *API) stalePrice(w http.ResponseWriter, r *http.Request, asset, venue string) {
+	candle, err := latestClose(r.Context(), a.DB, asset, venue)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "no_price", "no live or historical price for "+asset)
+		writeError(w, http.StatusNotFound, "no_price", "no live or historical "+venue+" price for "+asset)
 		return
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, priceResponse{asset, VenueBinance, candle.C, freshness{VenueBinance, candle.TS, true}})
+	writeJSON(w, http.StatusOK, priceResponse{asset, venue, candle.C, freshness{venue, candle.TS, true}})
 }
 
 type historyResponse struct {
@@ -118,27 +126,32 @@ type historyResponse struct {
 }
 
 func (a *API) history(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	asset, tf := query.Get("asset"), query.Get("tf")
-	if tf == "" {
-		tf = "1h"
-	}
-	step, ok := timeframes[tf]
-	if asset == "" || !ok {
-		writeError(w, http.StatusBadRequest, "bad_request", "asset and tf (1m|1h|1d) are required")
-		return
-	}
-	from, to, err := timeRange(query.Get("from"), query.Get("to"))
+	req, err := parseHistoryRequest(r.URL.Query())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_time", err.Error())
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	candles, err := loadCandles(r.Context(), a.DB, asset, tf, from, to)
+	candles, err := loadCandles(r.Context(), a.DB, req.asset, req.tf, req.from, req.to, MAX_HISTORY_ROWS)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, historyResponse{asset, tf, candles, candleFreshness(candles, step)})
+	writeJSON(w, http.StatusOK, historyResponse{req.asset, req.tf, candles, candleFreshness(candles, timeframes[req.tf])})
+}
+
+type historyRequest struct {
+	asset, tf string
+	from, to  time.Time
+}
+
+func parseHistoryRequest(query url.Values) (historyRequest, error) {
+	req := historyRequest{asset: query.Get("asset"), tf: cmp.Or(query.Get("tf"), "1h")}
+	if _, ok := timeframes[req.tf]; req.asset == "" || !ok {
+		return req, errors.New("asset and tf (1m|1h|1d) are required")
+	}
+	var err error
+	req.from, req.to, err = timeRange(query.Get("from"), query.Get("to"))
+	return req, err
 }
 
 func candleFreshness(candles []Candle, step time.Duration) freshness {
