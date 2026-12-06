@@ -34,4 +34,4 @@ Everything described in these docs has a counterpart in the repository except th
 
 ## Network
 
-The compose stack selects the network with `HERDR_NETWORK` and defaults to testnet. The repository README still says live trading means mainnet and `.env.example` still lists mainnet endpoints; treat the docs and compose defaults as authoritative until those are aligned.
+The compose stack selects the network with `HERDR_NETWORK` and defaults to testnet. `.env.example` still lists a mainnet `MIRROR_NODE_URL`; clear it or set the testnet mirror so the desk reads testnet.

@@ -12,15 +12,15 @@ It talks to the Orchestrator (chat, decisions), Executor (portfolio, approvals, 
 
 ## Routes
 
-`/` (Advisor chat; sessions at `/?session=id`) · `/committee` · `/fund` · `/portfolio` · `/markets`, `/markets/[asset]` · `/decisions`, `/decisions/[id]` · `/approvals` · `/orders` · `/strategies`, `/strategies/new` · `/limits` · `/settings` · `/login` · `/setup`. The kill switch lives in the app shell and is reachable from every screen.
+`/` (Chat; sessions at `/?session=id`) · `/committee` · `/fund` · `/portfolio` · `/markets`, `/markets/[asset]` · `/decisions`, `/decisions/[id]` · `/approvals` · `/orders` · `/strategies`, `/strategies/new` · `/limits` · `/settings` · `/login` · `/setup`. The kill switch lives in the app shell and is reachable from every screen.
 
 ## Screens
 
 | Screen | What it does |
 |---|---|
-| **Fund** | create-fund wizard, NAV, share price, holdings, pending flows, **Settle now**, identity badge (UAID, topics), HashScan links |
-| **Onboarding** | setup code + passphrase, connections, AI model, forecast, watchlist. See [Onboarding](../products/onboarding.md) |
-| **Chat** | ask anything; **verdict card** (rating, confidence, bull vs bear, full debate); legends strip; act from chat via proposal card with Approve / Reject; plain-English monitors and strategies |
+| **Vault** (`/fund`) | **New fund** wizard, NAV, share price, holdings, pending flows, **Settle now**, identity badge (UAID, topics), HashScan links; **Investors** panel to add or remove wallets on the deposit allowlist |
+| **Onboarding** | setup code + passphrase, AI model, forecasting, wallet, connections, risk, watchlist, optional Fund step. See [Onboarding](../products/onboarding.md) |
+| **Chat** | ask anything; **verdict card** (rating, confidence, bull vs bear, full debate); legends strip; act from chat via proposal card; manager orders ("buy $20 of NVDA") as order cards with **Execute** and **Execute without risk checks**; denied or failed decisions can be executed again; plain-English monitors and strategies |
 | **Portfolio** | balances and positions with value, PnL and allocation; **mode badge** PAPER / TESTNET-LIVE always visible; equity curve vs kill line |
 | **Markets** | watchlist with live prices; asset page with candles, Kronos forecast fan, p_up, funding / OI, news and past calls |
 | **Decisions** | timeline of committee runs; full debate view (analysts, bull/bear rounds, trader, 3 risk votes, PM, gate result); **HashScan link** per decision; track record |

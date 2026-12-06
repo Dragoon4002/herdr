@@ -13,7 +13,7 @@ Go, port 8082. Single source of market truth for the desk. No LLM.
 - Fetch, normalize and cache prices, candles, funding and news.
 - Publish ticks to Redis (`tick.*`, `px:*` keys with TTL).
 - **h-token catalog** from `contracts/deployments/testnet.json` (symbol, address, decimals, kind, Hyperliquid source).
-- **Price bot** (`internal/pricebot`): `POST /pricebot/sync {symbols}` runs `PriceOracle.setPrices` + HCS `px` message. It reads the latest Hyperliquid tick from Redis and clamps each step to 950 bps, returning the `clamped` symbols. It answers `503 pricebot_disabled` without `HEDERA_TESTNET_OPERATOR_KEY` and an oracle address. Called just-in-time by the executor ([Pricing and NAV](../mechanics/pricing-and-nav.md)).
+- **Price bot** (`internal/pricebot`): `POST /pricebot/sync {symbols}` runs `PriceOracle.setPrices` + HCS `px` message. It reads the latest Hyperliquid tick from Redis and clamps each step to 950 bps, returning the `clamped` symbols. It answers `503 pricebot_disabled` without `HEDERA_TESTNET_OPERATOR_KEY` and an oracle address. It also posts every h-token on start and every 5 minutes, and the executor calls it before each trade and settle ([Pricing and NAV](../mechanics/pricing-and-nav.md)).
 
 ```mermaid
 flowchart LR

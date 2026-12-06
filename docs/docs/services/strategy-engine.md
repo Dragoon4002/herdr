@@ -25,7 +25,7 @@ Go. The always-on watchdog. No LLM, no key. To trade it must go through the orch
 A spec is validated against `internal/strategy/spec/schema.json`:
 
 - `venue`: `saucerswap`, `saucerswap_orderbook` or `sodax`
-- `timeframe`: `1m`, `5m`, `15m`, `1h`, `4h`, `1d`
+- `timeframe`: `1m`, `1h`, `1d` (the stored candle series)
 - indicators: `sma`, `ema`, `rsi`, `atr`, `macd`, `bollinger`
 - entry and exit: `all` / `any` condition trees, plus `stop` and `target` percentages
 - sizing: `{type: risk_pct | fixed, value}`

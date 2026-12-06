@@ -30,7 +30,7 @@ The deployer owns every `HToken` and can call `setMinter` to authorise any addre
 
 ## Executor loss
 
-`FundVault` has no function that sends assets to the manager or executor. The executor can still lose money: each trade may move up to `maxTradeBps` of NAV (default 20%) between any two allowlisted tokens, `minOut` is chosen by the caller, and the contract has no cumulative or per-day cap. Daily caps, drawdown limits and approvals are enforced off-chain by the risk gate.
+`FundVault` has no function that sends assets to the manager or executor. The executor can still lose money: each trade may move up to `maxTradeBps` of NAV (default 20%) between any two allowlisted tokens, `minOut` is chosen by the caller, and the contract has no cumulative or per-day cap. Daily caps, drawdown limits and approvals are enforced off-chain by the risk gate, and the manager can skip the risk gate for a single order (**Execute without risk checks**). The on-chain `maxTradeBps` cap still applies.
 
 ## Kill switch
 
@@ -38,7 +38,11 @@ The desk kill switch sets `exec.mode.paused` in Postgres, which makes the risk g
 
 ## Manager powers
 
-The manager can pause, replace the executor with `setExecutor` (any address, effective immediately, no delay) and update the identity strings. A replacement executor is bound by the same `trade()` rules: allowlisted tokens only (fixed at deployment), at most `maxTradeBps` of NAV per trade, the fixed venue, output to the vault. It cannot add assets, change the venue or move funds out. It can still churn the portfolio into any allowlisted token, subject to oracle prices.
+The manager can pause, replace the executor with `setExecutor` (any address, effective immediately, no delay), update the identity strings and add or remove investors with `setInvestor`. Removing an investor blocks only new deposits; it cannot lock anyone in, because redeem, cancel and emergency exit do not check the allowlist. A replacement executor is bound by the same `trade()` rules: allowlisted tokens only (fixed at deployment), at most `maxTradeBps` of NAV per trade, the fixed venue, output to the vault. It cannot add assets, change the venue or move funds out. It can still churn the portfolio into any allowlisted token, subject to oracle prices.
+
+## Live NAV is an estimate
+
+Herdr Invest shows a live NAV from Hyperliquid prices in the browser. It is not the on-chain NAV: deposits and redemptions settle at the oracle prices posted before `settle()`, so the two can differ between posts.
 
 ## The venue is not a market
 
@@ -50,7 +54,7 @@ The manager can pause, replace the executor with `setExecutor` (any address, eff
 |---|---|
 | h-tokens | owner = deployer; minters = `HerdrVenue` (all) and `Faucet` (hUSDC); owner can add minters |
 | `PriceOracle` | owner = deployer; poster = deployer at deployment, changeable by the owner |
-| `FundVault` | manager = caller of `createFund`; executor = address passed to `createFund`, replaceable by the manager |
+| `FundVault` | manager = caller of `createFund`; executor = address passed to `createFund`, replaceable by the manager; investor allowlist = manager-controlled, starts with the manager |
 
 ## AI
 

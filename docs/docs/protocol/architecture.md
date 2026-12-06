@@ -13,7 +13,7 @@ Three pieces: the private [Desk](../products/desk.md), the [contracts](../contra
 ```mermaid
 flowchart LR
   subgraph Desk["Herdr Desk (manager, self-hosted)"]
-    UI["Dashboard<br/>fund screen, chat, approvals"]
+    UI["Dashboard<br/>vault screen, chat, approvals"]
     ORC["Orchestrator<br/>AI committee"]
     MD["Market Data<br/>Hyperliquid, news, price bot"]
     FC["Forecast<br/>Kronos"]
@@ -49,11 +49,11 @@ flowchart LR
   end
 
   subgraph Invest["Herdr Invest (public static site)"]
-    INV["Fund list, fund page,<br/>MetaMask actions"]
+    INV["Fund list or single fund,<br/>live NAV, MetaMask actions"]
   end
 
   HL["Hyperliquid API"] --> MD
-  MD -- "setPrices just-in-time" --> OR
+  MD -- "setPrices every 5 min + before trade / settle" --> OR
   MD -- "price log" --> HCS
   EX -- "trade / settle" --> FV
   EX -- createFund --> FF
@@ -61,15 +61,18 @@ flowchart LR
   INV -- "JSON-RPC: deposit, redeem, exit, settle, drip" --> FV
   INV -- "JSON-RPC: drip" --> FA
   INV -- "mirror node: read" --> HCS
+  HL -- "live NAV (WebSocket)" --> INV
 ```
 
 ## Flows
 
 | Flow | Path |
 |---|---|
-| **Create fund** | fund screen, identity (HCS-14 UAID, decisions + profile topics), `FundFactory.createFund(...)`, vault address + registry entry |
-| **Invest** | `Faucet.drip()`, `hUSDC.approve`, `vault.requestDeposit`, `settle()`, shares minted at NAV |
-| **AI trade** | trigger, snapshot + Kronos, committee, risk gate, price bot posts 2 prices, `vault.trade(...)`, venue burns / mints, HCS `decision` + `trade` |
+| **Create fund** | Vault page **New fund** or setup wizard, identity (HCS-14 UAID, decisions + profile topics), `FundFactory.createFund(...)`, vault address + registry entry |
+| **Invite** | manager adds the investor's wallet in the Vault page Investors panel, `vault.setInvestor(wallet, true)` |
+| **Invest** | `Faucet.drip()`, `hUSDC.approve`, `vault.requestDeposit` (allowlisted wallets only), `settle()`, shares minted at NAV |
+| **AI trade** | trigger, snapshot + Kronos, committee, risk gate, price bot posts the traded token's price, `vault.trade(...)`, venue burns / mints, HCS `decision` + `trade` |
+| **Manager order** | chat order card (no committee), manager clicks Execute, risk gate without the AI-only checks (or skipped by the manager), `vault.trade(...)`, HCS `trade` |
 | **Redeem** | `requestRedeem(shares)`, `settle()` pays hUSDC at NAV (vault sells a pro-rata slice if cash is short) |
 | **Emergency exit** | `emergencyExit(shares)`, in-kind pro-rata of every holding; no price needed; works when paused |
 | **Verify** | Invest reads the HCS feed from the mirror node and links every tx to HashScan |
@@ -93,7 +96,7 @@ sequenceDiagram
   O->>O: committee debate, PM verdict
   O->>X: propose(action)
   X->>X: risk gate
-  X->>P: sync 2 prices
+  X->>P: sync traded token price
   P->>R: setPrices
   X->>V: trade(in, out, amountIn, minOut, decisionId)
   O-->>H: decision (relay)

@@ -6,7 +6,7 @@ title: Risk Gate and Safety
 # Risk Gate and Safety
 
 
-The risk gate lives in the [Executor](../services/executor.md). It is deterministic code, never calls an LLM, and runs before every action with no bypass.
+The risk gate lives in the [Executor](../services/executor.md). It is deterministic code, never calls an LLM, and runs before every action. The only bypass is the manager's own **Execute without risk checks** button, which skips the gate for one order; AI and agent proposals can never use it.
 
 ```mermaid
 flowchart LR
@@ -27,8 +27,8 @@ flowchart LR
 
 In order (`internal/executor/riskgate/riskgate.go`): `paused` · `mode_mismatch` · `drawdown_kill` · `cooldown` · `pair_unsupported` · `sodax_key_missing` · `market_closed` · `stale_price` · `quote_unavailable` · `insufficient_balance` · `per_trade_cap` · `daily_cap` · `risk_per_trade` · `max_position` · `slippage` · `oracle_unavailable` · `oracle_deviation` · `forecast_filter`.
 
-- `source` is set server-side (`committee`, `rule:*`, `agent:*`, `user`). The `forecast_filter` (p_up at or above the minimum) applies only to buys from AI sources; it is off when the limit is 0 or the forecast service is off. Human buys skip it.
-- Duplicate `decision_id` returns 409. Unclear broadcasts become `unknown` and count toward caps until reconciled.
+- `source` is set server-side (`committee`, `rule:*`, `agent:*`, `user`). `cooldown` and `forecast_filter` bind only AI sources (`committee`, `agent:*`). The forecast filter (p_up at or above the minimum) applies to AI buys and is off when the limit is 0 or the forecast service is off. Manager orders from chat count as human and skip both.
+- Duplicate `decision_id` returns 409, unless the earlier order was denied or failed, so a decision can be executed again. Unclear broadcasts become `unknown` and count toward caps until reconciled.
 - A drawdown breach auto-sets the paused flag.
 - On-chain backstop: the vault enforces allowlist, 20% of NAV per trade or less, output to vault, no withdraw ([FundVault](../contracts/fund-vault.md)).
 
@@ -58,6 +58,10 @@ In order (`internal/executor/riskgate/riskgate.go`): `paused` · `mode_mismatch`
 
 `needs_approval` above the threshold produces a card on the dashboard (or Telegram). Approve re-runs the gate at execution time; reject / expire is logged.
 
+## Skipping the gate
+
+After a denial the dashboard offers **Execute anyway, skip risk checks**, and an order card offers **Execute without risk checks**. Both are human-only: the order executes without the gate and the skipped result is logged. The vault's on-chain rules (allowlisted assets, max trade % of NAV, fixed venue) still apply.
+
 ## Kill switch
 
 Pause all from any screen: sets `exec.mode.paused` so the risk gate rejects everything. Resume is human-only. It does not call vault `setPaused`.
@@ -67,7 +71,7 @@ Pause all from any screen: sets `exec.mode.paused` so the risk gate rejects ever
 - Events caused by an AI decision (`depth > 0`) never wake the committee.
 - Monitors: hysteresis, cooldown, fire once until re-armed.
 - Per-turn tool-call / committee-run / token caps; debate fixed at N rounds; 1 structured-output retry.
-- Denied trades are not re-proposed within cooldown; same asset with no new info returns a cached result + backoff.
+- Denied AI trades are not re-proposed within cooldown; same asset with no new info returns a cached result + backoff.
 - Daily LLM token budget per connection, fail closed (`llm.budget_exhausted`).
 
 Deterministic parts (strategy eval, risk gate, executor, Kronos) never call an LLM.

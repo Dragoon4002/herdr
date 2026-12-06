@@ -10,17 +10,17 @@ Go, port 8084 (HTTP) and 8085 (MCP, bearer token `EXECUTOR_MCP_TOKEN`). The **on
 
 ## Role
 
-- Runs the [risk gate](../ai/risk-gate.md) before every action, no bypass.
+- Runs the [risk gate](../ai/risk-gate.md) before every action. Only a human manager can skip it, per order.
 - Owns **mode** (paper | testnet-live), **limits**, **approvals**, kill switch.
-- Testnet-live: asks the price bot to post the 2 prices, then calls `FundVault.trade(in, out, amountIn, minOut, decisionId)`.
-- Fund lifecycle: create fund via `FundFactory` (after identity), `GET /fund` (NAV, holdings, pending, uaid, topic), settle now (`POST /fund/settle`, prices posted first).
+- Testnet-live: fund trades are h-tokens against hUSDC on the `herdr` venue (HerdrVenue) at the oracle price. It asks the price bot to post the traded token's price, then calls `FundVault.trade(in, out, amountIn, minOut, decisionId)`.
+- Fund lifecycle: create fund via `FundFactory` (after identity), `GET /fund` (NAV, holdings, pending, uaid, topic), settle now (`POST /fund/settle`, prices posted first), investor allowlist (`GET/POST /fund/investors`, `DELETE /fund/investors/{address}`; changes are human-only).
 - Emits events and the HCS `trade` / `settle` messages.
 
 ```mermaid
 flowchart LR
   ORC["Orchestrator (MCP)"] -- "propose" --> RG["Risk gate"]
   DASH["Dashboard (HTTP)"] -- "approvals, limits, mode, settle" --> RG
-  RG -- "allow" --> PB["Market Data price bot<br/>sync 2 prices"]
+  RG -- "allow" --> PB["Market Data price bot<br/>sync traded token price"]
   PB --> TR["FundVault.trade"]
   RG -- "paper" --> PL["paper ledger"]
   TR --> HCS[("HCS trade message")]
@@ -35,7 +35,7 @@ flowchart LR
 | Trade control | `POST /propose`, `/orders/{id}/cancel`, `/approvals/{id}`, `/mode`, `/pause`, `/resume` |
 | Limits | `POST /limits`, `/limits/pending/{id}/confirm` |
 | Wallet | `POST /wallet/import`, `/wallet/generate`, `/wallet/unlock`; `PUT /settings/network` |
-| Fund | `GET /fund`, `/funds`; `POST /fund` (create), `/fund/settle`, `/fund/active` |
+| Fund | `GET /fund`, `/funds`, `/fund/investors`; `POST /fund` (create), `/fund/settle`, `/fund/active`, `/fund/investors`; `DELETE /fund/investors/{address}` |
 
 ## Interfaces
 

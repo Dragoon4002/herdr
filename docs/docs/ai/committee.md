@@ -48,6 +48,8 @@ Output is saved as a structured decision record (JSON) for the HCS relay and the
 - PM writes a 2-3 sentence **investor-facing summary**, which becomes `summary` in the HCS `decision` message and appears on Herdr Invest.
 - The full debate hash goes on HCS so investors can verify the transcript.
 - Manual trigger: "Run committee now" skips the p_up filter. Steps stream live as `committee.progress` events.
+- Plain tickers run on their h-token (NVDA on hNVDA, BTC on hBTC). Replies state the real trading mode (paper or live).
+- The manager can also skip the committee and place an order directly (`trade_prepare`, see [Manager orders](../products/desk.md#manager-orders)).
 
 ## Legends panel
 
@@ -81,6 +83,7 @@ Prompts for Munger and Graham exist but are not wired in.
 | `market_price`, `market_history`, `market_news`, `market_funding`, `market_equity`, `market_pools`, `market_quote`, `market_stocks` | Market Data | read only |
 | `forecast_run` | Forecast | |
 | `committee_run` | in-process | full debate; proposes with `act=true` |
+| `trade_prepare` | in-process | manager's explicit buy / sell; order card only, no committee; nothing trades until the manager clicks Execute |
 | `executor_portfolio`, `executor_orders` | Executor | read |
 | `executor_cancel`, `executor_pause_all` | Executor | kill switch always allowed |
 | `limits_get`, `limits_propose` | Executor | **never** a setter |

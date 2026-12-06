@@ -45,6 +45,7 @@ flowchart LR
 | Integration | Purpose | Status |
 |---|---|---|
 | Hyperliquid `info` API | all h-token prices (crypto `allMids`, stocks `xyz:*`), perp funding / OI | Used |
+| Hyperliquid WebSocket | live NAV and holdings on Herdr Invest (browser) | Used |
 | Binance public API | crypto candles, funding | Used |
 
 ## News
