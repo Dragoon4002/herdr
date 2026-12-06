@@ -8,6 +8,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/executor/approvals"
 	"github.com/snehendu098/herdr/internal/executor/engine"
+	"github.com/snehendu098/herdr/internal/executor/fundlive"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/limitorders"
 	"github.com/snehendu098/herdr/internal/executor/policy"
@@ -44,6 +45,12 @@ var errorTable = []struct {
 	{wallet.ErrWeakPassphrase, apiError{http.StatusBadRequest, "weak_passphrase"}},
 	{wallet.ErrAccountMismatch, apiError{http.StatusBadRequest, "account_mismatch"}},
 	{wallet.ErrInvalidKey, apiError{http.StatusBadRequest, "invalid_key"}},
+	{fundlive.ErrNoFund, apiError{http.StatusNotFound, "fund_missing"}},
+	{fundlive.ErrUnknownFund, apiError{http.StatusNotFound, "fund_not_found"}},
+	{fundlive.ErrInvalidFund, apiError{http.StatusBadRequest, "invalid_fund"}},
+	{fundlive.ErrUnknownToken, apiError{http.StatusBadRequest, "unknown_token"}},
+	{fundlive.ErrPriceSync, apiError{http.StatusBadGateway, "price_sync_failed"}},
+	{errFundUnavailable, apiError{http.StatusConflict, "fund_unavailable"}},
 	{errBadRequest, apiError{http.StatusBadRequest, "bad_request"}},
 	{errHumanOnly, apiError{http.StatusForbidden, "human_only"}},
 	{errRPCInvalid, apiError{http.StatusUnprocessableEntity, "rpc_invalid"}},
