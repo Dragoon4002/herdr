@@ -394,7 +394,15 @@ export function useHTokens() {
   return useQuery({ queryKey: ["htokens"], queryFn: ({ signal }) => api<unknown>("marketdata", "/htokens", { signal }).then(toHTokens), refetchInterval: POLL_SLOW });
 }
 
-export const useCreateFund = () => useInvalidating((body: CreateFundInput) => api<Record<string, unknown>>("executor", "/fund", { body }).then(toFund), [keys.fund, keys.events]);
+// The executor rejects unknown fields and answers with the new vault's ids only, so map both ways here.
+export const useCreateFund = () =>
+  useInvalidating(
+    ({ name, symbol, allowedAssets, tvlCap, maxTradeBps }: CreateFundInput) =>
+      api<Record<string, unknown>>("executor", "/fund", {
+        body: { name, symbol, allowed_assets: allowedAssets, tvl_cap_usdc: tvlCap, max_trade_bps: maxTradeBps },
+      }).then((r) => toFund({ name, symbol, ...r })),
+    [keys.fund, keys.events],
+  );
 export const useSettleFund = () => useInvalidating(() => api<Record<string, unknown>>("executor", "/fund/settle", { body: {} }).then(toSettle), [keys.fund, keys.events]);
 export const useSetActiveFund = () => useInvalidating((vault: string) => api<unknown>("executor", "/fund/active", { body: { vault } }), [keys.fund]);
 
