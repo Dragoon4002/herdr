@@ -4,8 +4,8 @@ import type { Holding } from "@/lib/reads";
 import { usdFromE8, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const SERIES = ["#e2a9f1", "oklch(0.76 0.1 190)", "oklch(0.66 0 0)", "oklch(0.76 0.1 80)", "oklch(0.5 0 0)", "#a5b4fc", "oklch(0.38 0 0)"];
-const CASH = "#52525b";
+const SERIES = ["var(--primary)", "var(--chart-1)", "var(--chart-2)", "var(--warning)", "var(--chart-3)", "var(--chart-4)"];
+const CASH = "var(--chart-5)";
 
 export type Slice = { symbol: string; weight: number; color: string; valueUsd: number };
 
@@ -56,7 +56,7 @@ export function ExternalLink({ href, children, className }: { href: string; chil
   );
 }
 
-const ICON_GRADIENTS = ["from-indigo-400 to-purple-500", "from-emerald-500 to-teal-400", "from-pink-300 to-fuchsia-500", "from-sky-400 to-indigo-500"];
+const ICON_GRADIENTS = ["from-primary to-positive", "from-positive to-chart-3", "from-warning to-primary", "from-chart-2 to-chart-4"];
 
 export function FundIcon({ seed, className }: { seed: number; className?: string }) {
   return <span aria-hidden="true" className={cn("block size-8 shrink-0 rounded-full bg-gradient-to-br", ICON_GRADIENTS[seed % ICON_GRADIENTS.length], className)} />;

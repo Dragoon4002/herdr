@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Tokens mirror the nearly client (neutral #101010 surfaces, hairline borders, Inter), Herdr pink as primary. */
+/* Tokens copied from the nearly client globals.css (single source of truth); bull/bear alias positive/destructive. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -27,7 +27,11 @@
   --color-card: var(--card);
   --color-positive: var(--positive);
   --color-warning: var(--warning);
-  --color-pink: var(--pink);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-bull: var(--positive);
   --color-bear: var(--destructive);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -52,14 +56,13 @@
 
 :root {
   color-scheme: dark;
-  --radius: 0.75rem;
   --background: #101010;
   --foreground: oklch(0.97 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.97 0 0);
   --popover: oklch(0.225 0 0);
   --popover-foreground: oklch(0.97 0 0);
-  --primary: #e2a9f1;
+  --primary: #c4f56a;
   --primary-foreground: #101010;
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.97 0 0);
@@ -72,9 +75,23 @@
   --warning: oklch(0.76 0.1 80);
   --border: oklch(1 0 0 / 6%);
   --input: oklch(1 0 0 / 10%);
-  --ring: #e2a9f1;
-  --pink: #e2a9f1;
+  --ring: #c4f56a;
   --scrollbar: oklch(1 0 0 / 14%);
+  --scrollbar-hover: oklch(1 0 0 / 26%);
+  --chart-1: oklch(0.76 0.1 190);
+  --chart-2: oklch(0.66 0 0);
+  --chart-3: oklch(0.5 0 0);
+  --chart-4: oklch(0.38 0 0);
+  --chart-5: oklch(0.28 0 0);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.97 0 0);
+  --sidebar-primary: #c4f56a;
+  --sidebar-primary-foreground: #101010;
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.97 0 0);
+  --sidebar-border: oklch(1 0 0 / 6%);
+  --sidebar-ring: #c4f56a;
 }
 
 @layer base {

@@ -29,7 +29,7 @@ export function AmountField({ label, unit, value, onChange, max, decimals, error
           <label htmlFor={id}>{label}</label>
           <span className="num text-xs">
             Available {formatAmount(max, decimals)}
-            <button type="button" disabled={disabled || max === 0n} onClick={() => onChange(formatUnits(max, decimals))} className="ml-1.5 rounded-full px-1.5 font-medium text-pink hover:underline disabled:opacity-40">
+            <button type="button" disabled={disabled || max === 0n} onClick={() => onChange(formatUnits(max, decimals))} className="ml-1.5 rounded-full px-1.5 font-medium text-primary hover:underline disabled:opacity-40">
               Max
             </button>
           </span>

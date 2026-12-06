@@ -47,7 +47,7 @@ export function NetworkBanner() {
   return (
     <div role="alert" className="border-y border-primary/30 bg-primary/10">
       <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-sm md:px-6">
-        <TriangleAlert className="size-4 shrink-0 text-pink" aria-hidden="true" />
+        <TriangleAlert className="size-4 shrink-0 text-primary" aria-hidden="true" />
         <p className="min-w-0 flex-1">Your wallet is on another network. Herdr funds live on Hedera testnet.</p>
         <button type="button" onClick={w.switchToHedera} disabled={w.isSwitching} className="rounded-full bg-primary px-4 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-70">
           {w.isSwitching ? "Check MetaMask…" : "Switch to Hedera testnet"}
