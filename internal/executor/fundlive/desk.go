@@ -23,6 +23,7 @@ var (
 	ErrInvalidFund  = errors.New("fundlive: invalid fund")
 	ErrPriceSync    = errors.New("fundlive: oracle price sync failed")
 	ErrUnknownToken = errors.New("fundlive: token not in deployments")
+	ErrBadInvestor  = errors.New("fundlive: investor must be a non-zero 0x address")
 )
 
 type Chain interface {
@@ -34,6 +35,8 @@ type Chain interface {
 	Trade(ctx context.Context, vault, tokenIn, tokenOut common.Address, amountIn, minOut *big.Int, decisionID common.Hash) (fund.TradeResult, error)
 	Settle(ctx context.Context, vault common.Address) (fund.SettleResult, error)
 	CreateFund(ctx context.Context, p fund.CreateParams) (common.Address, string, error)
+	Investors(ctx context.Context, vault common.Address) ([]common.Address, error)
+	SetInvestor(ctx context.Context, vault, investor common.Address, allowed bool) (string, error)
 }
 
 type IdentityProvider interface {

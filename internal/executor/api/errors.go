@@ -49,6 +49,7 @@ var errorTable = []struct {
 	{fundlive.ErrUnknownFund, apiError{http.StatusNotFound, "fund_not_found"}},
 	{fundlive.ErrInvalidFund, apiError{http.StatusBadRequest, "invalid_fund"}},
 	{fundlive.ErrUnknownToken, apiError{http.StatusBadRequest, "unknown_token"}},
+	{fundlive.ErrBadInvestor, apiError{http.StatusBadRequest, "invalid_investor"}},
 	{fundlive.ErrPriceSync, apiError{http.StatusBadGateway, "price_sync_failed"}},
 	{errFundUnavailable, apiError{http.StatusConflict, "fund_unavailable"}},
 	{errBadRequest, apiError{http.StatusBadRequest, "bad_request"}},

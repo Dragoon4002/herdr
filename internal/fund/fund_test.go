@@ -1,12 +1,14 @@
 package fund
 
 import (
+	"bytes"
 	"encoding/hex"
 	"math/big"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -89,13 +91,44 @@ func TestPendingAny(t *testing.T) {
 }
 
 func TestABIHasEveryCall(t *testing.T) {
-	for _, m := range []string{"trade", "settle", "createFund", "funds", "quote", "price", "holdings", "pendingTotals"} {
+	for _, m := range []string{"trade", "settle", "createFund", "investors", "setInvestor", "funds", "quote", "price", "holdings", "pendingTotals"} {
 		if _, ok := ABI.Methods[m]; !ok {
 			t.Errorf("missing %s", m)
 		}
 	}
 	if ABI.Methods["trade"].Sig != "trade(address,address,uint256,uint256,bytes32)" {
 		t.Fatal(ABI.Methods["trade"].Sig)
+	}
+}
+
+// The hand-written ABI must match what forge compiled, or calls revert on-chain only.
+func TestABIMatchesCompiledContracts(t *testing.T) {
+	compiled := map[string]bool{}
+	for _, name := range []string{"FundVault", "FundFactory", "HerdrVenue", "PriceOracle"} {
+		raw, err := os.ReadFile("../../contracts/abi/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := abi.JSON(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range parsed.Methods {
+			compiled[m.Sig] = true
+		}
+		for _, e := range parsed.Events {
+			compiled[e.Sig] = true
+		}
+	}
+	for _, m := range ABI.Methods {
+		if !compiled[m.Sig] {
+			t.Errorf("method %s not in compiled ABI", m.Sig)
+		}
+	}
+	for _, e := range ABI.Events {
+		if !compiled[e.Sig] {
+			t.Errorf("event %s not in compiled ABI", e.Sig)
+		}
 	}
 }
 

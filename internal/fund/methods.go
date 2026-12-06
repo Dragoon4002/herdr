@@ -100,6 +100,22 @@ func (c *Client) Settle(ctx context.Context, vault common.Address) (SettleResult
 		Deposits: f[2].(*big.Int), Redemptions: f[3].(*big.Int)}, nil
 }
 
+func (c *Client) Investors(ctx context.Context, vault common.Address) ([]common.Address, error) {
+	out, err := c.call(ctx, vault, "investors")
+	if err != nil {
+		return nil, err
+	}
+	return out[0].([]common.Address), nil
+}
+
+func (c *Client) SetInvestor(ctx context.Context, vault, investor common.Address, allowed bool) (string, error) {
+	receipt, err := c.send(ctx, vault, "setInvestor", investor, allowed)
+	if err != nil {
+		return "", err
+	}
+	return receipt.TxHash.Hex(), nil
+}
+
 func (c *Client) CreateFund(ctx context.Context, p CreateParams) (common.Address, string, error) {
 	receipt, err := c.send(ctx, address(c.dep.Factory), "createFund", p.Name, p.Symbol, p.Executor,
 		p.AllowedAssets, p.TVLCap, p.MaxTradeBps, p.UAID, p.DecisionsTopic)

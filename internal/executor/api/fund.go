@@ -15,6 +15,9 @@ func (h *HTTP) registerFund(mux *http.ServeMux) {
 	mux.HandleFunc("POST /fund", human(h.withFund(h.createFund)))
 	mux.HandleFunc("POST /fund/settle", human(h.withFund(h.settleFund)))
 	mux.HandleFunc("POST /fund/active", human(h.withFund(h.setActiveFund)))
+	mux.HandleFunc("GET /fund/investors", h.withFund(h.fundInvestors))
+	mux.HandleFunc("POST /fund/investors", human(h.withFund(h.addInvestor)))
+	mux.HandleFunc("DELETE /fund/investors/{address}", human(h.withFund(h.removeInvestor)))
 }
 
 func (h *HTTP) withFund(next http.HandlerFunc) http.HandlerFunc {
@@ -65,5 +68,27 @@ func (h *HTTP) setActiveFund(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := h.Fund.List(r.Context())
+	respond(w, view, err)
+}
+
+func (h *HTTP) fundInvestors(w http.ResponseWriter, r *http.Request) {
+	view, err := h.Fund.Investors(r.Context())
+	respond(w, view, err)
+}
+
+func (h *HTTP) addInvestor(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Address string `json:"address"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	view, err := h.Fund.SetInvestor(r.Context(), body.Address, true)
+	respond(w, view, err)
+}
+
+func (h *HTTP) removeInvestor(w http.ResponseWriter, r *http.Request) {
+	view, err := h.Fund.SetInvestor(r.Context(), r.PathValue("address"), false)
 	respond(w, view, err)
 }
