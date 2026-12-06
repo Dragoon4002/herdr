@@ -162,3 +162,18 @@ func TestFailedProposalIsNotCached(t *testing.T) {
 		t.Fatalf("retry served stale failure: %+v runs %d", out, h.committee.runs)
 	}
 }
+
+func TestUnknownPortfolioForcesSellToHold(t *testing.T) {
+	h := newPipeline("Sell", fakeForecast{pUp: 0.8})
+	h.exec.callErr = errForecastDown
+	out, err := h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "rule:1", Act: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.committee.inputs[0].Portfolio != PORTFOLIO_UNAVAILABLE {
+		t.Fatalf("portfolio %q", h.committee.inputs[0].Portfolio)
+	}
+	if out.Verdict.Verdict != "Hold" || len(h.exec.proposed) != 0 {
+		t.Fatalf("sell without positions: %+v proposed %d", out.Verdict, len(h.exec.proposed))
+	}
+}

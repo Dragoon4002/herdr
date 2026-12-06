@@ -25,6 +25,9 @@ const (
 
 	SOURCE_COMMITTEE = "committee"
 	VERDICT_SKIPPED  = "Skipped"
+	VERDICT_HOLD     = "Hold"
+
+	PORTFOLIO_UNAVAILABLE = "portfolio unavailable"
 )
 
 type MarketData interface {
@@ -122,10 +125,12 @@ func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outc
 	if pUp != nil && !req.SkipFilter && *pUp < p.threshold() {
 		return p.skip(ctx, req, snap, forecast, pUp)
 	}
-	res, err := p.Committee(ctx, p.input(ctx, snap, forecast))
+	in := p.input(ctx, snap, forecast)
+	res, err := p.Committee(ctx, in)
 	if err != nil {
 		return Outcome{}, err
 	}
+	res.Verdict = guardBlindSell(res.Verdict, in.Portfolio)
 	stop := firstNonEmpty(fallbackStop, res.Verdict.Stop, snap.atrStop())
 	action := p.actionFor(ctx, res.Verdict, snap, stop)
 	id, err := p.Decisions.SaveDecision(ctx, committeeDecision(req, snap, forecast, res, action))
@@ -170,10 +175,21 @@ func (p *Pipeline) input(ctx context.Context, snap Snapshot, forecast string) co
 		in.Memory = p.Memory.DecisionContext(ctx, snap.Asset)
 		in.Profile = p.Memory.Profile(ctx)
 	}
+	in.Portfolio = PORTFOLIO_UNAVAILABLE
 	if raw, err := p.Executor.Call(ctx, svc.ToolPortfolio, map[string]any{}); err == nil {
 		in.Portfolio = string(raw)
 	}
 	return in
+}
+
+// guardBlindSell refuses to size a sell against positions we could not read.
+func guardBlindSell(v committee.Verdict, portfolio string) committee.Verdict {
+	if portfolio != PORTFOLIO_UNAVAILABLE || !isSell(v.Verdict) {
+		return v
+	}
+	v.Verdict = VERDICT_HOLD
+	v.Rationale = "forced Hold: " + PORTFOLIO_UNAVAILABLE + ". " + v.Rationale
+	return v
 }
 
 func (p *Pipeline) propose(ctx context.Context, out *Outcome) {
