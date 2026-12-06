@@ -302,9 +302,9 @@ func (q fakeQuoter) QuoteOut(context.Context, trade.Action) (*money.Amount, erro
 	return &q.out, nil
 }
 
-type fakeLive struct{ err error }
+type fakeLive struct{ err, ready error }
 
-func (fakeLive) Ready(context.Context) error { return nil }
+func (l fakeLive) Ready(context.Context) error { return l.ready }
 func (fakeLive) Balances(context.Context) (map[string]money.Amount, error) {
 	return map[string]money.Amount{"USDC": trade.USD("1000"), "HBAR": money.FromUnits(big.NewInt(0), 8)}, nil
 }
@@ -339,5 +339,49 @@ func TestUncertainLiveOrderIsUnknownAndCounts(t *testing.T) {
 	again, _ := e.Propose(ctx, buy("1000000"))
 	if again.Risk.FailedCheck != riskgate.Cooldown {
 		t.Fatalf("re-proposal %+v", again)
+	}
+}
+
+func needApproval(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := policy.Propose(context.Background(), pool, map[string]string{policy.ApprovalAboveUSD: "0.5"}, "agent:x"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestApprovalBindsMode(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	needApproval(t, pool)
+	res, err := e.Propose(ctx, buy("1000000"))
+	if err != nil || res.ApprovalID == nil {
+		t.Fatalf("propose %+v %v", res, err)
+	}
+	if err := policy.GoLive(ctx, pool, "user", policy.GO_LIVE_PHRASE); err != nil {
+		t.Fatal(err)
+	}
+	e.Live, e.Quotes, e.Cfg.OracleVenues = fakeLive{}, fakeQuoter{out: money.FromUnits(big.NewInt(400_000_000), 8)}, []string{"pyth"}
+	_, exec, err := e.DecideApproval(ctx, *res.ApprovalID, true)
+	if err != nil || exec == nil || exec.Risk.FailedCheck != riskgate.ModeMismatch {
+		t.Fatalf("paper approval ran live: %+v %v", exec, err)
+	}
+}
+
+func TestApprovalReopensWhenExecutionErrors(t *testing.T) {
+	e, pool := liveEngine(t, nil)
+	ctx := context.Background()
+	needApproval(t, pool)
+	res, err := e.Propose(ctx, buy("1000000"))
+	if err != nil || res.ApprovalID == nil {
+		t.Fatalf("propose %+v %v", res, err)
+	}
+	e.Live = fakeLive{ready: ErrLiveUnavailable}
+	if _, _, err := e.DecideApproval(ctx, *res.ApprovalID, true); !errors.Is(err, ErrLiveUnavailable) {
+		t.Fatalf("err %v", err)
+	}
+	var status string
+	_ = pool.QueryRow(ctx, `SELECT status FROM exec.approvals WHERE id = $1`, *res.ApprovalID).Scan(&status)
+	if status != "pending" {
+		t.Fatalf("approval left %s after failed execution", status)
 	}
 }

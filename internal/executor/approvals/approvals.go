@@ -21,7 +21,7 @@ const (
 	StatusExpired  = "expired"
 
 	SWEEP_INTERVAL = 15 * time.Second
-	columns        = `id, action, decision_id, status, expires_at, created_at`
+	columns        = `id, action, decision_id, status, expires_at, created_at, mode`
 )
 
 var (
@@ -36,11 +36,12 @@ type Approval struct {
 	Status     string       `json:"status"`
 	ExpiresAt  time.Time    `json:"expires_at"`
 	CreatedAt  time.Time    `json:"created_at"`
+	Mode       *trade.Mode  `json:"mode"`
 }
 
-func Create(ctx context.Context, tx pgx.Tx, a trade.Action, expiresAt time.Time, lin policy.Lineage) (Approval, error) {
-	approval, err := scan(tx.QueryRow(ctx, `INSERT INTO exec.approvals (action, decision_id, status, expires_at)
-		VALUES ($1, $2, 'pending', $3) RETURNING `+columns, a, a.DecisionID, expiresAt))
+func Create(ctx context.Context, tx pgx.Tx, a trade.Action, mode trade.Mode, expiresAt time.Time, lin policy.Lineage) (Approval, error) {
+	approval, err := scan(tx.QueryRow(ctx, `INSERT INTO exec.approvals (action, decision_id, status, expires_at, mode)
+		VALUES ($1, $2, 'pending', $3, $4) RETURNING `+columns, a, a.DecisionID, expiresAt, mode))
 	if err != nil {
 		return Approval{}, fmt.Errorf("approvals: create: %w", err)
 	}
@@ -75,6 +76,24 @@ func Decide(ctx context.Context, db policy.TxStarter, id int64, approve bool, no
 		err = ErrExpired
 	}
 	return approval, err
+}
+
+// Reopen undoes an approval whose execution errored before any order existed, so the human can retry.
+func Reopen(ctx context.Context, q policy.DBTX, id int64) error {
+	_, err := q.Exec(ctx, `UPDATE exec.approvals SET status = 'pending' WHERE id = $1 AND status = 'approved'`, id)
+	if err != nil {
+		return fmt.Errorf("approvals: reopen: %w", err)
+	}
+	return nil
+}
+
+// BoundAction pins the action to the approval's mode so a mode flip since the request is denied.
+func (a Approval) BoundAction() trade.Action {
+	action := a.Action
+	if a.Mode != nil {
+		action.Mode = *a.Mode
+	}
+	return action
 }
 
 func decisionStatus(approve, expired bool) string {
@@ -149,6 +168,6 @@ func publish(ctx context.Context, tx pgx.Tx, typ string, a Approval, reason stri
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
-	err := row.Scan(&a.ID, &a.Action, &a.DecisionID, &a.Status, &a.ExpiresAt, &a.CreatedAt)
+	err := row.Scan(&a.ID, &a.Action, &a.DecisionID, &a.Status, &a.ExpiresAt, &a.CreatedAt, &a.Mode)
 	return a, err
 }

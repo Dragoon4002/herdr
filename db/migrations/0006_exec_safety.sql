@@ -17,7 +17,11 @@ ALTER TABLE exec.sodax_intents
     ADD COLUMN price_out     text,
     ADD COLUMN created_at    timestamptz NOT NULL DEFAULT now();
 
+-- An approval executes only in the mode it was requested in.
+ALTER TABLE exec.approvals ADD COLUMN mode exec.trade_mode;
+
 -- +goose Down
+ALTER TABLE exec.approvals DROP COLUMN mode;
 ALTER TABLE exec.sodax_intents DROP COLUMN intent, DROP COLUMN relay_payload, DROP COLUMN price_out, DROP COLUMN created_at;
 DROP INDEX exec.orders_decision_once;
 ALTER TABLE exec.orders DROP COLUMN reconciled_at;

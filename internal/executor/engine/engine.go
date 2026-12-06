@@ -86,7 +86,10 @@ func (e *Engine) DecideApproval(ctx context.Context, id int64, approve bool) (ap
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	result, err := e.decide(ctx, approval.Action, true)
+	result, err := e.decide(ctx, approval.BoundAction(), true)
+	if err != nil && result.OrderID == nil {
+		err = joinErr(err, approvals.Reopen(context.WithoutCancel(ctx), e.DB, approval.ID))
+	}
 	return approval, &result, err
 }
 
@@ -158,7 +161,7 @@ func (e *Engine) requestApproval(ctx context.Context, a trade.Action, snap snaps
 	var approval approvals.Approval
 	err := pgx.BeginFunc(ctx, e.DB, func(tx pgx.Tx) error {
 		var err error
-		approval, err = approvals.Create(ctx, tx, a, e.Now().Add(snap.limits.ApprovalTTL), lin)
+		approval, err = approvals.Create(ctx, tx, a, snap.mode, e.Now().Add(snap.limits.ApprovalTTL), lin)
 		return err
 	})
 	return ProposeResult{Result: ResultPendingApproval, ApprovalID: &approval.ID, Risk: risk}, err
