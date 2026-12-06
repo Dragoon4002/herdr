@@ -85,12 +85,8 @@ type transcript struct {
 }
 
 func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
-	if rounds <= 0 {
-		rounds = DEFAULT_DEBATE_ROUNDS
-	}
-	rounds = min(rounds, MAX_DEBATE_ROUNDS)
 	steps := newTracker(in.Progress)
-	root, err := build(m, rounds, in.Kind, steps.started)
+	root, err := build(m, clampRounds(rounds), in.Kind, steps.started)
 	if err != nil {
 		return Result{}, fmt.Errorf("committee: build: %w", err)
 	}
@@ -108,6 +104,13 @@ func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 		return Result{}, err
 	}
 	return collect(got.Session.State(), in.Kind, tr)
+}
+
+func clampRounds(rounds int) int {
+	if rounds <= 0 {
+		return DEFAULT_DEBATE_ROUNDS
+	}
+	return min(rounds, MAX_DEBATE_ROUNDS)
 }
 
 func execute(ctx context.Context, root agent.Agent, sessions session.Service, sessionID, asset string, steps *tracker) (transcript, error) {
