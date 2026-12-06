@@ -81,6 +81,16 @@ def test_forecast_delegates_to_service(fake):
     assert req.top_p == 0.9
 
 
+def test_forecast_unavailable_when_inference_fails(fake):
+    def explode(_):
+        raise RuntimeError("cuda oom")
+
+    fake.forecast = explode
+    res = client.post("/forecast", json=make_body())
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "forecast_unavailable"
+
+
 def test_forecast_keeps_most_recent_512_candles_sorted(fake):
     candles = make_candles(600)
     res = client.post("/forecast", json=make_body(candles=list(reversed(candles))))
