@@ -14,7 +14,7 @@ import { simulateAndWrite } from "@/lib/writes";
 import { TxStatus } from "@/components/tx-status";
 import { ConnectWalletButton } from "@/components/wallet-button";
 
-const CTA = "block w-full rounded-2xl bg-[#e2a9f1] py-4 text-center text-lg font-medium text-gray-900 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+const CTA = "block w-full rounded-2xl py-3.5 text-center text-[15px] font-medium bg-primary text-primary-foreground transition-[background-color,border-radius] duration-200 hover:rounded-3xl hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground";
 
 function useNow() {
   const [now, setNow] = useState(() => Date.now());
@@ -37,7 +37,7 @@ function AddToken() {
   }
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button type="button" onClick={add} className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-4 py-2 text-sm font-medium hover:border-muted-foreground/50">
+      <button type="button" onClick={add} className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/40 px-4 py-2 text-sm hover:bg-secondary">
         <Plus className="size-4" aria-hidden="true" /> Add hUSDC to MetaMask
       </button>
       <span role="status" className="text-sm text-muted-foreground">{note}</span>
@@ -58,12 +58,12 @@ function Claim({ address }: { address: `0x${string}` }) {
       <dl className="flex items-start">
         <div className="flex flex-1 flex-col-reverse">
           <dt className="mt-1 text-sm text-muted-foreground">Your hUSDC</dt>
-          <dd className="num text-3xl font-medium">{balance.data === undefined ? "…" : formatAmount(balance.data, usdc.decimals, 2)}</dd>
+          <dd className="num text-3xl font-light tracking-tight">{balance.data === undefined ? "…" : formatAmount(balance.data, usdc.decimals, 2)}</dd>
         </div>
         <div className="mx-6 h-14 w-px self-center bg-border" aria-hidden="true" />
         <div className="flex flex-1 flex-col-reverse">
           <dt className="mt-1 text-sm text-muted-foreground">Next claim</dt>
-          <dd className="num text-3xl font-medium">{next.isPending ? "…" : locked ? formatCountdown(wait) : "Ready"}</dd>
+          <dd className="num text-3xl font-light tracking-tight">{next.isPending ? "…" : locked ? formatCountdown(wait) : "Ready"}</dd>
         </div>
       </dl>
       <button
@@ -84,7 +84,7 @@ function Claim({ address }: { address: `0x${string}` }) {
 export function FaucetCard() {
   const w = useWallet();
   return (
-    <section aria-label="Faucet" className="mt-8 space-y-5 rounded-2xl border border-border bg-card p-6">
+    <section aria-label="Faucet" className="space-y-5 rounded-[28px] border border-border bg-secondary/60 p-6">
       {w.isConnected && !w.wrongNetwork && w.address ? (
         <Claim address={w.address} />
       ) : (

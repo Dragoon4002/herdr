@@ -15,7 +15,7 @@ export function TabSwitcher<T extends string>({ tabs, active, onChange, label, i
     document.getElementById(`${idPrefix}-tab-${next}`)?.focus();
   }
   return (
-    <div role="tablist" aria-label={label} onKeyDown={onKey} className="flex items-center rounded-full border border-border bg-card p-1">
+    <div role="tablist" aria-label={label} onKeyDown={onKey} className="flex items-center rounded-full border border-border bg-background/40 p-1">
       {tabs.map((tab) => (
         <button
           key={tab}
@@ -26,9 +26,9 @@ export function TabSwitcher<T extends string>({ tabs, active, onChange, label, i
           aria-controls={`${idPrefix}-panel`}
           tabIndex={active === tab ? 0 : -1}
           onClick={() => onChange(tab)}
-          className={`relative flex-1 rounded-full px-6 py-2 text-sm font-medium transition-colors ${active === tab ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          className={`relative flex-1 rounded-full px-6 py-2 text-sm transition-colors ${active === tab ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
         >
-          {active === tab && <motion.span layoutId={pillId} className="absolute inset-0 rounded-full bg-muted" transition={{ type: "spring", stiffness: 400, damping: 30 }} />}
+          {active === tab && <motion.span layoutId={pillId} className="absolute inset-0 rounded-full bg-secondary" transition={{ type: "spring", stiffness: 400, damping: 30 }} />}
           <span className="relative z-10">{tab}</span>
         </button>
       ))}

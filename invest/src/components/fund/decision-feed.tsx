@@ -18,12 +18,12 @@ const TONE = {
 };
 
 function Verdict({ verdict }: { verdict: string }) {
-  return <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-semibold ring-1", TONE[verdictTone(verdict)])}>{verdict}</span>;
+  return <span className={cn("rounded-full px-2.5 py-0.5 text-[13px] ring-1", TONE[verdictTone(verdict)])}>{verdict}</span>;
 }
 
 function TradeLine({ trade }: { trade: TradeMsg }) {
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/70 px-3 py-2 text-sm">
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
       <span className="num flex items-center gap-1.5 font-medium">
         {trade.amountIn} {trade.in} <ArrowRight className="size-3.5 text-muted-foreground" aria-label="for" /> {trade.amountOut} {trade.out}
       </span>
@@ -37,7 +37,7 @@ function DecisionCard({ d, trade }: { d: DecisionMsg; trade?: TradeMsg }) {
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Verdict verdict={d.verdict} />
-        <span className="font-heading text-base font-semibold">{d.asset}</span>
+        <span className="text-base">{d.asset}</span>
         <span className="num text-sm text-muted-foreground">{formatPercent(d.conf, 0)} confidence</span>
         {d.pUp !== undefined && <span className="num text-sm text-muted-foreground">P(up) {formatPercent(d.pUp, 0)}</span>}
       </div>
@@ -51,7 +51,7 @@ function DecisionCard({ d, trade }: { d: DecisionMsg; trade?: TradeMsg }) {
 function SettleCard({ s }: { s: SettleMsg }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <span className="flex items-center gap-1.5 font-semibold"><Scale className="size-4 text-pink" aria-hidden="true" /> Settlement</span>
+      <span className="flex items-center gap-1.5 font-medium"><Scale className="size-4 text-primary" aria-hidden="true" /> Settlement</span>
       <span className="num">NAV ${Number(s.nav).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
       <span className="num">Share ${s.share}</span>
       <span className="num text-muted-foreground">{s.deposits} deposits · {s.redemptions} redemptions</span>
@@ -68,7 +68,7 @@ function Entry({ item }: { item: TimelineItem }) {
   const dot = item.kind === "decision" ? verdictTone(item.decision.verdict) : "neutral";
   return (
     <>
-      <span aria-hidden="true" className={cn("absolute -left-[29px] top-1.5 size-2.5 rounded-full ring-4 ring-card", dot === "bull" ? "bg-bull" : dot === "bear" ? "bg-bear" : "bg-pink")} />
+      <span aria-hidden="true" className={cn("absolute -left-[29px] top-1.5 size-2.5 rounded-full ring-4 ring-card", dot === "bull" ? "bg-bull" : dot === "bear" ? "bg-bear" : "bg-primary")} />
       <p className="num mb-1.5 text-xs text-muted-foreground">
         <time dateTime={new Date(itemTs(item) * 1000).toISOString()}>{timeAgo(itemTs(item))}</time> · message #{item.seq}
       </p>

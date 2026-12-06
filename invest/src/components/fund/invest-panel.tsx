@@ -18,7 +18,7 @@ const TABS = ["Deposit", "Redeem"] as const;
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <section aria-labelledby="invest" className="space-y-5 rounded-2xl border border-border bg-card p-6">
+    <section aria-labelledby="invest" className="space-y-5 rounded-[28px] border border-border bg-secondary/60 p-6">
       <h2 id="invest" className="sr-only">Invest in this fund</h2>
       {children}
     </section>
@@ -29,8 +29,8 @@ function PositionSummary({ fund, position }: { fund: Fund; position: Position })
   const valueE8 = (position.shares * fund.sharePriceUsd) / 10n ** 18n;
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-      <div className="flex flex-col-reverse"><dt className="text-muted-foreground">Your shares</dt><dd className="num text-xl font-medium">{formatAmount(position.shares, 18, 2)}</dd></div>
-      <div className="flex flex-col-reverse"><dt className="text-muted-foreground">Position value</dt><dd className="num text-xl font-medium">{formatUsdE8(valueE8)}</dd></div>
+      <div className="flex flex-col-reverse"><dt className="text-muted-foreground">Your shares</dt><dd className="num text-xl font-normal">{formatAmount(position.shares, 18, 2)}</dd></div>
+      <div className="flex flex-col-reverse"><dt className="text-muted-foreground">Position value</dt><dd className="num text-xl font-normal">{formatUsdE8(valueE8)}</dd></div>
       <div className="flex flex-col-reverse"><dt className="text-muted-foreground">Pending deposit</dt><dd className="num">{formatAmount(position.pendingDeposit, usdc.decimals, 2)} hUSDC</dd></div>
       <div className="flex flex-col-reverse"><dt className="text-muted-foreground">Pending redemption</dt><dd className="num">{formatAmount(position.pendingRedeem, 18, 2)} shares</dd></div>
     </dl>
@@ -44,8 +44,8 @@ function Connected({ fund, position, account }: { fund: Fund; position: Position
       <TabSwitcher tabs={TABS} active={tab} onChange={setTab} label="Invest action" idPrefix="invest" />
       <PositionSummary fund={fund} position={position} />
       {position.usdcBalance === 0n && position.shares === 0n && (
-        <p className="rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-          No hUSDC in this wallet yet. <Link href="/faucet" className="font-medium text-pink hover:underline">Get 10,000 test hUSDC</Link>
+        <p className="rounded-xl bg-background/40 px-4 py-3 text-sm text-muted-foreground">
+          No hUSDC in this wallet yet. <Link href="/faucet" className="text-primary hover:underline">Get 10,000 test hUSDC</Link>
         </p>
       )}
       <div id="invest-panel" role="tabpanel" aria-labelledby={`invest-tab-${tab}`}>

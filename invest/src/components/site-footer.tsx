@@ -15,7 +15,7 @@ const FAQ = [
 function Faq() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-10">
-      <h2 className="mb-4 text-lg font-semibold text-foreground">FAQs</h2>
+      <h2 className="mb-4 text-lg font-medium text-foreground">FAQs</h2>
       {FAQ.map((item) => (
         <details key={item.q} className="group border-b border-border">
           <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-left text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
@@ -31,7 +31,7 @@ function Faq() {
 
 function Links() {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 pt-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <div className="mx-auto flex max-w-[1400px] flex-col gap-3 px-4 pt-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between md:px-6">
       <p>Herdr Invest runs on Hedera testnet. Test tokens only, not investment advice.</p>
       <p className="flex gap-5">
         <a className="hover:text-foreground" href={hashscan.contract(deployments.factory)} target="_blank" rel="noreferrer">Fund factory</a>

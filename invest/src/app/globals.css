@@ -2,15 +2,13 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Ghost Finance institutional dark theme (frontend/ + client/ tokens), applied to Herdr Invest. */
+/* Tokens mirror the nearly client (neutral #101010 surfaces, hairline borders, Inter), Herdr pink as primary. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --font-heading: "Poppins", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Anton", "Poppins", sans-serif;
-
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -27,21 +25,17 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --color-new-pink: #e2a9f1;
-  --color-ghost-purple: #a855f7;
-  --color-ghost-dark: #101010;
-  --color-ghost-surface: #1a1a1a;
-  --color-ghost-card: #161616;
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
   --color-pink: var(--pink);
-  --color-bull: var(--bull);
-  --color-bear: var(--bear);
-
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --color-bull: var(--positive);
+  --color-bear: var(--destructive);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
 
   --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
   --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
@@ -57,29 +51,30 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  color-scheme: dark;
+  --radius: 0.75rem;
   --background: #101010;
-  --foreground: oklch(0.985 0 0);
-  --card: #161616;
-  --card-foreground: oklch(0.985 0 0);
-  --popover: #1a1a1a;
-  --popover-foreground: oklch(0.985 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --popover: oklch(0.225 0 0);
+  --popover-foreground: oklch(0.97 0 0);
   --primary: #e2a9f1;
-  --primary-foreground: #111827;
+  --primary-foreground: #101010;
   --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: #a1a1aa;
+  --secondary-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.245 0 0);
+  --muted-foreground: oklch(0.66 0 0);
   --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --accent-foreground: oklch(0.97 0 0);
+  --destructive: oklch(0.63 0.15 25);
+  --positive: oklch(0.76 0.1 190);
+  --warning: oklch(0.76 0.1 80);
+  --border: oklch(1 0 0 / 6%);
+  --input: oklch(1 0 0 / 10%);
   --ring: #e2a9f1;
   --pink: #e2a9f1;
-  --bull: #34d399;
-  --bear: #f87171;
-  color-scheme: dark;
+  --scrollbar: oklch(1 0 0 / 14%);
 }
 
 @layer base {
@@ -95,7 +90,8 @@
     -moz-osx-font-smoothing: grayscale;
   }
   h1, h2, h3 {
-    letter-spacing: -0.02em;
+    font-weight: 400;
+    letter-spacing: -0.025em;
     text-wrap: balance;
   }
   button:not(:disabled),
@@ -113,34 +109,6 @@
   font-feature-settings: "tnum";
 }
 
-.glass-card {
-  background: rgba(26, 26, 26, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.4), 0 2px 8px -2px rgba(0, 0, 0, 0.2);
-}
-
-.feature-card {
-  position: relative;
-  overflow: hidden;
-}
-.feature-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 0%, rgba(168, 85, 247, 0.04) 0%, transparent 60%);
-  pointer-events: none;
-}
-
-.hover-lift {
-  transition: transform 0.25s cubic-bezier(0.33, 1, 0.68, 1), box-shadow 0.25s ease;
-}
-.hover-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.4);
-}
-
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -154,5 +122,9 @@
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
-  .hover-lift:hover { transform: none; }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }

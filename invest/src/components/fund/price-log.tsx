@@ -30,10 +30,10 @@ export function PriceLog() {
           {rows.map(([symbol, p]) => {
             const stale = Date.now() / 1000 - p.ts > STALE_AFTER_S;
             return (
-              <li key={symbol} className="rounded-xl border px-3.5 py-3">
+              <li key={symbol} className="rounded-2xl border border-border bg-secondary/40 px-3.5 py-3">
                 <p className="text-sm text-muted-foreground">{symbol}</p>
-                <p className="num font-heading text-lg font-semibold">{formatUsd(p.price)}</p>
-                <p className={`num text-xs ${stale ? "text-pink" : "text-muted-foreground"}`}>{timeAgo(p.ts)}{stale && ", stale"}</p>
+                <p className="num text-lg font-light">{formatUsd(p.price)}</p>
+                <p className={`num text-xs ${stale ? "text-warning" : "text-muted-foreground"}`}>{timeAgo(p.ts)}{stale && ", stale"}</p>
               </li>
             );
           })}

@@ -4,7 +4,7 @@ import type { Holding } from "@/lib/reads";
 import { usdFromE8, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const SERIES = ["#e2a9f1", "#a855f7", "#818cf8", "#34d399", "#60a5fa", "#fbbf24", "#f472b6"];
+const SERIES = ["#e2a9f1", "oklch(0.76 0.1 190)", "oklch(0.66 0 0)", "oklch(0.76 0.1 80)", "oklch(0.5 0 0)", "#a5b4fc", "oklch(0.38 0 0)"];
 const CASH = "#52525b";
 
 export type Slice = { symbol: string; weight: number; color: string; valueUsd: number };
@@ -39,8 +39,8 @@ export function AiBadge({ uaid, name }: { uaid: string; name?: string }) {
     return <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground">No AI identity yet</span>;
   }
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-pink/10 px-2.5 py-0.5 text-xs font-medium text-pink" title={uaid}>
-      <Bot className="size-3.5 shrink-0" aria-hidden="true" />
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-1.5 pr-2.5 text-[11px] text-foreground" title={uaid}>
+      <Bot className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
       <span className="truncate">{name ?? "Verified AI agent"}</span>
     </span>
   );
@@ -64,12 +64,31 @@ export function FundIcon({ seed, className }: { seed: number; className?: string
 
 export function Panel({ title, action, children, className, id }: { title: string; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
-    <section aria-labelledby={id} className={cn("rounded-2xl border bg-card p-5 sm:p-6", className)}>
-      <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+    <section aria-labelledby={id} className={cn("min-w-0 rounded-3xl border border-border bg-card p-6", className)}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 id={id} className="text-2xl font-normal tracking-tight">{title}</h2>
         {action}
       </div>
       {children}
     </section>
+  );
+}
+
+export function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center justify-between gap-4 border-t border-border py-2 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="num min-w-0 text-right">{children}</dd>
+    </div>
+  );
+}
+
+export function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="num mt-1 truncate text-xl font-normal">{value}</dd>
+      {note && <dd className="num mt-0.5 truncate text-xs text-muted-foreground">{note}</dd>}
+    </div>
   );
 }
