@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { api, ApiError } from "./client";
+import { api } from "./client";
 import type {
   TelegramState,
   ExecuteResult,
