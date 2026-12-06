@@ -6,8 +6,10 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
@@ -122,5 +124,53 @@ func TestExecuteReportsRevert(t *testing.T) {
 func TestTinybarToWeibar(t *testing.T) {
 	if got := TinybarToWeibar(big.NewInt(100_000_000)); got.String() != "1000000000000000000" {
 		t.Fatalf("got %s", got)
+	}
+}
+
+type nonceBackend struct {
+	fakeBackend
+	mu     sync.Mutex
+	mined  uint64
+	nonces []uint64
+}
+
+func (n *nonceBackend) PendingNonceAt(context.Context, common.Address) (uint64, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.mined, nil
+}
+
+func (n *nonceBackend) SendTransaction(_ context.Context, tx *types.Transaction) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.nonces = append(n.nonces, tx.Nonce())
+	return nil
+}
+
+func (n *nonceBackend) TransactionReceipt(_ context.Context, h common.Hash) (*types.Receipt, error) {
+	time.Sleep(5 * time.Millisecond)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.mined++
+	return &types.Receipt{Status: RECEIPT_STATUS_OK, TxHash: h}, nil
+}
+
+func TestConcurrentExecutesUseDistinctNonces(t *testing.T) {
+	b, s := &nonceBackend{}, signer(t)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, err := Execute(context.Background(), b, s, Call{To: common.Address{1}}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	seen := map[uint64]bool{}
+	for _, n := range b.nonces {
+		if seen[n] {
+			t.Fatalf("nonce reused: %v", b.nonces)
+		}
+		seen[n] = true
 	}
 }

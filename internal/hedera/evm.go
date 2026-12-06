@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"sync"
 	"time"
 
 	"github.com/ethereum/go-ethereum"
@@ -28,7 +29,27 @@ const (
 var (
 	ErrPreflight = errors.New("hedera: preflight failed")
 	ErrReverted  = errors.New("hedera: transaction reverted")
+	ErrUncertain = errors.New("hedera: transaction outcome unknown")
+	signerLocks  sync.Map
 )
+
+// A broadcast that may have landed: callers must reconcile via the mirror node, never retry blindly.
+type UncertainError struct {
+	TxHash string
+	Err    error
+}
+
+func (e *UncertainError) Error() string {
+	return fmt.Sprintf("hedera: tx %s outcome unknown: %v", e.TxHash, e.Err)
+}
+func (e *UncertainError) Unwrap() []error { return []error{ErrUncertain, e.Err} }
+
+// One lock per signer serialises every broadcast so nonces never collide.
+func LockSigner(addr common.Address) func() {
+	mu, _ := signerLocks.LoadOrStore(addr, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	return mu.(*sync.Mutex).Unlock
+}
 
 type Backend interface {
 	CallContract(ctx context.Context, msg ethereum.CallMsg, blockNumber *big.Int) ([]byte, error)
@@ -80,14 +101,24 @@ func ReadCall(ctx context.Context, b Backend, call Call) ([]byte, error) {
 }
 
 func Execute(ctx context.Context, b Backend, s Signer, call Call) (*types.Receipt, error) {
+	from, err := s.Address()
+	if err != nil {
+		return nil, err
+	}
+	defer LockSigner(from)()
 	signed, err := Sign(ctx, b, s, call)
 	if err != nil {
 		return nil, err
 	}
+	hash := signed.Hash()
 	if err := b.SendTransaction(ctx, signed); err != nil {
-		return nil, fmt.Errorf("hedera: send: %w", err)
+		return nil, &UncertainError{TxHash: hash.Hex(), Err: err}
 	}
-	return WaitReceipt(ctx, b, signed.Hash())
+	receipt, err := WaitReceipt(ctx, b, hash)
+	if err != nil && !errors.Is(err, ErrReverted) {
+		return nil, &UncertainError{TxHash: hash.Hex(), Err: err}
+	}
+	return receipt, err
 }
 
 func Sign(ctx context.Context, b Backend, s Signer, call Call) (*types.Transaction, error) {

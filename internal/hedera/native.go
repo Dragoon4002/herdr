@@ -5,12 +5,17 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ethereum/go-ethereum/common"
 	hiero "github.com/hiero-ledger/hiero-sdk-go/v2/sdk"
 )
 
 const TOPIC_MEMO = "herdr audit log"
 
-type Native struct{ client *hiero.Client }
+// Native txs share the signer lock with EVM broadcasts so one key never has two txs in flight.
+type Native struct {
+	client *hiero.Client
+	signer common.Address
+}
 
 func NewNative(accountID string, pub hiero.PublicKey, signer hiero.TransactionSigner) (*Native, error) {
 	id, err := hiero.AccountIDFromString(accountID)
@@ -19,7 +24,7 @@ func NewNative(accountID string, pub hiero.PublicKey, signer hiero.TransactionSi
 	}
 	client := hiero.ClientForMainnet()
 	client.SetOperatorWith(id, pub, signer)
-	return &Native{client: client}, nil
+	return &Native{client: client, signer: common.HexToAddress(pub.ToEvmAddress())}, nil
 }
 
 func (n *Native) Close() error { return n.client.Close() }
@@ -34,6 +39,7 @@ func (n *Native) Associate(ctx context.Context, accountID string, tokenIDs []str
 	if err != nil {
 		return err
 	}
+	defer LockSigner(n.signer)()
 	tx, err := hiero.NewTokenAssociateTransaction().SetAccountID(account).SetTokenIDs(ids...).FreezeWith(n.client)
 	if err != nil {
 		return fmt.Errorf("hedera: freeze associate: %w", err)
@@ -42,6 +48,7 @@ func (n *Native) Associate(ctx context.Context, accountID string, tokenIDs []str
 }
 
 func (n *Native) CreateTopic(ctx context.Context) (string, error) {
+	defer LockSigner(n.signer)()
 	pub := n.client.GetOperatorPublicKey()
 	resp, err := hiero.NewTopicCreateTransaction().SetTopicMemo(TOPIC_MEMO).SetSubmitKey(pub).Execute(n.client)
 	if err != nil {
@@ -59,6 +66,7 @@ func (n *Native) SubmitMessage(ctx context.Context, topicID string, message []by
 	if err != nil {
 		return 0, "", fmt.Errorf("hedera: topic id: %w", err)
 	}
+	defer LockSigner(n.signer)()
 	resp, err := hiero.NewTopicMessageSubmitTransaction().SetTopicID(topic).SetMessage(message).Execute(n.client)
 	if err != nil {
 		return 0, "", fmt.Errorf("hedera: submit message: %w", err)
