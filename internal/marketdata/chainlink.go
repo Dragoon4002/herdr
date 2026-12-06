@@ -101,11 +101,10 @@ func (d *DivergenceCheck) checkAsset(ctx context.Context, asset string) error {
 	if err != nil {
 		return err
 	}
-	live, err := strconv.ParseFloat(tick.Px, 64)
-	if err != nil || oracle <= 0 {
-		return fmt.Errorf("divergence %s: bad prices %q %v", asset, tick.Px, oracle)
+	deviation, err := deviationPct(tick.Px, oracle)
+	if err != nil {
+		return fmt.Errorf("divergence %s: %w", asset, err)
 	}
-	deviation := math.Abs(live-oracle) / oracle * PERCENT
 	if deviation <= d.ThresholdPct || d.inCooldown(asset) {
 		return nil
 	}
@@ -114,6 +113,14 @@ func (d *DivergenceCheck) checkAsset(ctx context.Context, asset string) error {
 	}
 	d.markAlerted(asset)
 	return nil
+}
+
+func deviationPct(livePx string, oracle float64) (float64, error) {
+	live, err := strconv.ParseFloat(livePx, 64)
+	if err != nil || oracle <= 0 {
+		return 0, fmt.Errorf("bad prices %q %v", livePx, oracle)
+	}
+	return math.Abs(live-oracle) / oracle * PERCENT, nil
 }
 
 func (d *DivergenceCheck) inCooldown(asset string) bool {
