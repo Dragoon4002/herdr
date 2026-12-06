@@ -1,0 +1,16 @@
+{
+  "chainId": 296,
+  "rpc": "https://testnet.hashio.io/api",
+  "mirror": "https://testnet.mirrornode.hedera.com",
+  "hashscan": "https://hashscan.io/testnet",
+  "oracle": "0x0000000000000000000000000000000000000000",
+  "venue": "0x0000000000000000000000000000000000000000",
+  "factory": "0x0000000000000000000000000000000000000000",
+  "faucet": "0x0000000000000000000000000000000000000000",
+  "pricesTopic": "0.0.0",
+  "tokens": [
+    { "symbol": "hUSDC", "address": "0x0000000000000000000000000000000000000000", "decimals": 6, "kind": "stable", "source": "" },
+    { "symbol": "hNVDA", "address": "0x0000000000000000000000000000000000000000", "decimals": 18, "kind": "stock", "source": "xyz:NVDA" },
+    { "symbol": "hBTC", "address": "0x0000000000000000000000000000000000000000", "decimals": 18, "kind": "crypto", "source": "BTC" }
+  ]
+}
