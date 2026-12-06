@@ -44,6 +44,7 @@ function freshDb() {
     nextDecisionId: 44,
     setupRequired: false,
     executed: new Set<number>(),
+    telegram: { configured: false, chat_id: null as string | null },
     decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
     network: { hedera_rpc: { url_masked: "https://mainnet.hashio.io/api", source: "default" }, sodax_key_set: false } as NetworkSettings,
@@ -562,10 +563,13 @@ export const handlers = [
     db.tokens = db.tokens.filter((t) => t.id !== params.id);
     return HttpResponse.json({ ok: true });
   }),
-  http.post(api("/orchestrator/integrations/telegram"), async ({ request }) => {
-    const { bot_token } = (await request.json()) as { bot_token: string };
-    await sleep(700);
+  http.get(api("/strategy/integrations/telegram"), () => HttpResponse.json(db.telegram)),
+  http.put(api("/strategy/integrations/telegram"), async ({ request }) => {
+    const { bot_token, chat_id } = (await request.json()) as { bot_token: string; chat_id: string };
+    await sleep(500);
     if (!/^\d+:[\w-]{20,}$/.test(bot_token)) return err(422, "invalid_token", "That does not look like a bot token from @BotFather.");
-    return HttpResponse.json({ chat_id: "51288731", test_sent: true });
+    if (!/^-?\d+$/.test(chat_id)) return err(422, "invalid_chat_id", "A chat id is a number, like 51288731.");
+    db.telegram = { configured: true, chat_id };
+    return HttpResponse.json(db.telegram);
   }),
 ];

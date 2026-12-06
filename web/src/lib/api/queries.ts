@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
 import type {
+  TelegramState,
   ExecuteResult,
   AuthStatus,
   NetworkSettings,
@@ -59,6 +60,7 @@ export const keys = {
   llm: ["llm"] as const,
   agentTokens: ["agent-tokens"] as const,
   network: ["network-settings"] as const,
+  telegram: ["telegram"] as const,
 };
 
 export function useTokens(kind?: TokenKind) {
@@ -279,8 +281,12 @@ export const useGenerateWallet = () =>
 
 export const useUnlockWallet = () => useInvalidating((passphrase: string) => api<Wallet>("executor", "/wallet/unlock", { body: { passphrase } }), [keys.wallet]);
 
-export const useConnectTelegram = () =>
-  useMutation({ mutationFn: (bot_token: string) => api<{ chat_id: string; test_sent: boolean }>("orchestrator", "/integrations/telegram", { body: { bot_token } }) });
+export function useTelegram() {
+  return useQuery({ queryKey: keys.telegram, queryFn: ({ signal }) => api<TelegramState>("strategy", "/integrations/telegram", { signal }) });
+}
+
+export const useSaveTelegram = () =>
+  useInvalidating((body: { bot_token: string; chat_id: string }) => api<TelegramState>("strategy", "/integrations/telegram", { method: "PUT", body }), [keys.telegram]);
 
 export const useLogin = () => useMutation({ mutationFn: (passphrase: string) => api<void>("orchestrator", "/auth/login", { body: { passphrase } }) });
 

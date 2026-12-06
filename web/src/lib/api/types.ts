@@ -411,3 +411,8 @@ export interface ExecuteResult {
   decision_id: number;
   proposal: ProposeResult;
 }
+
+export interface TelegramState {
+  configured: boolean;
+  chat_id: string | null;
+}
