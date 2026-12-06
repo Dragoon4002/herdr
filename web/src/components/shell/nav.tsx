@@ -36,7 +36,7 @@ interface NavSection {
 export const SECTIONS: NavSection[] = [
   {
     items: [
-      { href: "/", label: "Advisor", icon: IconMessageCircle },
+      { href: "/", label: "Chat", icon: IconMessageCircle },
       { href: "/strategies", label: "Strategies", icon: IconPlant2 },
       { href: "/committee", label: "Committee", icon: IconUsersGroup },
       { href: "/limits", label: "Limits", icon: IconGauge },

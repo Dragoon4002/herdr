@@ -1,28 +1,20 @@
 "use client";
 
-import { ArrowDown, CornerDownRight, Gavel, MessageCircle } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, CornerDownRight, Gavel, LineChart, Newspaper, Sprout, Wallet } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNews } from "@/lib/api/queries";
 import { useChat, type ChatTurn } from "@/hooks/use-chat";
 import { ChatMessage } from "./chat-message";
 import { Composer } from "./composer";
 
+// Each starter shows off one part of the desk during a demo: forecast chart, committee debate, fund, strategy compiler.
 const STARTERS = [
-  {
-    icon: MessageCircle,
-    title: "Ask the herd",
-    body: "Prices, positions, risk. Answers come from live Hyperliquid data and your fund.",
-    prompt: "How does NVDA look right now?",
-    className:
-      "bg-gradient-to-br from-brass/35 via-brass/15 to-brass/5 border-brass/20",
-  },
-  {
-    icon: Gavel,
-    title: "Convene the committee",
-    body: "Analysts, a bull and a bear, three risk voices and a PM debate one token.",
-    prompt: "Run the full committee on hBTC",
-    className: "bg-gradient-to-br from-white/[0.06] to-transparent",
-  },
+  { icon: LineChart, title: "Forecast", prompt: "How does hBTC look right now? Show me the Kronos forecast for the next 24 hours." },
+  { icon: Gavel, title: "Committee debate", prompt: "Run the full committee on hETH and tell me whether we should buy." },
+  { icon: Wallet, title: "Fund check", prompt: "What is the fund holding right now and how is it performing?" },
+  { icon: ArrowLeftRight, title: "Rebalance idea", prompt: "Should I move 20% of the fund from hETH into hNVDA? Weigh the risk." },
+  { icon: Newspaper, title: "News impact", prompt: "What is the latest news on hNVDA and how could it move the price?" },
+  { icon: Sprout, title: "Build a strategy", prompt: "Create a strategy: buy hHBAR when RSI drops below 30 and Kronos p_up is above 70%, sell when RSI passes 65, 3% stop." },
 ];
 
 function Hero({
@@ -35,7 +27,7 @@ function Hero({
   onStop: () => void;
 }) {
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-3xl flex-col items-center justify-center pb-16">
+    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-4xl flex-col items-center justify-center pb-16">
       {/* eslint-disable-next-line @next/next/no-img-element -- static export serves the mark as-is */}
       <img
         src="/herdr-mark.png"
@@ -54,21 +46,19 @@ function Hero({
         onSend={onSend}
         onStop={onStop}
       />
-      <ul className="mt-8 grid w-full gap-3 sm:grid-cols-2">
-        {STARTERS.map(({ icon: Icon, title, body, prompt, className }) => (
+      <ul aria-label="Try one of these" className="mt-8 grid w-full gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {STARTERS.map(({ icon: Icon, title, prompt }) => (
           <li key={title}>
             <button
               type="button"
               onClick={() => onSend(prompt)}
-              className={`h-full w-full rounded-2xl border p-5 text-left transition-colors hover:border-white/20 ${className}`}
+              className="flex h-full w-full flex-col gap-2 rounded-2xl border bg-card/50 p-4 text-left transition-colors hover:border-brass/40 hover:bg-card"
             >
-              <span className="flex items-center gap-2 text-[1.05rem]">
+              <span className="flex items-center gap-2 text-sm text-brass">
                 <Icon aria-hidden className="size-4" />
                 {title}
               </span>
-              <span className="mt-1.5 block text-sm leading-relaxed text-muted-foreground">
-                {body}
-              </span>
+              <span className="text-sm leading-relaxed text-muted-foreground">{prompt}</span>
             </button>
           </li>
         ))}
