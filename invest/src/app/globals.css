@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: "Bricolage Grotesque Variable", "IBM Plex Sans", sans-serif;
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-pine: var(--pine-950);
+  --color-pine-900: var(--pine-900);
+  --color-pine-800: var(--pine-800);
+  --color-pine-700: var(--pine-700);
+  --color-bone: var(--bone);
+  --color-lichen: var(--lichen);
+  --color-brass: var(--brass);
+  --color-brass-ink: var(--brass-ink);
+  --color-bull: var(--bull);
+  --color-bear: var(--bear);
+  --color-sky: var(--sky);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --ease-herd: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Pine day: the desk's pine-night palette turned to daylight for investors. Pine ink, brass for the AI. */
+:root {
+  --pine-950: #0a191c;
+  --pine-900: #0f2327;
+  --pine-850: #143036;
+  --pine-800: #1a3b42;
+  --pine-700: #2a4c53;
+  --bone: #ece7da;
+  --lichen: #9cb2ad;
+
+  --background: #f2f5f3;
+  --foreground: var(--pine-950);
+  --card: #ffffff;
+  --card-foreground: var(--pine-950);
+  --popover: #ffffff;
+  --popover-foreground: var(--pine-950);
+  --primary: var(--pine-900);
+  --primary-foreground: var(--bone);
+  --secondary: #e4ebe7;
+  --secondary-foreground: var(--pine-900);
+  --muted: #e8eeea;
+  --muted-foreground: #4b625e;
+  --accent: #e4ebe7;
+  --accent-foreground: var(--pine-900);
+  --destructive: #b8364a;
+  --border: #d5dfda;
+  --input: #c5d2cc;
+  --ring: #b8860f;
+  --radius: 10px;
+
+  --brass: #e3b14e;
+  --brass-ink: #8a6210;
+  --bull: #157a5c;
+  --bear: #b8364a;
+  --sky: #2f6fa8;
+
+  color-scheme: light;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+    line-height: 1.55;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-heading);
+    font-variation-settings: "opsz" 96;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+@utility contour {
+  background-image:
+    radial-gradient(110% 90% at 85% 0%, color-mix(in oklab, var(--brass) 14%, transparent), transparent 55%),
+    repeating-radial-gradient(circle at 82% -20%, transparent 0 26px, color-mix(in oklab, var(--bone) 5%, transparent) 26px 27px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
