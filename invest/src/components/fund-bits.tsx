@@ -4,8 +4,8 @@ import type { Holding } from "@/lib/reads";
 import { usdFromE8, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const SERIES = ["#e2a9f1", "#a855f7", "#818cf8", "#34d399", "#60a5fa", "#fbbf24", "#f472b6"];
-const CASH = "#52525b";
+const SERIES = ["var(--primary)", "var(--chart-1)", "var(--chart-2)", "var(--warning)", "var(--chart-3)", "var(--chart-4)"];
+const CASH = "var(--chart-5)";
 
 export type Slice = { symbol: string; weight: number; color: string; valueUsd: number };
 
@@ -39,8 +39,8 @@ export function AiBadge({ uaid, name }: { uaid: string; name?: string }) {
     return <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground">No AI identity yet</span>;
   }
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-pink/10 px-2.5 py-0.5 text-xs font-medium text-pink" title={uaid}>
-      <Bot className="size-3.5 shrink-0" aria-hidden="true" />
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-1.5 pr-2.5 text-[11px] text-foreground" title={uaid}>
+      <Bot className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
       <span className="truncate">{name ?? "Verified AI agent"}</span>
     </span>
   );
@@ -56,7 +56,7 @@ export function ExternalLink({ href, children, className }: { href: string; chil
   );
 }
 
-const ICON_GRADIENTS = ["from-indigo-400 to-purple-500", "from-emerald-500 to-teal-400", "from-pink-300 to-fuchsia-500", "from-sky-400 to-indigo-500"];
+const ICON_GRADIENTS = ["from-primary to-positive", "from-positive to-chart-3", "from-warning to-primary", "from-chart-2 to-chart-4"];
 
 export function FundIcon({ seed, className }: { seed: number; className?: string }) {
   return <span aria-hidden="true" className={cn("block size-8 shrink-0 rounded-full bg-gradient-to-br", ICON_GRADIENTS[seed % ICON_GRADIENTS.length], className)} />;
@@ -64,12 +64,31 @@ export function FundIcon({ seed, className }: { seed: number; className?: string
 
 export function Panel({ title, action, children, className, id }: { title: string; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
-    <section aria-labelledby={id} className={cn("rounded-2xl border bg-card p-5 sm:p-6", className)}>
-      <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+    <section aria-labelledby={id} className={cn("min-w-0 rounded-3xl border border-border bg-card p-6", className)}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 id={id} className="text-2xl font-normal tracking-tight">{title}</h2>
         {action}
       </div>
       {children}
     </section>
+  );
+}
+
+export function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center justify-between gap-4 border-t border-border py-2 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="num min-w-0 text-right">{children}</dd>
+    </div>
+  );
+}
+
+export function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="num mt-1 truncate text-xl font-normal">{value}</dd>
+      {note && <dd className="num mt-0.5 truncate text-xs text-muted-foreground">{note}</dd>}
+    </div>
   );
 }

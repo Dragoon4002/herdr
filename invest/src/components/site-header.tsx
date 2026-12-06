@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "motion/react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { WalletButton, NetworkBanner } from "./wallet-button";
 
@@ -10,13 +10,15 @@ const NAV = [
   { href: "/", label: "Funds" },
   { href: "/faucet", label: "Faucet" },
 ];
+// placeholder until the landing app ships /about
+const LEARN_MORE = "https://herdr.xyz";
 
 export function Logo() {
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex items-center gap-2 text-2xl font-normal tracking-tight">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo-mark.png" alt="" width={32} height={32} className="size-8" />
-      <span className="hidden font-display text-[1.6rem] leading-none tracking-wide text-[#efeafd] sm:inline">HERDR</span>
+      <img src="/logo-mark.png" alt="" width={26} height={26} className="size-[26px]" />
+      <span className="hidden sm:inline">Herdr</span>
     </span>
   );
 }
@@ -25,17 +27,29 @@ function isActive(href: string, pathname: string) {
   return href === "/" ? pathname === "/" || pathname.startsWith("/fund") : pathname.startsWith(href);
 }
 
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 4);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return scrolled;
+}
+
+// transparent at the top, solid with a hairline once scrolled (nearly navbar)
 export function SiteHeader() {
   const pathname = usePathname();
-  const overlay = pathname === "/";
+  const scrolled = useScrolled();
   return (
-    <header className={cn("z-50 w-full", overlay ? "fixed inset-x-0 top-0 bg-transparent backdrop-blur-md" : "sticky top-0 bg-[#101010]/85 backdrop-blur-md")}>
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-1">
-          <Link href="/" aria-label="Herdr Invest home" className="mr-2 rounded-full sm:mr-4">
-            <Logo />
-          </Link>
-          <nav aria-label="Main" className="flex items-center gap-0.5">
+    <header className={cn("sticky top-0 z-40 w-full border-b transition-colors duration-200", scrolled ? "border-border bg-background/55 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-transparent")}>
+      <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 md:px-6">
+        <Link href="/" aria-label="Herdr Invest home" className="rounded-full">
+          <Logo />
+        </Link>
+        <div className="flex items-center gap-2 sm:gap-6">
+          <nav aria-label="Main" className="flex items-center gap-1 sm:gap-4">
             {NAV.map((item) => {
               const active = isActive(item.href, pathname);
               return (
@@ -43,16 +57,18 @@ export function SiteHeader() {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={cn("relative rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:px-4", active ? "text-background" : "text-muted-foreground hover:text-foreground")}
+                  className={cn("inline-flex h-10 items-center px-2 text-[15px] transition-colors duration-150", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
                 >
-                  {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-foreground" transition={{ type: "spring", stiffness: 400, damping: 30 }} />}
-                  <span className="relative z-10">{item.label}</span>
+                  {item.label}
                 </Link>
               );
             })}
+            <a href={LEARN_MORE} target="_blank" rel="noreferrer" className="hidden h-10 items-center px-2 text-[15px] text-muted-foreground transition-colors duration-150 hover:text-foreground sm:inline-flex">
+              Learn more
+            </a>
           </nav>
+          <WalletButton />
         </div>
-        <WalletButton />
       </div>
       <NetworkBanner />
     </header>

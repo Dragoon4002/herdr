@@ -29,7 +29,7 @@ export function AmountField({ label, unit, value, onChange, max, decimals, error
           <label htmlFor={id}>{label}</label>
           <span className="num text-xs">
             Available {formatAmount(max, decimals)}
-            <button type="button" disabled={disabled || max === 0n} onClick={() => onChange(formatUnits(max, decimals))} className="ml-1.5 rounded-full px-1.5 font-medium text-pink hover:underline disabled:opacity-40">
+            <button type="button" disabled={disabled || max === 0n} onClick={() => onChange(formatUnits(max, decimals))} className="ml-1.5 rounded-full px-1.5 font-medium text-primary hover:underline disabled:opacity-40">
               Max
             </button>
           </span>
@@ -53,7 +53,7 @@ export function AmountField({ label, unit, value, onChange, max, decimals, error
           </div>
           <span className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-background/60 px-3.5 py-2">
             {icon ?? <span aria-hidden="true" className="size-5 rounded-full bg-gradient-to-br from-emerald-500 to-teal-400" />}
-            <span className="text-base font-semibold text-foreground">{unit}</span>
+            <span className="text-base font-medium text-foreground">{unit}</span>
           </span>
         </div>
       </div>

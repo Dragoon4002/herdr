@@ -15,12 +15,12 @@ const FAQ = [
 function Faq() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-10">
-      <h2 className="mb-4 text-lg font-semibold text-foreground">FAQs</h2>
+      <h2 className="mb-4 text-2xl font-normal tracking-tight text-foreground">FAQs</h2>
       {FAQ.map((item) => (
         <details key={item.q} className="group border-b border-border">
-          <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-left text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-left text-sm text-foreground [&::-webkit-details-marker]:hidden">
             {item.q}
-            <Plus className="ml-4 size-4 shrink-0 text-indigo-500 transition-transform group-open:rotate-45" aria-hidden="true" />
+            <Plus className="ml-4 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-45" aria-hidden="true" />
           </summary>
           <p className="pb-4 text-sm leading-relaxed text-muted-foreground">{item.a}</p>
         </details>
@@ -31,7 +31,7 @@ function Faq() {
 
 function Links() {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 pt-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <div className="mx-auto flex max-w-[1400px] flex-col gap-3 px-4 pt-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between md:px-6">
       <p>Herdr Invest runs on Hedera testnet. Test tokens only, not investment advice.</p>
       <p className="flex gap-5">
         <a className="hover:text-foreground" href={hashscan.contract(deployments.factory)} target="_blank" rel="noreferrer">Fund factory</a>
@@ -50,7 +50,7 @@ export function SiteFooter() {
       {!landing && <Faq />}
       <Links />
       {landing ? (
-        <p aria-hidden="true" className="pointer-events-none mt-6 select-none text-center font-display text-[30vw] leading-[0.78] text-[#f7e9f9] opacity-30 [margin-bottom:-6vw] lg:text-[23rem]">
+        <p aria-hidden="true" className="pointer-events-none mt-6 select-none text-center text-[30vw] font-light leading-[0.78] tracking-[-0.06em] text-foreground opacity-[0.06] [margin-bottom:-6vw] lg:text-[23rem]">
           HERDR
         </p>
       ) : (

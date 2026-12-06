@@ -34,6 +34,11 @@ export function formatPercent(fraction: number, digits = 1): string {
   return `${(fraction * 100).toFixed(digits)}%`;
 }
 
+// return since the $1.00 launch, at the 4-decimal precision the share price is shown with
+export function sinceInception(sharePriceE8: bigint): number {
+  return Math.round(usdFromE8(sharePriceE8) * 10_000) / 10_000 - 1;
+}
+
 export function formatSignedPercent(fraction: number): string {
   const sign = fraction > 0 ? "+" : fraction < 0 ? "−" : "";
   return `${sign}${Math.abs(fraction * 100).toFixed(2)}%`;
