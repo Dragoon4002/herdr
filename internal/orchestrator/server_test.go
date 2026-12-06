@@ -205,17 +205,30 @@ func TestSetupLoginSessionLogout(t *testing.T) {
 	if status, out, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": testPassphrase}, none); status != http.StatusConflict || errorCode(out) != "setup_required" {
 		t.Fatalf("login before setup %d %v", status, out)
 	}
-	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "short"}, none); status != http.StatusBadRequest {
+	code := a.setupCode()
+	if _, out, body := a.send("GET", "/auth/status", nil, none); out["setup_required"] != true || strings.Contains(body, code) {
+		t.Fatalf("status before setup %s", body)
+	}
+	for _, guess := range []string{"", "AAAAAAAAAA"} {
+		body := map[string]any{"passphrase": "attacker-takeover", "setup_code": guess}
+		if status, out, _ := a.send("POST", "/auth/setup", body, none); status != http.StatusForbidden || errorCode(out) != "bad_setup_code" {
+			t.Fatalf("setup with code %q: %d %v", guess, status, out)
+		}
+	}
+	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "short", "setup_code": code}, none); status != http.StatusBadRequest {
 		t.Fatalf("weak setup %d %v", status, out)
 	}
-	res := a.raw("POST", "/auth/setup", map[string]any{"passphrase": testPassphrase}, none)
+	res := a.raw("POST", "/auth/setup", map[string]any{"passphrase": testPassphrase, "setup_code": " " + strings.ToLower(code)}, none)
 	res.Body.Close()
 	sessionCookie(t, res)
-	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "attacker-takeover"}, none); status != http.StatusConflict || errorCode(out) != "already_set_up" {
+	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "attacker-takeover", "setup_code": code}, none); status != http.StatusConflict || errorCode(out) != "already_set_up" {
 		t.Fatalf("second setup %d %v", status, out)
 	}
-	if _, out, _ := a.send("GET", "/auth/status", nil, none); out["passphrase_set"] != true {
+	if _, out, _ := a.send("GET", "/auth/status", nil, none); out["passphrase_set"] != true || out["setup_required"] != false {
 		t.Fatalf("status %v", out)
+	}
+	if again, err := a.server.Auth.PrepareSetup(t.Context()); again != "" || err != nil {
+		t.Fatalf("setup code reissued after setup: %q %v", again, err)
 	}
 	if status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": "nope-nope"}, none); status != http.StatusUnauthorized {
 		t.Fatalf("wrong passphrase status %d", status)
@@ -250,6 +263,22 @@ func sessionCookie(t *testing.T, res *http.Response) *http.Cookie {
 	return nil
 }
 
+func (a *api) setupCode() string {
+	a.t.Helper()
+	code, err := a.server.Auth.PrepareSetup(a.t.Context())
+	if err != nil || len(code) != SETUP_CODE_LEN {
+		a.t.Fatalf("setup code %q err %v", code, err)
+	}
+	return code
+}
+
+func (a *api) setUp() {
+	a.t.Helper()
+	if _, err := a.server.Auth.Setup(a.t.Context(), testPassphrase, a.setupCode()); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
 func (a *api) loginFrom(ip, passphrase string) int {
 	a.t.Helper()
 	status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": passphrase}, func(r *http.Request) {
@@ -260,9 +289,7 @@ func (a *api) loginFrom(ip, passphrase string) int {
 
 func TestLoginRateLimitIsPerClientIP(t *testing.T) {
 	a := newAPI(t)
-	if _, err := a.server.Auth.Setup(t.Context(), testPassphrase); err != nil {
-		t.Fatal(err)
-	}
+	a.setUp()
 	for range LOGIN_LIMIT {
 		a.loginFrom("198.51.100.7", "guess")
 	}
@@ -276,9 +303,7 @@ func TestLoginRateLimitIsPerClientIP(t *testing.T) {
 
 func TestLoginGlobalCeiling(t *testing.T) {
 	a := newAPI(t)
-	if _, err := a.server.Auth.Setup(t.Context(), testPassphrase); err != nil {
-		t.Fatal(err)
-	}
+	a.setUp()
 	a.server.Auth.global.Limit = 2
 	statuses := []int{a.loginFrom("192.0.2.1", "guess"), a.loginFrom("192.0.2.2", "guess"), a.loginFrom("192.0.2.3", "guess")}
 	if statuses[2] != http.StatusTooManyRequests {

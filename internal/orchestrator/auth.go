@@ -53,6 +53,7 @@ type Auth struct {
 	pool   *pgxpool.Pool
 	perIP  redisx.RateLimiter
 	global redisx.RateLimiter
+	setup  setupCode
 }
 
 func NewAuth(client *redis.Client, pool *pgxpool.Pool) *Auth {
@@ -80,9 +81,12 @@ func (a *Auth) allowLogin(ctx context.Context, ip string) error {
 }
 
 // Setup stores the first passphrase as an argon2id hash and opens a session; it never overwrites.
-func (a *Auth) Setup(ctx context.Context, passphrase string) (string, error) {
+func (a *Auth) Setup(ctx context.Context, passphrase, code string) (string, error) {
 	if len(passphrase) < MIN_PASSPHRASE {
 		return "", ErrWeakPassphrase
+	}
+	if err := a.checkSetupCode(ctx, code); err != nil {
+		return "", err
 	}
 	hash, err := hashPassphrase(passphrase)
 	if err != nil {
@@ -95,6 +99,7 @@ func (a *Auth) Setup(ctx context.Context, passphrase string) (string, error) {
 	if tag.RowsAffected() == 0 {
 		return "", ErrAlreadySetUp
 	}
+	a.clearSetupCode()
 	return a.newSession(ctx)
 }
 

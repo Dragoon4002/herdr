@@ -15,6 +15,7 @@ var errUnauthenticated = errors.New("orchestrator: no valid session or agent tok
 
 type authRequest struct {
 	Passphrase string `json:"passphrase"`
+	SetupCode  string `json:"setup_code"`
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -25,7 +26,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	s.startSession(w, r, func(ctx context.Context, req authRequest) (string, error) {
-		return s.Auth.Setup(ctx, req.Passphrase)
+		return s.Auth.Setup(ctx, req.Passphrase, req.SetupCode)
 	})
 }
 
@@ -48,7 +49,7 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"passphrase_set": set})
+	writeJSON(w, http.StatusOK, map[string]bool{"passphrase_set": set, "setup_required": !set})
 }
 
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, open func(context.Context, authRequest) (string, error)) {
@@ -73,6 +74,8 @@ func writeLoginError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, "bad_passphrase", "wrong passphrase")
 	case errors.Is(err, ErrSetupRequired):
 		writeError(w, http.StatusConflict, "setup_required", err.Error())
+	case errors.Is(err, ErrBadSetupCode):
+		writeError(w, http.StatusForbidden, "bad_setup_code", err.Error())
 	case errors.Is(err, ErrAlreadySetUp):
 		writeError(w, http.StatusConflict, "already_set_up", err.Error())
 	case errors.Is(err, ErrWeakPassphrase):

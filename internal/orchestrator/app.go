@@ -32,8 +32,21 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 		return err
 	}
 	server := newServer(deps, cfg)
+	if err := announceSetupCode(ctx, server.Auth); err != nil {
+		return err
+	}
 	server.Register(mux)
 	go consumeForever(ctx, func(ctx context.Context) error { return server.Waker.Consume(ctx, deps.DB) })
+	return nil
+}
+
+// The code is logged once so only someone with access to the host logs can claim the passphrase.
+func announceSetupCode(ctx context.Context, auth *Auth) error {
+	code, err := auth.PrepareSetup(ctx)
+	if err != nil || code == "" {
+		return err
+	}
+	slog.Warn("first-run setup code: " + code + " — enter it at http://localhost:3000/setup")
 	return nil
 }
 
