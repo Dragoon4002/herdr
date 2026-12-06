@@ -5,7 +5,7 @@ export const PALETTE = {
   border: "#2e2e2e",
   text: "#a1a1a1",
   bone: "#fafafa",
-  brass: "#c4f56a",
+  brass: "#e2a9f1",
   bull: "#4fc7c4",
   bear: "#d9534f",
   sky: "#d4b26a",

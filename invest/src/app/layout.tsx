@@ -3,7 +3,6 @@ import { Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { SiteHeader } from "@/components/site-header";
-import { SiteFooter } from "@/components/site-footer";
 import { GridBackdrop } from "@/components/ui/grid-pattern";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -28,7 +27,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <GridBackdrop />
           <SiteHeader />
           <main id="main" className="mx-auto w-full max-w-[1400px] flex-1">{children}</main>
-          <SiteFooter />
         </Providers>
       </body>
     </html>
