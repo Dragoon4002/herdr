@@ -29,6 +29,7 @@ var errorTable = []struct {
 	{policy.ErrInvalidMode, apiError{http.StatusBadRequest, "invalid_mode"}},
 	{policy.ErrConfirmation, apiError{http.StatusBadRequest, "confirmation_required"}},
 	{policy.ErrNotPending, apiError{http.StatusConflict, "not_pending"}},
+	{policy.ErrLimitChanged, apiError{http.StatusConflict, "limit_changed"}},
 	{approvals.ErrNotPending, apiError{http.StatusConflict, "not_pending"}},
 	{approvals.ErrExpired, apiError{http.StatusConflict, "approval_expired"}},
 	{ledger.ErrNotFound, apiError{http.StatusNotFound, "not_found"}},

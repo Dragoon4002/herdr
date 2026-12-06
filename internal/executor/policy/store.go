@@ -18,7 +18,10 @@ const SOURCE = "executor"
 // Runtime state shares exec.limits so no new migration is needed; the prefix keeps it out of the limits API.
 const STATE_PREFIX = "_state."
 
-var ErrNotPending = errors.New("policy: change is not pending")
+var (
+	ErrNotPending   = errors.New("policy: change is not pending")
+	ErrLimitChanged = errors.New("policy: limit changed since this request; it was rejected, propose again")
+)
 
 type DBTX interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -166,26 +169,36 @@ func Pending(ctx context.Context, q DBTX) ([]Change, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Change])
 }
 
+// A request made against a value that has since changed is rejected, never applied over the newer value.
 func Confirm(ctx context.Context, db TxStarter, id int64, by string) (Change, error) {
 	var change Change
+	var stale bool
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if _, err := lockedLoad(ctx, tx); err != nil {
+		current, err := lockedLoad(ctx, tx)
+		if err != nil {
 			return err
 		}
-		if err := claimPending(ctx, tx, id, &change); err != nil {
+		if err := claimPending(ctx, tx, id, current, &change); err != nil {
 			return err
+		}
+		if stale = change.Status == "rejected"; stale {
+			return nil
 		}
 		if err := upsertValue(ctx, tx, change.Key, change.New); err != nil {
 			return err
 		}
 		return publishLimits(ctx, tx, Proposal{Applied: Values{change.Key: change.New}}, by)
 	})
+	if err == nil && stale {
+		err = ErrLimitChanged
+	}
 	return change, err
 }
 
-func claimPending(ctx context.Context, tx pgx.Tx, id int64, change *Change) error {
-	err := tx.QueryRow(ctx, `UPDATE exec.limit_changes SET status = 'applied' WHERE id = $1 AND status = 'pending'
-		RETURNING id, key, old, new, by, status, created_at`, id).
+func claimPending(ctx context.Context, tx pgx.Tx, id int64, current Values, change *Change) error {
+	err := tx.QueryRow(ctx, `UPDATE exec.limit_changes
+		SET status = CASE WHEN old IS NOT DISTINCT FROM ($2::jsonb ->> key) THEN 'applied' ELSE 'rejected' END
+		WHERE id = $1 AND status = 'pending' RETURNING id, key, old, new, by, status, created_at`, id, current).
 		Scan(&change.ID, &change.Key, &change.Old, &change.New, &change.By, &change.Status, &change.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotPending

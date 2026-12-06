@@ -161,3 +161,25 @@ func TestPeakEquity(t *testing.T) {
 		t.Fatalf("peak %s %v", peak, err)
 	}
 }
+
+func TestConfirmRejectsStaleChange(t *testing.T) {
+	pool := exectest.Pool(t)
+	ctx := context.Background()
+	p, err := Propose(ctx, pool, map[string]string{PerTradeUSD: "40"}, "agent:x")
+	if err != nil || len(p.Pending) != 1 {
+		t.Fatalf("propose %+v %v", p, err)
+	}
+	if _, err := Propose(ctx, pool, map[string]string{PerTradeUSD: "10"}, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Confirm(ctx, pool, p.Pending[0].ID, "user"); !errors.Is(err, ErrLimitChanged) {
+		t.Fatalf("err %v", err)
+	}
+	values, _ := Load(ctx, pool)
+	if values[PerTradeUSD] != "10" {
+		t.Fatalf("stale change applied: %v", values[PerTradeUSD])
+	}
+	if pending, _ := Pending(ctx, pool); len(pending) != 0 {
+		t.Fatalf("stale change still pending: %+v", pending)
+	}
+}
