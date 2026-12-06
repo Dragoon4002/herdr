@@ -31,9 +31,11 @@ import (
 )
 
 const (
-	HTTP_TIMEOUT      = 15 * time.Second
-	STALE_SWEEP_EVERY = time.Minute
-	READ_HEADER_LIMIT = 10 * time.Second
+	HTTP_TIMEOUT = 15 * time.Second
+	// Posting oracle prices waits for a Hedera receipt and may queue behind the periodic sync.
+	PRICE_SYNC_TIMEOUT = 90 * time.Second
+	STALE_SWEEP_EVERY  = time.Minute
+	READ_HEADER_LIMIT  = 10 * time.Second
 )
 
 type envConfig struct {
@@ -157,7 +159,7 @@ func buildDesk(ctx context.Context, cfg envConfig, deps service.Deps, client *ht
 		return nil, err
 	}
 	desk := &fundlive.Desk{Chain: chain, Tokens: dep, DB: deps.DB, Setting: deps.Settings, Identity: fundlive.NoIdentity{},
-		HCS: fundlive.NoHCS{}, Sync: fundlive.MarketSync{BaseURL: cfg.marketURL, HTTP: client}, Network: cfg.network,
+		HCS: fundlive.NoHCS{}, Sync: fundlive.MarketSync{BaseURL: cfg.marketURL, HTTP: &http.Client{Timeout: PRICE_SYNC_TIMEOUT}}, Network: cfg.network,
 		Now: time.Now, Background: ctx}
 	attachHCS(ctx, deps, desk)
 	return desk, nil
