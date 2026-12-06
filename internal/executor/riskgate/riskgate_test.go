@@ -42,7 +42,7 @@ func defaultLimits() policy.Limits {
 func baseInput() Input {
 	return Input{
 		Action: trade.Action{Type: trade.Swap, Venue: trade.VenueSaucerSwap, AssetIn: "USDC", AssetOut: "HBAR",
-			Amount: "10000000", Decimals: 6, Stop: "0.2375", Source: "committee"},
+			Amount: "10000000", Decimals: 6, Stop: "0.2375", Source: "committee", PUp: "0.8"},
 		Limits:        defaultLimits(),
 		Mode:          trade.Paper,
 		PairSupported: true,
@@ -98,7 +98,12 @@ func TestEachCheckFails(t *testing.T) {
 		{"max position", func(in *Input) { in.Portfolio.Holdings["HBAR"] = units("800000000000", 8) }, MaxPosition},
 		{"slippage", func(in *Input) { q := units("3900000000", 8); in.QuoteOut = &q }, Slippage},
 		{"oracle", func(in *Input) { in.Oracle = map[string]*big.Rat{"HBAR": px("0.27").Px} }, OracleDeviation},
+		{"live oracle missing", func(in *Input) {
+			q := units("4000000000", 8)
+			in.Mode, in.QuoteOut = trade.Live, &q
+		}, OracleUnavailable},
 		{"forecast", func(in *Input) { in.Action.PUp = "0.69" }, ForecastFilter},
+		{"buy without p_up", func(in *Input) { in.Action.PUp = "" }, ForecastFilter},
 	}
 	for _, c := range cases {
 		in := baseInput()
@@ -110,6 +115,14 @@ func TestEachCheckFails(t *testing.T) {
 		if r.Reason == "" && !r.Passed {
 			t.Errorf("%s: empty reason", c.name)
 		}
+	}
+}
+
+func TestForecastOffAndPaperOracleGapPass(t *testing.T) {
+	in := baseInput()
+	in.Action.PUp, in.Action.Forecast = "", trade.FORECAST_OFF
+	if r := Evaluate(in); !r.Passed {
+		t.Fatalf("forecast off: %s %s", r.FailedCheck, r.Reason)
 	}
 }
 

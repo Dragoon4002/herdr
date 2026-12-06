@@ -43,6 +43,7 @@ const (
 const (
 	USD_DECIMALS = 6
 	MAX_DECIMALS = 18
+	FORECAST_OFF = "off"
 )
 
 var (
@@ -70,6 +71,7 @@ type Action struct {
 	Mode         Mode   `json:"mode,omitempty"`
 	OrderID      *int64 `json:"order_id,omitempty"`
 	PUp          string `json:"p_up,omitempty"`
+	Forecast     string `json:"forecast,omitempty"`
 	CauseEventID *int64 `json:"cause_event_id,omitempty"`
 }
 
@@ -130,6 +132,9 @@ func (a Action) validateOptionalPrices() error {
 		if err := validPrice(name, value); err != nil {
 			return err
 		}
+	}
+	if a.Forecast != "" && a.Forecast != FORECAST_OFF {
+		return errors.New("forecast must be empty or off")
 	}
 	if a.PUp == "" {
 		return nil

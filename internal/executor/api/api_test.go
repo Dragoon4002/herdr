@@ -114,7 +114,7 @@ func lastOrderSource(t *testing.T, h *HTTP) string {
 func TestSourceIsSetServerSide(t *testing.T) {
 	srv, h := server(t)
 	action := func(source string) string {
-		return `{"type":"swap","venue":"saucerswap","asset_in":"USDC","asset_out":"HBAR","amount":"1000000","decimals":6,"stop":"0.24","source":"` + source + `"}`
+		return `{"type":"swap","venue":"saucerswap","asset_in":"USDC","asset_out":"HBAR","amount":"1000000","decimals":6,"stop":"0.24","p_up":"0.8","source":"` + source + `"}`
 	}
 	if status, _ := callAs(t, srv, http.MethodPost, "/propose", action("user"), ""); status != http.StatusForbidden {
 		t.Fatalf("service claimed user: %d", status)
@@ -130,7 +130,7 @@ func TestSourceIsSetServerSide(t *testing.T) {
 func TestProposeAndPortfolio(t *testing.T) {
 	srv, _ := server(t)
 	status, body := call(t, srv, http.MethodPost, "/propose",
-		`{"type":"swap","venue":"saucerswap","asset_in":"USDC","asset_out":"HBAR","amount":"10000000","decimals":6,"stop":"0.24","source":"committee"}`, false)
+		`{"type":"swap","venue":"saucerswap","asset_in":"USDC","asset_out":"HBAR","amount":"10000000","decimals":6,"stop":"0.24","p_up":"0.8","source":"committee"}`, false)
 	if status != http.StatusOK || body["result"] != "executed" {
 		t.Fatalf("propose %d %v", status, body)
 	}
@@ -239,7 +239,7 @@ func TestMCPTools(t *testing.T) {
 		t.Fatalf("agent applied live mode: %s", out)
 	}
 	args := map[string]any{"type": "swap", "venue": "saucerswap", "asset_in": "USDC", "asset_out": "HBAR",
-		"amount": "1000000", "decimals": 6, "stop": "0.24", "source": "user"}
+		"amount": "1000000", "decimals": 6, "stop": "0.24", "p_up": "0.8", "source": "user"}
 	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "propose", Arguments: args})
 	if err != nil || res.IsError || lastOrderSource(t, h) != MCP_SOURCE {
 		t.Fatalf("mcp propose %+v %v", res, err)

@@ -141,6 +141,17 @@ func checkSlippage(e *eval) string {
 	return ""
 }
 
+// Live trades fail closed without an independent reference price; paper tolerates the gap.
+func checkOracleAvailable(e *eval) string {
+	if e.Mode != trade.Live || trade.IsStable(e.asset) {
+		return ""
+	}
+	if ref := e.Oracle[e.asset]; ref == nil || ref.Sign() <= 0 {
+		return fail("no fresh oracle price for %s", e.asset)
+	}
+	return ""
+}
+
 func checkOracle(e *eval) string {
 	ref, ok := e.Oracle[e.asset]
 	if !ok || ref == nil || ref.Sign() <= 0 {
@@ -158,8 +169,11 @@ func checkOracle(e *eval) string {
 }
 
 func checkForecast(e *eval) string {
-	if !e.isBuy() || e.Action.PUp == "" {
+	if !e.isBuy() || e.Limits.ForecastPUpMin.Sign() == 0 || e.Action.Forecast == trade.FORECAST_OFF {
 		return ""
+	}
+	if e.Action.PUp == "" {
+		return fail("buy needs p_up (or forecast off when the backend is disabled)")
 	}
 	p, _ := new(big.Rat).SetString(e.Action.PUp)
 	if p.Cmp(e.Limits.ForecastPUpMin) < 0 {

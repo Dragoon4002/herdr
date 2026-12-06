@@ -44,7 +44,7 @@ func newEngine(t *testing.T) (*Engine, *pgxpool.Pool) {
 
 func buy(amount string) trade.Action {
 	return trade.Action{Type: trade.Swap, Venue: trade.VenueSaucerSwap, AssetIn: "USDC", AssetOut: "HBAR",
-		Amount: amount, Decimals: 6, Stop: "0.2375", Source: "committee"}
+		Amount: amount, Decimals: 6, Stop: "0.2375", Source: "committee", PUp: "0.8"}
 }
 
 func countEvents(pool *pgxpool.Pool, typ string) int {
@@ -316,6 +316,7 @@ func liveEngine(t *testing.T, execErr error) (*Engine, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	e.Live = fakeLive{err: execErr}
+	e.Cfg.OracleVenues = []string{"pyth"}
 	e.Quotes = fakeQuoter{out: money.FromUnits(big.NewInt(400_000_000), 8)}
 	return e, pool
 }

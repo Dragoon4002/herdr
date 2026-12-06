@@ -26,6 +26,7 @@ const (
 	RiskPerTrade        Code = "risk_per_trade"
 	MaxPosition         Code = "max_position"
 	Slippage            Code = "slippage"
+	OracleUnavailable   Code = "oracle_unavailable"
 	OracleDeviation     Code = "oracle_deviation"
 	ForecastFilter      Code = "forecast_filter"
 )
@@ -106,6 +107,7 @@ var checks = []rule{
 	{RiskPerTrade, checkRisk},
 	{MaxPosition, checkPosition},
 	{Slippage, checkSlippage},
+	{OracleUnavailable, checkOracleAvailable},
 	{OracleDeviation, checkOracle},
 	{ForecastFilter, checkForecast},
 }
