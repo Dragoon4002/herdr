@@ -25,7 +25,8 @@ export function toFund(raw: Raw): Fund {
       investors: Number(pending.investors ?? 0),
     },
     lastSettle: (pick(raw, "lastSettle", "last_settle") as Fund["lastSettle"]) ?? null,
-    hashscan: String(pick(raw, "hashscan", "vault_url") ?? ""),
+    // vault_url is <explorer>/contract/<vault>; using it whole as the base nested every link under the vault and 404ed.
+    hashscan: String(raw.hashscan ?? "") || String(raw.vault_url ?? "").replace(/\/contract\/[^/]*$/, ""),
   };
 }
 

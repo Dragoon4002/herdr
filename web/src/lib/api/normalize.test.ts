@@ -18,6 +18,11 @@ describe("normalize", () => {
     expect(fund.holdings[1].weight).toBeCloseTo(0.2);
   });
 
+  it("uses the explorer root from vault_url, not the vault page", () => {
+    const fund = toFund({ vault: "0xv", vault_url: "https://hashscan.io/testnet/contract/0xv" });
+    expect(fund.hashscan).toBe("https://hashscan.io/testnet");
+  });
+
   it("accepts list and wrapped shapes", () => {
     expect(toFundSummaries({ funds: ["0x1234567890"] })[0].vault).toBe("0x1234567890");
     expect(toHTokens({ tokens: [{ symbol: "hBTC" }] })[0].symbol).toBe("hBTC");
