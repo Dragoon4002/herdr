@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/snehendu098/herdr/internal/hcs"
 	"github.com/snehendu098/herdr/internal/marketdata"
 	"github.com/snehendu098/herdr/internal/pricebot"
 	"github.com/snehendu098/herdr/internal/service"
@@ -22,5 +23,9 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	if err := marketdata.Register(ctx, mux, deps); err != nil {
 		return err
 	}
-	return pricebot.Register(pricebot.NopPublisher{})(ctx, mux, deps)
+	publisher, err := hcs.New(ctx, hcs.ConfigFromEnv(deps.Env))
+	if err != nil {
+		return err
+	}
+	return pricebot.Register(publisher)(ctx, mux, deps)
 }
