@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/snehendu098/herdr/internal/db"
@@ -100,5 +101,18 @@ func TestConcurrentReservationsNeverOverspend(t *testing.T) {
 	wg.Wait()
 	if ok.Load() != 5 {
 		t.Fatalf("%d reservations of 200 fit a 1000 budget", ok.Load())
+	}
+}
+
+func TestConnectionsTableHoldsNoCiphertextColumns(t *testing.T) {
+	_, pool := setupStore(t)
+	rows, err := pool.Query(t.Context(), `SELECT column_name::text FROM information_schema.columns
+		WHERE table_schema = 'agent' AND table_name = 'llm_connections' AND column_name LIKE '%ciphertext'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(cols) != 0 {
+		t.Fatalf("legacy ciphertext columns %v err %v", cols, err)
 	}
 }

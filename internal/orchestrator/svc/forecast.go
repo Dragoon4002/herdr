@@ -45,12 +45,17 @@ func NewForecast(base, token string) *Forecast {
 
 // Run serves the precomputed forecast when fresh and only then pays for an on-demand POST.
 func (f *Forecast) Run(ctx context.Context, req ForecastRequest) (ForecastResult, error) {
-	var latest ForecastResult
-	err := f.get(ctx, "/forecast/latest", url.Values{"asset": {req.Asset}, "tf": {req.TF}}, &latest)
+	latest, err := f.Latest(ctx, req.Asset, req.TF)
 	if err == nil && !latest.Stale {
 		return latest, nil
 	}
 	return f.Generate(ctx, req)
+}
+
+func (f *Forecast) Latest(ctx context.Context, asset, tf string) (ForecastResult, error) {
+	var out ForecastResult
+	err := f.get(ctx, "/forecast/latest", url.Values{"asset": {asset}, "tf": {tf}}, &out)
+	return out, err
 }
 
 func (f *Forecast) Generate(ctx context.Context, req ForecastRequest) (ForecastResult, error) {

@@ -207,14 +207,31 @@ func (r *ForecastRouter) client(s ForecastSettings, token string) *svc.Forecast 
 	return svc.NewForecast(r.builtinURL, firstNonEmpty(token, r.builtinToken))
 }
 
-func (r *ForecastRouter) Run(ctx context.Context, req svc.ForecastRequest) (svc.ForecastResult, error) {
+func (r *ForecastRouter) backend(ctx context.Context) (*svc.Forecast, ForecastSettings, error) {
 	s, token, err := r.load(ctx)
 	if err != nil {
-		return svc.ForecastResult{}, err
+		return nil, s, err
 	}
 	client := r.client(s, token)
 	if client == nil {
-		return svc.ForecastResult{}, ErrForecastOff
+		return nil, s, ErrForecastOff
+	}
+	return client, s, nil
+}
+
+// Latest proxies the precomputed forecast so the browser never holds the backend token.
+func (r *ForecastRouter) Latest(ctx context.Context, asset, tf string) (svc.ForecastResult, error) {
+	client, s, err := r.backend(ctx)
+	if err != nil {
+		return svc.ForecastResult{}, err
+	}
+	return client.Latest(ctx, asset, orDefault(tf, s.TF))
+}
+
+func (r *ForecastRouter) Run(ctx context.Context, req svc.ForecastRequest) (svc.ForecastResult, error) {
+	client, s, err := r.backend(ctx)
+	if err != nil {
+		return svc.ForecastResult{}, err
 	}
 	req.Paths = s.Paths
 	req.Candles = req.Candles[max(0, len(req.Candles)-s.MaxContext):]
@@ -223,13 +240,9 @@ func (r *ForecastRouter) Run(ctx context.Context, req svc.ForecastRequest) (svc.
 
 // Test runs one real on-demand forecast so the user sees end-to-end latency on the chosen backend.
 func (r *ForecastRouter) Test(ctx context.Context, asset string, candles []svc.Candle) ForecastTest {
-	s, token, err := r.load(ctx)
+	client, s, err := r.backend(ctx)
 	if err != nil {
 		return ForecastTest{Error: err.Error()}
-	}
-	client := r.client(s, token)
-	if client == nil {
-		return ForecastTest{Error: ErrForecastOff.Error()}
 	}
 	out := ForecastTest{}
 	if health, err := client.Health(ctx); err == nil {

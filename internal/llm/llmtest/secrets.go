@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/snehendu098/herdr/internal/config"
 	"github.com/snehendu098/herdr/internal/settings"
 	"github.com/snehendu098/herdr/internal/vault"
 )
@@ -23,7 +24,7 @@ func Secrets(t *testing.T, pool *pgxpool.Pool) *settings.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &settings.Store{Pool: pool, Vault: v}
+	return &settings.Store{Pool: pool, Vault: v, Env: config.New(func(string) (string, bool) { return "", false })}
 }
 
 // SECRET_TABLES are every table where a careless write could land a credential.

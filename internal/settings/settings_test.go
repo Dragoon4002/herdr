@@ -82,6 +82,21 @@ func TestSODAXKeyPrecedence(t *testing.T) {
 	}
 }
 
+func TestEmbedKeyPrefersVaultOverEnv(t *testing.T) {
+	pool := setup(t)
+	ctx := context.Background()
+	s := store(t, pool, map[string]string{"EMBED_API_KEY": "env-key"})
+	if got, _ := s.EmbedKey(ctx); got.Value != "env-key" || got.Source != SOURCE_ENV {
+		t.Fatalf("env fallback, got %+v", got)
+	}
+	if err := s.SetSecret(ctx, EMBED_KEY, "db-key"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.EmbedKey(ctx); got.Value != "db-key" || got.Source != SOURCE_USER {
+		t.Fatalf("user value must win, got %+v", got)
+	}
+}
+
 func TestSecretEncryptedAtRest(t *testing.T) {
 	pool := setup(t)
 	ctx := context.Background()

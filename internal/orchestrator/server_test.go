@@ -44,7 +44,7 @@ func newAPI(t *testing.T) *api {
 	s := &Server{
 		Auth:         NewAuth(rdb, pool),
 		CommitteeCap: redisx.RateLimiter{Client: rdb, Provider: AGENT_COMMITTEE_RL_KEY, Limit: 2, Window: time.Hour},
-		Store:        store, Executor: exec, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
+		Store:        store, Executor: exec, LLM: llmStore, Settings: secrets, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
 		Waker:    NewWaker(runner, store, func(context.Context) bool { return false }),
 		Forecast: NewForecastRouter(pool, secrets, "http://forecast.invalid", ""),
 		Chat: &Chat{
@@ -142,6 +142,24 @@ func TestLLMConnectionsNeverLeakKeys(t *testing.T) {
 	}
 }
 
+func TestEmbedKeyGoesToVaultHumanOnly(t *testing.T) {
+	a := newAPI(t)
+	if status, out, _ := a.do("GET", "/llm/embedding", PRINCIPAL_HUMAN, nil); status != 200 || out["api_key_set"] != false {
+		t.Fatalf("get before %d %v", status, out)
+	}
+	status, out, body := a.do("PUT", "/llm/embedding", PRINCIPAL_HUMAN, map[string]any{"api_key": "emb_secret"})
+	if status != 200 || out["api_key_set"] != true || out["source"] != "user" || strings.Contains(body, "emb_secret") {
+		t.Fatalf("put %d %s", status, body)
+	}
+	llmtest.AssertNoPlaintext(t, a.server.Store.pool, "emb_secret")
+	if got, _ := a.server.Settings.EmbedKey(t.Context()); got.Value != "emb_secret" {
+		t.Fatalf("vault holds %q", got.Value)
+	}
+	if status, out, _ := a.do("PUT", "/llm/embedding", "", map[string]any{"api_key": "x"}); status != http.StatusForbidden {
+		t.Fatalf("internal caller set embed key: %d %v", status, out)
+	}
+}
+
 func TestAgentTokensAndHumanOnlyRoutes(t *testing.T) {
 	a := newAPI(t)
 	status, out, _ := a.do("POST", "/agent-tokens", PRINCIPAL_HUMAN, map[string]any{"name": "laptop", "client": "claude-code", "scopes": []string{"read"}})
@@ -205,17 +223,30 @@ func TestSetupLoginSessionLogout(t *testing.T) {
 	if status, out, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": testPassphrase}, none); status != http.StatusConflict || errorCode(out) != "setup_required" {
 		t.Fatalf("login before setup %d %v", status, out)
 	}
-	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "short"}, none); status != http.StatusBadRequest {
+	code := a.setupCode()
+	if _, out, body := a.send("GET", "/auth/status", nil, none); out["setup_required"] != true || strings.Contains(body, code) {
+		t.Fatalf("status before setup %s", body)
+	}
+	for _, guess := range []string{"", "AAAAAAAAAA"} {
+		body := map[string]any{"passphrase": "attacker-takeover", "setup_code": guess}
+		if status, out, _ := a.send("POST", "/auth/setup", body, none); status != http.StatusForbidden || errorCode(out) != "bad_setup_code" {
+			t.Fatalf("setup with code %q: %d %v", guess, status, out)
+		}
+	}
+	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "short", "setup_code": code}, none); status != http.StatusBadRequest {
 		t.Fatalf("weak setup %d %v", status, out)
 	}
-	res := a.raw("POST", "/auth/setup", map[string]any{"passphrase": testPassphrase}, none)
+	res := a.raw("POST", "/auth/setup", map[string]any{"passphrase": testPassphrase, "setup_code": " " + strings.ToLower(code)}, none)
 	res.Body.Close()
 	sessionCookie(t, res)
-	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "attacker-takeover"}, none); status != http.StatusConflict || errorCode(out) != "already_set_up" {
+	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "attacker-takeover", "setup_code": code}, none); status != http.StatusConflict || errorCode(out) != "already_set_up" {
 		t.Fatalf("second setup %d %v", status, out)
 	}
-	if _, out, _ := a.send("GET", "/auth/status", nil, none); out["passphrase_set"] != true {
+	if _, out, _ := a.send("GET", "/auth/status", nil, none); out["passphrase_set"] != true || out["setup_required"] != false {
 		t.Fatalf("status %v", out)
+	}
+	if again, err := a.server.Auth.PrepareSetup(t.Context()); again != "" || err != nil {
+		t.Fatalf("setup code reissued after setup: %q %v", again, err)
 	}
 	if status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": "nope-nope"}, none); status != http.StatusUnauthorized {
 		t.Fatalf("wrong passphrase status %d", status)
@@ -250,17 +281,63 @@ func sessionCookie(t *testing.T, res *http.Response) *http.Cookie {
 	return nil
 }
 
-func TestLoginIsRateLimited(t *testing.T) {
+func (a *api) setupCode() string {
+	a.t.Helper()
+	code, err := a.server.Auth.PrepareSetup(a.t.Context())
+	if err != nil || len(code) != SETUP_CODE_LEN {
+		a.t.Fatalf("setup code %q err %v", code, err)
+	}
+	return code
+}
+
+func (a *api) setUp() {
+	a.t.Helper()
+	if _, err := a.server.Auth.Setup(a.t.Context(), testPassphrase, a.setupCode()); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+func (a *api) loginFrom(ip, passphrase string) int {
+	a.t.Helper()
+	status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": passphrase}, func(r *http.Request) {
+		r.Header.Set("X-Forwarded-For", ip+", 10.0.0.9")
+	})
+	return status
+}
+
+func TestLoginRateLimitIsPerClientIP(t *testing.T) {
 	a := newAPI(t)
-	if _, err := a.server.Auth.Setup(t.Context(), testPassphrase); err != nil {
-		t.Fatal(err)
+	a.setUp()
+	for range LOGIN_LIMIT {
+		a.loginFrom("198.51.100.7", "guess")
 	}
-	status := 0
-	for range LOGIN_LIMIT + 1 {
-		status, _, _ = a.send("POST", "/auth/login", map[string]any{"passphrase": "guess"}, func(*http.Request) {})
+	if status := a.loginFrom("198.51.100.7", testPassphrase); status != http.StatusTooManyRequests {
+		t.Fatalf("attacker ip after %d attempts: %d", LOGIN_LIMIT, status)
 	}
-	if status != http.StatusTooManyRequests {
-		t.Fatalf("status after %d attempts: %d", LOGIN_LIMIT+1, status)
+	if status := a.loginFrom("203.0.113.5", testPassphrase); status != http.StatusNoContent {
+		t.Fatalf("owner locked out by another ip: %d", status)
+	}
+}
+
+func TestLoginGlobalCeiling(t *testing.T) {
+	a := newAPI(t)
+	a.setUp()
+	a.server.Auth.global.Limit = 2
+	statuses := []int{a.loginFrom("192.0.2.1", "guess"), a.loginFrom("192.0.2.2", "guess"), a.loginFrom("192.0.2.3", "guess")}
+	if statuses[2] != http.StatusTooManyRequests {
+		t.Fatalf("statuses %v", statuses)
+	}
+}
+
+func TestClientIPPrefersFirstForwardedHop(t *testing.T) {
+	r := httptest.NewRequest("POST", "/auth/login", nil)
+	r.RemoteAddr = "172.18.0.5:41000"
+	if got := clientIP(r); got != "172.18.0.5" {
+		t.Fatalf("remote addr fallback %q", got)
+	}
+	r.Header.Set("X-Forwarded-For", " 198.51.100.7 , 172.18.0.2")
+	if got := clientIP(r); got != "198.51.100.7" {
+		t.Fatalf("forwarded %q", got)
 	}
 }
 
@@ -301,6 +378,35 @@ func TestForecastSettingsEndpoints(t *testing.T) {
 	}
 	if status, out, _ := a.do("PUT", "/forecast/settings", PRINCIPAL_HUMAN, map[string]any{"backend": "warp"}); status != 400 || errorCode(out) != "invalid_settings" {
 		t.Fatalf("invalid put %d %v", status, out)
+	}
+}
+
+func TestForecastLatestProxiesWithBackendToken(t *testing.T) {
+	a := newAPI(t)
+	var gotAuth, gotQuery string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotQuery = r.Header.Get("Authorization"), r.URL.RawQuery
+		if r.URL.Query().Get("asset") != "HBAR" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"code":"not_ready","message":"no forecast yet"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"p_up":0.61,"regime":"up","as_of":"2026-12-06T00:00:00Z"}`)
+	}))
+	t.Cleanup(upstream.Close)
+	a.server.Forecast = NewForecastRouter(a.server.Store.pool, llmtest.Secrets(t, a.server.Store.pool), upstream.URL, "fc-token")
+	status, out, body := a.do("GET", "/forecast/latest?asset=HBAR&tf=4h", PRINCIPAL_HUMAN, nil)
+	if status != 200 || out["p_up"] != 0.61 || strings.Contains(body, "fc-token") {
+		t.Fatalf("latest %d %s", status, body)
+	}
+	if gotAuth != "Bearer fc-token" || gotQuery != "asset=HBAR&tf=4h" {
+		t.Fatalf("upstream auth %q query %q", gotAuth, gotQuery)
+	}
+	if status, out, _ := a.do("GET", "/forecast/latest?asset=SAUCE", PRINCIPAL_HUMAN, nil); status != 404 || errorCode(out) != "not_ready" {
+		t.Fatalf("not ready %d %v", status, out)
+	}
+	if status, out, _ := a.do("GET", "/forecast/latest", PRINCIPAL_HUMAN, nil); status != 400 || errorCode(out) != "asset_required" {
+		t.Fatalf("missing asset %d %v", status, out)
 	}
 }
 

@@ -21,21 +21,22 @@ import (
 )
 
 const (
-	SESSION_COOKIE   = "herdr_session"
-	SESSION_TTL      = 7 * 24 * time.Hour
-	SESSION_PREFIX   = "orchestrator:session:"
-	LOGIN_LIMIT      = 5
-	LOGIN_WINDOW     = time.Minute
-	LOGIN_RL_KEY     = "orchestrator:login"
-	MIN_PASSPHRASE   = 8
-	SALT_BYTES       = 16
-	HASH_BYTES       = 32
-	ARGON_PASSES     = 3
-	ARGON_MEMORY_KIB = 64 * 1024
-	ARGON_LANES      = 4
-	PRINCIPAL_HEADER = "X-Herdr-Principal"
-	PRINCIPAL_HUMAN  = "human"
-	PRINCIPAL_AGENT  = "agent:"
+	SESSION_COOKIE     = "herdr_session"
+	SESSION_TTL        = 7 * 24 * time.Hour
+	SESSION_PREFIX     = "orchestrator:session:"
+	LOGIN_LIMIT        = 5
+	LOGIN_GLOBAL_LIMIT = 30
+	LOGIN_WINDOW       = time.Minute
+	LOGIN_RL_KEY       = "orchestrator:login"
+	MIN_PASSPHRASE     = 8
+	SALT_BYTES         = 16
+	HASH_BYTES         = 32
+	ARGON_PASSES       = 3
+	ARGON_MEMORY_KIB   = 64 * 1024
+	ARGON_LANES        = 4
+	PRINCIPAL_HEADER   = "X-Herdr-Principal"
+	PRINCIPAL_HUMAN    = "human"
+	PRINCIPAL_AGENT    = "agent:"
 )
 
 var (
@@ -48,21 +49,44 @@ var (
 )
 
 type Auth struct {
-	redis   *redis.Client
-	pool    *pgxpool.Pool
-	limiter redisx.RateLimiter
+	redis  *redis.Client
+	pool   *pgxpool.Pool
+	perIP  redisx.RateLimiter
+	global redisx.RateLimiter
+	setup  setupCode
 }
 
 func NewAuth(client *redis.Client, pool *pgxpool.Pool) *Auth {
-	// ponytail: one global login window, per-IP keys if lockout-by-attacker becomes a problem.
-	limiter := redisx.RateLimiter{Client: client, Provider: LOGIN_RL_KEY, Limit: LOGIN_LIMIT, Window: LOGIN_WINDOW}
-	return &Auth{redis: client, pool: pool, limiter: limiter}
+	return &Auth{
+		redis: client, pool: pool,
+		perIP:  redisx.RateLimiter{Client: client, Provider: LOGIN_RL_KEY + ":ip", Limit: LOGIN_LIMIT, Window: LOGIN_WINDOW},
+		global: redisx.RateLimiter{Client: client, Provider: LOGIN_RL_KEY, Limit: LOGIN_GLOBAL_LIMIT, Window: LOGIN_WINDOW},
+	}
+}
+
+// allowLogin checks the per-IP window first so one noisy client cannot drain the global ceiling.
+func (a *Auth) allowLogin(ctx context.Context, ip string) error {
+	perIP := a.perIP
+	perIP.Provider += ":" + ip
+	for _, limiter := range []redisx.RateLimiter{perIP, a.global} {
+		allowed, err := limiter.Allow(ctx)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return ErrLoginRateLimited
+		}
+	}
+	return nil
 }
 
 // Setup stores the first passphrase as an argon2id hash and opens a session; it never overwrites.
-func (a *Auth) Setup(ctx context.Context, passphrase string) (string, error) {
+func (a *Auth) Setup(ctx context.Context, passphrase, code string) (string, error) {
 	if len(passphrase) < MIN_PASSPHRASE {
 		return "", ErrWeakPassphrase
+	}
+	if err := a.checkSetupCode(ctx, code); err != nil {
+		return "", err
 	}
 	hash, err := hashPassphrase(passphrase)
 	if err != nil {
@@ -75,6 +99,7 @@ func (a *Auth) Setup(ctx context.Context, passphrase string) (string, error) {
 	if tag.RowsAffected() == 0 {
 		return "", ErrAlreadySetUp
 	}
+	a.clearSetupCode()
 	return a.newSession(ctx)
 }
 
@@ -96,17 +121,13 @@ func (a *Auth) IsSetUp(ctx context.Context) (bool, error) {
 }
 
 // Login returns a fresh session secret; only its hash is stored server-side.
-func (a *Auth) Login(ctx context.Context, passphrase string) (string, error) {
+func (a *Auth) Login(ctx context.Context, ip, passphrase string) (string, error) {
 	hash, err := a.passphraseHash(ctx)
 	if err != nil {
 		return "", err
 	}
-	allowed, err := a.limiter.Allow(ctx)
-	if err != nil {
+	if err := a.allowLogin(ctx, ip); err != nil {
 		return "", err
-	}
-	if !allowed {
-		return "", ErrLoginRateLimited
 	}
 	ok, err := argonMatches(hash, passphrase)
 	if err != nil || !ok {

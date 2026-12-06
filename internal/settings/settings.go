@@ -21,6 +21,7 @@ const (
 	SODAX_KEY          = "sodax_api_key"
 	TELEGRAM_TOKEN_KEY = "telegram_bot_token"
 	TELEGRAM_CHAT_KEY  = "telegram_chat_id"
+	EMBED_KEY          = "embed_api_key"
 	DEFAULT_HEDERA_RPC = "https://mainnet.hashio.io/api"
 	HEDERA_MAINNET_ID  = "0x127"
 
@@ -93,6 +94,10 @@ func (s *Store) HederaRPC(ctx context.Context) (Value, error) {
 
 func (s *Store) SODAXKey(ctx context.Context) (Value, error) {
 	return s.SecretOr(ctx, SODAX_KEY, "SODAX_API")
+}
+
+func (s *Store) EmbedKey(ctx context.Context) (Value, error) {
+	return s.SecretOr(ctx, EMBED_KEY, "EMBED_API_KEY")
 }
 
 func CheckHederaRPC(ctx context.Context, client *http.Client, rawURL string) error {

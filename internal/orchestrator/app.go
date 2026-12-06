@@ -14,6 +14,7 @@ import (
 	"github.com/snehendu098/herdr/internal/orchestrator/tools"
 	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/service"
+	"github.com/snehendu098/herdr/internal/settings"
 )
 
 const (
@@ -32,8 +33,21 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 		return err
 	}
 	server := newServer(deps, cfg)
+	if err := announceSetupCode(ctx, server.Auth); err != nil {
+		return err
+	}
 	server.Register(mux)
 	go consumeForever(ctx, func(ctx context.Context) error { return server.Waker.Consume(ctx, deps.DB) })
+	return nil
+}
+
+// The code is logged once so only someone with access to the host logs can claim the passphrase.
+func announceSetupCode(ctx context.Context, auth *Auth) error {
+	code, err := auth.PrepareSetup(ctx)
+	if err != nil || code == "" {
+		return err
+	}
+	slog.Warn("first-run setup code: " + code + " — enter it at http://localhost:3000/setup")
 	return nil
 }
 
@@ -56,7 +70,7 @@ func configure(deps service.Deps) (upstreams, error) {
 		rounds:    env.Int("DEBATE_ROUNDS", committee.DEFAULT_DEBATE_ROUNDS),
 		threshold: parseFloat(env.String("FORECAST_P_UP_THRESHOLD", "0.70")),
 		forecast:  NewForecastRouter(deps.DB, deps.Settings, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", "")),
-		embedder:  embedderFrom(env.String("EMBED_BASE_URL", ""), env.String("EMBED_API_KEY", ""), env.String("EMBED_MODEL", "")),
+		embedder:  embedderFrom(env.String("EMBED_BASE_URL", ""), env.String("EMBED_MODEL", ""), deps.Settings),
 	}
 	return cfg, env.Err()
 }
@@ -77,7 +91,7 @@ func newServer(deps service.Deps, cfg upstreams) *Server {
 	}
 	committeeCap := redisx.RateLimiter{Client: deps.Redis, Provider: AGENT_COMMITTEE_RL_KEY, Limit: AGENT_COMMITTEE_PER_DAY, Window: 24 * time.Hour}
 	return &Server{
-		Auth: NewAuth(deps.Redis, deps.DB), CommitteeCap: committeeCap, Store: store, Executor: cfg.executor, LLM: llmStore,
+		Auth: NewAuth(deps.Redis, deps.DB), CommitteeCap: committeeCap, Store: store, Executor: cfg.executor, LLM: llmStore, Settings: deps.Settings,
 		Gateway: gw, Chat: chat, Sessions: sessions, Waker: NewWaker(pipeline, store, llmReady), Forecast: cfg.forecast, Market: cfg.market,
 	}
 }
@@ -106,11 +120,14 @@ func compiler(gw *llm.Gateway, strategy *svc.Strategy) func(context.Context, str
 	}
 }
 
-func embedderFrom(baseURL, apiKey, model string) Embedder {
+func embedderFrom(baseURL, model string, store *settings.Store) Embedder {
 	if baseURL == "" || model == "" {
 		return nil
 	}
-	return llm.NewEmbedder(baseURL, apiKey, model)
+	return llm.NewEmbedder(baseURL, model, func(ctx context.Context) (string, error) {
+		key, err := store.EmbedKey(ctx)
+		return key.Value, err
+	})
 }
 
 // consumeForever restarts the event consumer after connection loss until shutdown.
