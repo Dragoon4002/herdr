@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/redisx/redistest"
@@ -52,5 +53,29 @@ func TestDivergencePublishesOncePerCooldown(t *testing.T) {
 	_ = check.Run(ctx)
 	if countEvents() != 1 {
 		t.Fatalf("events %d want 1", countEvents())
+	}
+}
+
+func TestDivergenceRetriesAfterFailedPublish(t *testing.T) {
+	pool, rdb := setupDB(t), redistest.Start(t)
+	ctx := context.Background()
+	unreachable, err := pgxpool.New(ctx, "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unreachable.Close)
+	check := &DivergenceCheck{Chainlink: fakeChainlink(t), DB: unreachable, Redis: rdb, ThresholdPct: 2, Assets: []string{"HBAR"}}
+	_ = redisx.PublishTick(ctx, rdb, redisx.Tick{Asset: "HBAR", Venue: VenueBinance, Px: "0.06", TS: time.Now()})
+	if err := check.Run(ctx); err == nil {
+		t.Fatal("want publish error")
+	}
+	check.DB = pool
+	if err := check.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM shared.events WHERE type = $1`, events.DataDivergence).Scan(&n)
+	if n != 1 {
+		t.Fatalf("events %d want 1 after recovery", n)
 	}
 }

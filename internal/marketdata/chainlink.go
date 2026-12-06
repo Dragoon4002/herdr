@@ -106,23 +106,29 @@ func (d *DivergenceCheck) checkAsset(ctx context.Context, asset string) error {
 		return fmt.Errorf("divergence %s: bad prices %q %v", asset, tick.Px, oracle)
 	}
 	deviation := math.Abs(live-oracle) / oracle * PERCENT
-	if deviation <= d.ThresholdPct || !d.claimAlert(asset) {
+	if deviation <= d.ThresholdPct || d.inCooldown(asset) {
 		return nil
 	}
-	return d.publish(ctx, divergence{asset, tick.Venue, tick.Px, oracle, deviation, updated})
+	if err := d.publish(ctx, divergence{asset, tick.Venue, tick.Px, oracle, deviation, updated}); err != nil {
+		return err
+	}
+	d.markAlerted(asset)
+	return nil
 }
 
-func (d *DivergenceCheck) claimAlert(asset string) bool {
+func (d *DivergenceCheck) inCooldown(asset string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return time.Since(d.lastAlert[asset]) < DIVERGENCE_COOLDOWN
+}
+
+func (d *DivergenceCheck) markAlerted(asset string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.lastAlert == nil {
 		d.lastAlert = map[string]time.Time{}
 	}
-	if time.Since(d.lastAlert[asset]) < DIVERGENCE_COOLDOWN {
-		return false
-	}
 	d.lastAlert[asset] = time.Now()
-	return true
 }
 
 func (d *DivergenceCheck) publish(ctx context.Context, payload divergence) error {
