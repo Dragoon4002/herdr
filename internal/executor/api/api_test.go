@@ -20,12 +20,19 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/riskgate"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/executor/wallet"
+	"github.com/snehendu098/herdr/internal/hedera"
 )
 
 const (
 	mcpToken = "mcp-test-token"
 	testKey  = "b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291"
 )
+
+type accounts struct{}
+
+func (accounts) Account(_ context.Context, id string) (hedera.Account, error) {
+	return hedera.Account{Account: id, EVMAddress: "0x71562b71999873db5b286df957af199ec94617f7"}, nil
+}
 
 type prices map[string]string
 
@@ -41,7 +48,7 @@ func server(t *testing.T) (*httptest.Server, *HTTP) {
 	pool := exectest.Pool(t)
 	_ = ledger.SeedPaper(context.Background(), pool, trade.USD("10000"))
 	eng := &engine.Engine{DB: pool, Prices: prices{"HBAR": "0.25"}, Now: time.Now}
-	h := &HTTP{Core: Core{Engine: eng, Wallet: wallet.New(pool)}}
+	h := &HTTP{Core: Core{Engine: eng, Wallet: wallet.New(pool, accounts{})}}
 	mux := http.NewServeMux()
 	h.Register(mux)
 	mux.Handle("/mcp", h.MCPHandler(mcpToken))

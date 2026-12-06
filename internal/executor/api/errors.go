@@ -41,6 +41,7 @@ var errorTable = []struct {
 	{wallet.ErrExists, apiError{http.StatusConflict, "wallet_exists"}},
 	{wallet.ErrBadPassphrase, apiError{http.StatusUnauthorized, "bad_passphrase"}},
 	{wallet.ErrWeakPassphrase, apiError{http.StatusBadRequest, "weak_passphrase"}},
+	{wallet.ErrAccountMismatch, apiError{http.StatusBadRequest, "account_mismatch"}},
 	{wallet.ErrInvalidKey, apiError{http.StatusBadRequest, "invalid_key"}},
 	{errBadRequest, apiError{http.StatusBadRequest, "bad_request"}},
 	{errHumanOnly, apiError{http.StatusForbidden, "human_only"}},

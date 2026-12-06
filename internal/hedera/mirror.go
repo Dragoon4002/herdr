@@ -33,7 +33,11 @@ type Mirror struct {
 type Account struct {
 	Account    string `json:"account"`
 	EVMAddress string `json:"evm_address"`
-	Balance    struct {
+	Key        struct {
+		Type string `json:"_type"`
+		Key  string `json:"key"`
+	} `json:"key"`
+	Balance struct {
 		Balance int64 `json:"balance"`
 	} `json:"balance"`
 }

@@ -3,9 +3,11 @@ package wallet
 import (
 	"context"
 	"crypto/ecdsa"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -15,19 +17,25 @@ import (
 	hiero "github.com/hiero-ledger/hiero-sdk-go/v2/sdk"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/snehendu098/herdr/internal/hedera"
 )
 
 const (
 	HEDERA_MAINNET_CHAIN_ID = 295
 	// Generated keys have no Hedera account until funded (HIP-583 hollow account); the row needs a PK meanwhile.
 	PENDING_ACCOUNT_PREFIX = "pending:"
+	SIG_RS_LEN             = 64
 )
 
+var accountPattern = regexp.MustCompile(`^0\.0\.[1-9][0-9]*$`)
+
 var (
-	ErrNoWallet   = errors.New("wallet: not set up")
-	ErrExists     = errors.New("wallet: already set up")
-	ErrLocked     = errors.New("wallet: locked")
-	ErrInvalidKey = errors.New("wallet: invalid ECDSA secp256k1 private key")
+	ErrAccountMismatch = errors.New("wallet: account id is malformed or not controlled by this key")
+	ErrNoWallet        = errors.New("wallet: not set up")
+	ErrExists          = errors.New("wallet: already set up")
+	ErrLocked          = errors.New("wallet: locked")
+	ErrInvalidKey      = errors.New("wallet: invalid ECDSA secp256k1 private key")
 )
 
 type Info struct {
@@ -37,20 +45,51 @@ type Info struct {
 	CreatedVia string `json:"created_via"`
 }
 
-type Wallet struct {
-	db  *pgxpool.Pool
-	mu  sync.RWMutex
-	key *ecdsa.PrivateKey
+type Accounts interface {
+	Account(ctx context.Context, idOrAddress string) (hedera.Account, error)
 }
 
-func New(db *pgxpool.Pool) *Wallet { return &Wallet{db: db} }
+type Wallet struct {
+	db       *pgxpool.Pool
+	accounts Accounts
+	mu       sync.RWMutex
+	key      *ecdsa.PrivateKey
+}
+
+func New(db *pgxpool.Pool, accounts Accounts) *Wallet { return &Wallet{db: db, accounts: accounts} }
 
 func (w *Wallet) Import(ctx context.Context, hexKey, accountID, passphrase string) (Info, error) {
 	key, err := crypto.HexToECDSA(strings.TrimPrefix(strings.TrimSpace(hexKey), "0x"))
 	if err != nil {
 		return Info{}, ErrInvalidKey
 	}
+	if accountID != "" {
+		if err := w.verifyAccount(ctx, accountID, &key.PublicKey); err != nil {
+			key.D.SetInt64(0)
+			return Info{}, err
+		}
+	}
 	return w.store(ctx, key, accountID, "import", passphrase)
+}
+
+// The account must exist on mainnet and be keyed (by alias or ECDSA key) to this private key.
+func (w *Wallet) verifyAccount(ctx context.Context, accountID string, pub *ecdsa.PublicKey) error {
+	if _, err := hiero.AccountIDFromString(accountID); err != nil || !accountPattern.MatchString(accountID) {
+		return ErrAccountMismatch
+	}
+	acct, err := w.accounts.Account(ctx, accountID)
+	if errors.Is(err, hedera.ErrNotFound) {
+		return ErrAccountMismatch
+	}
+	if err != nil {
+		return fmt.Errorf("wallet: verify account: %w", err)
+	}
+	byAlias := strings.EqualFold(acct.EVMAddress, crypto.PubkeyToAddress(*pub).Hex())
+	byKey := strings.EqualFold(acct.Key.Key, hex.EncodeToString(crypto.CompressPubkey(pub)))
+	if !byAlias && !byKey {
+		return ErrAccountMismatch
+	}
+	return nil
 }
 
 func (w *Wallet) Generate(ctx context.Context, passphrase string) (Info, error) {
@@ -116,6 +155,7 @@ func (w *Wallet) setKey(key *ecdsa.PrivateKey) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.key != nil {
+		clear(w.key.D.Bits())
 		w.key.D.SetInt64(0)
 	}
 	w.key = key
@@ -187,17 +227,16 @@ func (w *Wallet) HederaOperator() (hiero.PublicKey, hiero.TransactionSigner, err
 	return pub, w.signHedera, nil
 }
 
+// Signs Hedera's way (keccak256 digest, r||s) with the in-memory key, so no SDK copy of the key is ever made.
 func (w *Wallet) signHedera(message []byte) []byte {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	if w.key == nil {
 		return nil
 	}
-	raw := crypto.FromECDSA(w.key)
-	defer clear(raw)
-	sk, err := hiero.PrivateKeyFromBytesECDSA(raw)
+	sig, err := crypto.Sign(crypto.Keccak256(message), w.key)
 	if err != nil {
 		return nil
 	}
-	return sk.Sign(message)
+	return sig[:SIG_RS_LEN]
 }

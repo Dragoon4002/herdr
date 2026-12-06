@@ -16,6 +16,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/snehendu098/herdr/internal/executor/exectest"
+	"github.com/snehendu098/herdr/internal/hedera"
 )
 
 const (
@@ -46,7 +47,7 @@ func TestSealOpenRoundTrip(t *testing.T) {
 func TestImportLockUnlock(t *testing.T) {
 	pool := exectest.Pool(t)
 	ctx := context.Background()
-	w := New(pool)
+	w := New(pool, testAccounts())
 	if _, err := w.Import(ctx, testKey, "0.0.1234", "short"); !errors.Is(err, ErrWeakPassphrase) {
 		t.Fatalf("weak pass err %v", err)
 	}
@@ -70,7 +71,7 @@ func TestImportLockUnlock(t *testing.T) {
 	if _, err := w.Address(); !errors.Is(err, ErrLocked) {
 		t.Fatalf("locked address err %v", err)
 	}
-	fresh := New(pool)
+	fresh := New(pool, testAccounts())
 	if err := fresh.Unlock(ctx, "not the passphrase"); !errors.Is(err, ErrBadPassphrase) {
 		t.Fatalf("bad unlock err %v", err)
 	}
@@ -97,7 +98,7 @@ func assertNotStoredPlain(t *testing.T, ctx context.Context, w *Wallet) {
 func TestGenerateAndSign(t *testing.T) {
 	pool := exectest.Pool(t)
 	ctx := context.Background()
-	w := New(pool)
+	w := New(pool, testAccounts())
 	info, err := w.Generate(ctx, pass)
 	if err != nil || info.AccountID != "" || !common.IsHexAddress(info.EVMAddress) {
 		t.Fatalf("generate %+v %v", info, err)
@@ -117,7 +118,7 @@ func TestGenerateAndSign(t *testing.T) {
 func TestHederaSigner(t *testing.T) {
 	pool := exectest.Pool(t)
 	ctx := context.Background()
-	w := New(pool)
+	w := New(pool, testAccounts())
 	if _, err := w.Import(ctx, testKey, "0.0.1234", pass); err != nil {
 		t.Fatal(err)
 	}
@@ -146,4 +147,73 @@ func mustKey(t *testing.T) *ecdsa.PrivateKey {
 		t.Fatal(err)
 	}
 	return k
+}
+
+type accounts map[string]hedera.Account
+
+func (a accounts) Account(_ context.Context, id string) (hedera.Account, error) {
+	acct, ok := a[id]
+	if !ok {
+		return hedera.Account{}, hedera.ErrNotFound
+	}
+	return acct, nil
+}
+
+func testAccounts() accounts {
+	return accounts{"0.0.1234": {Account: "0.0.1234", EVMAddress: strings.ToLower(testAddr)},
+		"0.0.5555": {Account: "0.0.5555", EVMAddress: "0x00000000000000000000000000000000000015b3"}}
+}
+
+func TestImportVerifiesAccount(t *testing.T) {
+	pool := exectest.Pool(t)
+	ctx := context.Background()
+	w := New(pool, testAccounts())
+	for _, id := range []string{"0.0.x", "1.2", "0.0.5555", "0.0.9999"} {
+		if _, err := w.Import(ctx, testKey, id, pass); !errors.Is(err, ErrAccountMismatch) {
+			t.Errorf("%s: err %v", id, err)
+		}
+	}
+}
+
+func TestImportAcceptsAccountByKey(t *testing.T) {
+	pool := exectest.Pool(t)
+	compressed := hex.EncodeToString(crypto.CompressPubkey(&mustKey(t).PublicKey))
+	acct := hedera.Account{Account: "0.0.7777", EVMAddress: "0x0000000000000000000000000000000000001e61"}
+	acct.Key.Type, acct.Key.Key = "ECDSA_SECP256K1", compressed
+	w := New(pool, accounts{"0.0.7777": acct})
+	if _, err := w.Import(context.Background(), testKey, "0.0.7777", pass); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLockZeroesKeyWords(t *testing.T) {
+	pool := exectest.Pool(t)
+	w := New(pool, testAccounts())
+	if _, err := w.Import(context.Background(), testKey, "0.0.1234", pass); err != nil {
+		t.Fatal(err)
+	}
+	words := w.key.D.Bits()
+	w.Lock()
+	for _, word := range words {
+		if word != 0 {
+			t.Fatal("key words survive lock")
+		}
+	}
+}
+
+func TestOpenRejectsDegenerateParams(t *testing.T) {
+	sealed, params, _ := seal([]byte("x"), pass)
+	for name, mutate := range map[string]func(*kdfParams){
+		"zero time":    func(p *kdfParams) { p.Time = 0 },
+		"zero threads": func(p *kdfParams) { p.Threads = 0 },
+		"tiny memory":  func(p *kdfParams) { p.MemoryKiB = 1 },
+		"huge memory":  func(p *kdfParams) { p.MemoryKiB = 1 << 30 },
+		"short salt":   func(p *kdfParams) { p.Salt = p.Salt[:4] },
+	} {
+		p := params
+		mutate(&p)
+		if _, err := open(sealed, p, pass); !errors.Is(err, ErrBadParams) {
+			t.Errorf("%s: err %v", name, err)
+		}
+	}
 }

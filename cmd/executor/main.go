@@ -94,8 +94,9 @@ func build(ctx context.Context, cfg settings, deps service.Deps) (api.Core, erro
 	if err != nil {
 		return api.Core{}, err
 	}
-	w := wallet.New(deps.DB)
-	live := &engine.Live{Wallet: w, Mirror: hedera.Mirror{BaseURL: cfg.mirrorURL, HTTP: client}, EVM: evm,
+	mirror := hedera.Mirror{BaseURL: cfg.mirrorURL, HTTP: client}
+	w := wallet.New(deps.DB, mirror)
+	live := &engine.Live{Wallet: w, Mirror: mirror, EVM: evm,
 		Sodax: &sodax.Client{BaseURL: cfg.sodaxURL, APIKey: cfg.sodaxKey, HTTP: client}, DB: deps.DB,
 		Background: ctx, SettleTimeout: cfg.settleTimeout}
 	eng := &engine.Engine{DB: deps.DB, Prices: engine.RedisPrices{Client: deps.Redis, Now: time.Now},
