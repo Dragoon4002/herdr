@@ -68,6 +68,7 @@ services:
       <<: *go-env
       PORT: "8082"
       MARKET_ASSETS: ${MARKET_ASSETS:-HBAR,BTC,ETH}
+      STOCK_ASSETS: ${STOCK_ASSETS:-NVDA,AAPL,TSLA,SPY}
       SODAX_BASE_URL: ${SODAX_BASE_URL:-https://api.sodax.com}
       SODAX_RATE_LIMIT_PER_SEC: ${SODAX_RATE_LIMIT_PER_SEC:-5}
       SAUCERSWAP_API_URL: ${SAUCERSWAP_API_URL:-https://api.saucerswap.finance}
