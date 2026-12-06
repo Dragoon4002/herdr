@@ -30,7 +30,13 @@ contract FundVaultTest is Base {
         return FundVault(factory.createFund("Herdr Alpha", "hALPHA", executor, allowed, cap, 2000, "uaid:x", "0.0.1"));
     }
 
+    function _invite(address who) internal {
+        vm.prank(manager);
+        vault.setInvestor(who, true);
+    }
+
     function _deposit(address who, uint256 amount) internal {
+        if (!vault.isInvestor(who)) _invite(who);
         vm.prank(address(faucet));
         usdc.mint(who, amount);
         vm.startPrank(who);
@@ -63,6 +69,7 @@ contract FundVaultTest is Base {
     }
 
     function test_HappyPathFaucetDepositSettleTradeRedeem() public {
+        _invite(alice);
         vm.startPrank(alice);
         faucet.drip();
         usdc.approve(address(vault), 10_000e6);
@@ -219,6 +226,7 @@ contract FundVaultTest is Base {
     function test_TvlCap() public {
         vault = _createFund(15_000e6);
         _deposit(alice, 10_000e6);
+        _invite(bob);
         vm.prank(address(faucet));
         usdc.mint(bob, 6000e6);
         vm.startPrank(bob);
@@ -242,6 +250,83 @@ contract FundVaultTest is Base {
         vault.settle();
         uint256 bobUsd = vault.balanceOf(bob) * vault.sharePriceUsd() / 1e18;
         assertGe(bobUsd, 1000e8);
+    }
+
+    function test_DepositRequiresInvite() public {
+        assertTrue(vault.isInvestor(manager));
+        vm.prank(address(faucet));
+        usdc.mint(alice, 100e6);
+        vm.startPrank(alice);
+        usdc.approve(address(vault), 100e6);
+        vm.expectRevert(FundVault.NotInvestor.selector);
+        vault.requestDeposit(100e6);
+        vm.stopPrank();
+
+        vm.expectEmit(address(vault));
+        emit FundVault.InvestorSet(alice, true);
+        _invite(alice);
+        vm.prank(alice);
+        vault.requestDeposit(100e6);
+        (uint256 dep,) = vault.pendingOf(alice);
+        assertEq(dep, 100e6);
+    }
+
+    function test_OnlyManagerSetsInvestors() public {
+        vm.prank(executor);
+        vm.expectRevert(FundVault.NotManager.selector);
+        vault.setInvestor(alice, true);
+        vm.prank(alice);
+        vm.expectRevert(FundVault.NotManager.selector);
+        vault.setInvestor(alice, true);
+        vm.prank(manager);
+        vm.expectRevert(FundVault.InvalidConfig.selector);
+        vault.setInvestor(address(0), true);
+    }
+
+    function test_InvestorListAddRemove() public {
+        _invite(alice);
+        _invite(bob);
+        _invite(carol);
+        _invite(bob);
+        assertEq(vault.investors().length, 4);
+        vm.prank(manager);
+        vault.setInvestor(alice, false);
+        address[] memory list = vault.investors();
+        assertEq(list.length, 3);
+        assertFalse(vault.isInvestor(alice));
+        assertTrue(vault.isInvestor(carol));
+        for (uint256 i; i < list.length; ++i) {
+            assertTrue(list[i] != alice);
+        }
+        _invite(alice);
+        assertEq(vault.investors().length, 4);
+    }
+
+    function test_RemovedInvestorCanStillLeave() public {
+        _deposit(alice, 10_000e6);
+        _deposit(bob, 10_000e6);
+        _deposit(alice, 500e6);
+        vault.settle();
+        _deposit(alice, 200e6);
+        vm.startPrank(manager);
+        vault.setInvestor(alice, false);
+        vault.setInvestor(bob, false);
+        vm.stopPrank();
+
+        vm.startPrank(alice);
+        vm.expectRevert(FundVault.NotInvestor.selector);
+        vault.requestDeposit(1e6);
+        vault.cancelDeposit();
+        vault.requestRedeem(vault.balanceOf(alice));
+        vm.stopPrank();
+        vault.settle();
+        assertEq(vault.balanceOf(alice), 0);
+        assertEq(usdc.balanceOf(alice), 10_700e6);
+
+        uint256 bobShares = vault.balanceOf(bob);
+        vm.prank(bob);
+        vault.emergencyExit(bobShares);
+        assertEq(usdc.balanceOf(bob), 10_000e6);
     }
 
     function _arr(address a) internal pure returns (address[] memory r) {

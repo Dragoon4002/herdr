@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { HYPERLIQUID_WS, parseMid } from "@/lib/live-marks";
+import { HYPERLIQUID_WS, liveMarks, parseMid, sourceOf } from "@/lib/live-marks";
+import type { Fund } from "@/lib/reads";
 
 const FLUSH_MS = 500;
 const PING_MS = 30_000;
@@ -55,4 +56,15 @@ export function useHyperliquidMids(coins: string[]): Record<string, number> {
     return () => (clearInterval(flush), close());
   }, [key]);
   return mids;
+}
+
+// Off-chain marks for every holding; the on-chain oracle is only needed at settlement.
+export function useLiveFund(fund: Fund) {
+  const sources = fund.holdings.filter((h) => h.balance > 0n).map((h) => sourceOf(h.symbol)).filter(Boolean);
+  const mids = useHyperliquidMids(sources);
+  const { marks, navEstimate } = liveMarks(fund, mids);
+  const byPx = new Map(marks.map((m) => [m.symbol, m.valueUsd]));
+  const holdings = fund.holdings.map((h) => ({ ...h, valueUsd: BigInt(Math.round((byPx.get(h.symbol) ?? 0) * 1e8)) }));
+  // A cash-only fund needs no market prices, so it is live immediately.
+  return { holdings, navUsd: navEstimate, live: sources.every((src) => src in mids) };
 }

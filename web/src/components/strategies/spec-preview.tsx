@@ -3,8 +3,7 @@ import { describeGroup } from "@/lib/spec";
 
 function Rule({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="relative">
-      <span aria-hidden className="absolute top-1.5 -left-[5px] size-2 rounded-full bg-brass" />
+    <div>
       <p className="text-sm">{title}</p>
       <div className="mt-1 text-sm text-muted-foreground">{children}</div>
     </div>

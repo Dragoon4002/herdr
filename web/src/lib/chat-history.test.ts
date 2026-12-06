@@ -15,4 +15,13 @@ describe("turnsFromHistory", () => {
     expect(turns[1]).toMatchObject({ text: "Buy ETH.", verdict: { verdict: "Buy" } });
     expect(turns[1].tools.map((t) => t.status)).toEqual(["done", "error"]);
   });
+
+  it("keeps forecast results so the chat can chart them", () => {
+    const turns = turnsFromHistory([
+      msg(1, "user", [{ text: "Forecast BTC" }]),
+      msg(2, "model", [{ functionCall: { id: "f", name: "forecast_run", args: { asset: "BTC" } } }]),
+      msg(3, "user", [{ functionResponse: { id: "f", name: "forecast_run", response: { p_up: 0.7, end_p50: "1" } } }]),
+    ]);
+    expect(turns[1].tools[0]).toMatchObject({ args: { asset: "BTC" }, result: { p_up: 0.7 } });
+  });
 });

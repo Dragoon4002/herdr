@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toFund, toFundSummaries, toHTokens, toSettle } from "./normalize";
 import type { StoredMessage } from "@/lib/chat-history";
 import { toDecision } from "@/lib/decision";
@@ -18,6 +18,7 @@ import type {
   AgentToken,
   Approval,
   Backtest,
+  CompiledDraft,
   DecisionSummary,
   DecisionWire,
   HcsRecord,
@@ -32,6 +33,7 @@ import type {
   Limits,
   LlmConnection,
   LlmConnectionInput,
+  LlmModelsQuery,
   LlmRoleBinding,
   LlmTestResult,
   ModeState,
@@ -44,6 +46,7 @@ import type {
   SodaxToken,
   Strategy,
   StrategyDraft,
+  StrategySpec,
   TokenKind,
   ValidationError,
   Wallet,
@@ -198,6 +201,34 @@ export function useHcsRecords(decisionId: number) {
   });
 }
 
+const MIRROR_PAGE = 100;
+type MirrorMessage = { consensus_timestamp: string; sequence_number: number; message: string };
+
+// The relay posts each verdict to the fund's decisions topic, so the receipt lives on the mirror node, not in our DB.
+export function useDecisionMessage(decisionId: number) {
+  const fund = useFund().data;
+  const topic = fund?.decisionsTopic ?? "";
+  const network = fund?.hashscan.split("/").pop() || "testnet";
+  return useQuery({
+    queryKey: ["hcs-message", topic, decisionId],
+    enabled: !!topic,
+    queryFn: async ({ signal }): Promise<HcsRecord | null> => {
+      const res = await fetch(`https://${network}.mirrornode.hedera.com/api/v1/topics/${topic}/messages?limit=${MIRROR_PAGE}&order=desc`, { signal });
+      const { messages = [] } = (await res.json()) as { messages?: MirrorMessage[] };
+      const hit = messages.find((m) => {
+        try {
+          const msg = JSON.parse(atob(m.message)) as { t?: string; id?: string };
+          return msg.t === "decision" && msg.id === String(decisionId);
+        } catch {
+          return false;
+        }
+      });
+      return hit ? { seq: hit.sequence_number, topic_id: topic, tx_id: hit.consensus_timestamp, hashscan_url: `${fund!.hashscan}/transaction/${hit.consensus_timestamp}` } : null;
+    },
+    refetchInterval: (q) => (q.state.data ? false : 10_000),
+  });
+}
+
 export function useEventLog() {
   return useQuery({
     queryKey: keys.events,
@@ -232,6 +263,18 @@ export function useLlmRoles() {
   return useQuery({
     queryKey: [...keys.llm, "roles"],
     queryFn: ({ signal }) => api<{ roles: LlmRoleBinding[] }>("orchestrator", "/llm/roles", { signal }).then((r) => r.roles),
+  });
+}
+
+// Own key root so connection invalidations don't re-list every provider.
+export function useLlmModels(query: LlmModelsQuery | null) {
+  return useQuery<string[]>({
+    queryKey: ["llm-models", query],
+    enabled: !!query,
+    retry: false,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => api<{ models: { id: string }[] }>("orchestrator", "/llm/models", { body: query, signal }).then((r) => r.models.map((m) => m.id)),
   });
 }
 
@@ -274,7 +317,14 @@ export const useChangeLimits = () =>
 
 export const useConfirmLimit = () => useInvalidating((id: number) => api<LimitChange>("executor", `/limits/pending/${id}/confirm`, { body: {} }), [keys.limits]);
 
-export const useDraftStrategy = () => useMutation({ mutationFn: (prompt: string) => api<StrategyDraft>("strategy", "/strategies/draft", { body: { prompt } }) });
+// The draft response carries valid/errors; the strict strategy API rejects them, so only {kind, spec} becomes the draft.
+export const useDraftStrategy = () =>
+  useMutation({
+    mutationFn: async (prompt: string): Promise<CompiledDraft> => {
+      const res = await api<{ spec: StrategySpec; valid: boolean; errors?: ValidationError[] }>("orchestrator", "/strategies/draft", { body: { prompt } });
+      return { draft: { kind: "spec", spec: res.spec }, valid: res.valid, errors: res.errors ?? [] };
+    },
+  });
 
 export const useValidateStrategy = () =>
   useMutation({ mutationFn: (draft: StrategyDraft) => api<{ valid: boolean; errors: ValidationError[] }>("strategy", "/strategies/validate", { body: draft }) });
@@ -372,9 +422,42 @@ export function useHTokens() {
   return useQuery({ queryKey: ["htokens"], queryFn: ({ signal }) => api<unknown>("marketdata", "/htokens", { signal }).then(toHTokens), refetchInterval: POLL_SLOW });
 }
 
-export const useCreateFund = () => useInvalidating((body: CreateFundInput) => api<Record<string, unknown>>("executor", "/fund", { body }).then(toFund), [keys.fund, keys.events]);
+// The executor rejects unknown fields and answers with the new vault's ids only, so map both ways here.
+export const useCreateFund = () =>
+  useInvalidating(
+    ({ name, symbol, allowedAssets, tvlCap, maxTradeBps }: CreateFundInput) =>
+      api<Record<string, unknown>>("executor", "/fund", {
+        body: { name, symbol, allowed_assets: allowedAssets, tvl_cap_usdc: tvlCap, max_trade_bps: maxTradeBps },
+      }).then((r) => toFund({ name, symbol, ...r })),
+    [keys.fund, keys.events],
+  );
 export const useSettleFund = () => useInvalidating(() => api<Record<string, unknown>>("executor", "/fund/settle", { body: {} }).then(toSettle), [keys.fund, keys.events]);
 export const useSetActiveFund = () => useInvalidating((vault: string) => api<unknown>("executor", "/fund/active", { body: { vault } }), [keys.fund]);
+
+export interface InvestorTx {
+  investor: string;
+  allowed: boolean;
+  tx_hash: string;
+  tx_url: string;
+}
+
+const investorKeys = [...keys.fund, "investors"];
+
+export function useFundInvestors() {
+  return useQuery({
+    queryKey: investorKeys,
+    queryFn: ({ signal }) => api<{ vault: string; investors: string[] }>("executor", "/fund/investors", { signal }).then((r) => r.investors ?? []),
+  });
+}
+
+export const useSetInvestor = () =>
+  useInvalidating(
+    ({ address, allowed }: { address: string; allowed: boolean }) =>
+      allowed
+        ? api<InvestorTx>("executor", "/fund/investors", { body: { address } })
+        : api<InvestorTx>("executor", `/fund/investors/${address}`, { method: "DELETE" }),
+    [investorKeys, keys.events],
+  );
 
 export const useSaveNetworkSettings = () =>
   useInvalidating((body: NetworkSettingsUpdate) => api<NetworkSettings>("executor", "/settings/network", { method: "PUT", body }), [keys.network]);

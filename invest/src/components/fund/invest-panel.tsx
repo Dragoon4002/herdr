@@ -37,19 +37,32 @@ function PositionSummary({ fund, position }: { fund: Fund; position: Position })
   );
 }
 
+export const INVITE_ONLY = "This fund is invite-only. Send your wallet address to the manager.";
+
+function InviteOnly({ account }: { account: `0x${string}` }) {
+  return (
+    <div className="space-y-2 rounded-xl bg-background/40 px-4 py-3 text-sm">
+      <p>{INVITE_ONLY}</p>
+      <p className="num text-muted-foreground [overflow-wrap:anywhere]">{account}</p>
+    </div>
+  );
+}
+
 function Connected({ fund, position, account }: { fund: Fund; position: Position; account: `0x${string}` }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Deposit");
+  const holdsAnything = position.shares > 0n || position.pendingDeposit > 0n || position.pendingRedeem > 0n;
+  if (!position.investor && !holdsAnything) return <InviteOnly account={account} />;
   return (
     <>
       <TabSwitcher tabs={TABS} active={tab} onChange={setTab} label="Invest action" idPrefix="invest" />
       <PositionSummary fund={fund} position={position} />
-      {position.usdcBalance === 0n && position.shares === 0n && (
+      {position.investor && position.usdcBalance === 0n && position.shares === 0n && (
         <p className="rounded-xl bg-background/40 px-4 py-3 text-sm text-muted-foreground">
           No hUSDC in this wallet yet. <Link href="/faucet" className="text-primary hover:underline">Get 10,000 test hUSDC</Link>
         </p>
       )}
       <div id="invest-panel" role="tabpanel" aria-labelledby={`invest-tab-${tab}`}>
-        {tab === "Deposit" ? <DepositForm fund={fund} position={position} /> : <RedeemForm fund={fund} position={position} />}
+        {tab === "Redeem" ? <RedeemForm fund={fund} position={position} /> : position.investor ? <DepositForm fund={fund} position={position} /> : <InviteOnly account={account} />}
       </div>
       <div className="space-y-5 border-t border-border pt-5">
         <SettleNow fund={fund} account={account} />

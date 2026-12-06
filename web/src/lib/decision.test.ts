@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DecisionWire } from "./api/types";
 import { toDecision } from "./decision";
+import { transcriptOf } from "./transcript";
 
 const committeeRun: DecisionWire = {
   id: 2,
@@ -60,5 +61,22 @@ describe("toDecision", () => {
 
   it("surfaces an executor error as a failed gate", () => {
     expect(toDecision({ ...committeeRun, risk_result: { error: "executor down" } }).risk_result).toEqual({ passed: false, reason: "executor down", checks: [] });
+  });
+
+  it("reads a manager order as one manager turn, not an empty committee", () => {
+    const d = toDecision({
+      ...committeeRun,
+      trigger: { type: "manual_order", source: "user" },
+      source: "user",
+      verdict: "Buy",
+      reports: { pm: { verdict: "Buy", confidence: 0, stop: "1900", target: "", size_usd: "100", rationale: "Manager order: ETF flows", bull_summary: "", bear_summary: "" } },
+      debate: null,
+      legends: [],
+      risk_result: null,
+    });
+    expect(d.verdict).toMatchObject({ manual: true, verdict: "Buy", size_usd: "100", stop: "1900" });
+    expect(d.reports).toEqual([]);
+    expect(d.debate).toEqual([{ speaker: "Manager", round: 0, text: "Manager order: ETF flows" }]);
+    expect(transcriptOf(d).map((m) => [m.agent, m.title])).toEqual([["manager", "Manager order"]]);
   });
 });

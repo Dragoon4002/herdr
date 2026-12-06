@@ -8,6 +8,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/llm"
 	"github.com/snehendu098/herdr/internal/orchestrator/svc"
+	"github.com/snehendu098/herdr/internal/orchestrator/tools"
 	"github.com/snehendu098/herdr/internal/settings"
 )
 
@@ -95,6 +96,52 @@ func (s *Server) testConnection(w http.ResponseWriter, r *http.Request) {
 	result := s.Gateway.Probe(r.Context(), llm.Binding{Conn: conn, Model: req.Model})
 	_ = s.LLM.SaveTest(r.Context(), id, result)
 	writeJSON(w, http.StatusOK, result)
+}
+
+type modelsInput struct {
+	Type         string `json:"type"`
+	BaseURL      string `json:"base_url"`
+	APIKey       string `json:"api_key"`
+	ConnectionID int64  `json:"connection_id"`
+}
+
+func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
+	var in modelsInput
+	if !decodeBody(w, r, &in) {
+		return
+	}
+	conn, ok := s.modelsConnection(w, r, in)
+	if !ok {
+		return
+	}
+	models, err := llm.ListModels(r.Context(), conn)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"models": orEmptySlice(models)})
+	case errors.Is(err, llm.ErrKeyRejected):
+		// Upstream 401 must not look like the caller's own session expiring.
+		writeError(w, http.StatusUnprocessableEntity, "invalid_api_key", "the provider rejected that API key")
+	case errors.Is(err, llm.ErrUnknownType):
+		writeError(w, http.StatusBadRequest, "invalid_connection", "type must be openai or anthropic")
+	default:
+		writeError(w, http.StatusBadGateway, "models_unavailable", err.Error())
+	}
+}
+
+func (s *Server) modelsConnection(w http.ResponseWriter, r *http.Request, in modelsInput) (llm.Connection, bool) {
+	if in.ConnectionID == 0 {
+		return llm.Connection{Type: in.Type, BaseURL: in.BaseURL, APIKey: in.APIKey}, true
+	}
+	conn, err := s.LLM.Connection(r.Context(), in.ConnectionID)
+	if errors.Is(err, llm.ErrNotConfigured) {
+		writeError(w, http.StatusNotFound, "not_found", "connection not found")
+		return conn, false
+	}
+	if err != nil {
+		writeErr(w, err)
+		return conn, false
+	}
+	return conn, true
 }
 
 func (s *Server) embedding(w http.ResponseWriter, r *http.Request) {
@@ -244,7 +291,7 @@ func (s *Server) testForecast(w http.ResponseWriter, r *http.Request) {
 	if len(settings.Watchlist) > 0 {
 		asset = settings.Watchlist[0]
 	}
-	candles, err := s.Market.History(r.Context(), asset, settings.TF, time.Now().Add(-SNAPSHOT_LOOKBACK), time.Time{})
+	candles, err := s.Market.History(r.Context(), asset, settings.TF, time.Now().Add(-tools.ForecastLookback(settings.TF)), time.Time{})
 	if err != nil {
 		writeJSON(w, http.StatusOK, ForecastTest{Error: "market data: " + err.Error()})
 		return

@@ -17,10 +17,9 @@ import (
 )
 
 const (
-	DEFAULT_MIRROR_URL   = "https://testnet.mirrornode.hedera.com"
-	DEFAULT_OPERATOR_EVM = "0x5262c1cC5a74ed6BDEFC2C6908C19B1A11af9133"
-	OPERATOR_KEY_ENV     = "HEDERA_TESTNET_OPERATOR_KEY"
-	HTTP_TIMEOUT         = 15 * time.Second
+	DEFAULT_MIRROR_URL = "https://testnet.mirrornode.hedera.com"
+	OPERATOR_KEY_ENV   = "HEDERA_TESTNET_OPERATOR_KEY"
+	HTTP_TIMEOUT       = 15 * time.Second
 )
 
 var ErrNoOperator = errors.New("hcs: no operator key configured")
@@ -43,7 +42,7 @@ type Client struct {
 func ConfigFromEnv(env *config.Env) Config {
 	return Config{
 		MirrorURL:   env.String("HEDERA_MIRROR_URL", DEFAULT_MIRROR_URL),
-		OperatorEVM: env.String("HERDR_OPERATOR_EVM", DEFAULT_OPERATOR_EVM),
+		OperatorEVM: env.String("HERDR_OPERATOR_EVM", ""),
 		OperatorKey: env.String(OPERATOR_KEY_ENV, ""),
 	}
 }
@@ -57,7 +56,9 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, errors.New("hcs: operator key is not ECDSA secp256k1 hex") // never wrap: the parse error may echo key bytes
 	}
-	account, err := hedera.Mirror{BaseURL: c.mirror, HTTP: c.http}.Account(ctx, cfg.OperatorEVM)
+	// The key's own EVM address finds its account, so any manager's key works without extra config.
+	evm := orDefault(cfg.OperatorEVM, "0x"+key.PublicKey().ToEvmAddress())
+	account, err := hedera.Mirror{BaseURL: c.mirror, HTTP: c.http}.Account(ctx, evm)
 	if err != nil {
 		return nil, fmt.Errorf("hcs: operator account lookup: %w", err)
 	}

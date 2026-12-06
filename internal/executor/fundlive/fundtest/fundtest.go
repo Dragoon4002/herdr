@@ -3,6 +3,7 @@ package fundtest
 import (
 	"context"
 	"math/big"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,6 +37,7 @@ type Chain struct {
 	Trades  []TradeCall
 	Settled []common.Address
 	Created []fund.CreateParams
+	Invited map[common.Address][]common.Address
 }
 
 func (f *Chain) Address() common.Address {
@@ -72,6 +74,26 @@ func (f *Chain) Settle(_ context.Context, v common.Address) (fund.SettleResult, 
 func (f *Chain) CreateFund(_ context.Context, p fund.CreateParams) (common.Address, string, error) {
 	f.Created = append(f.Created, p)
 	return VaultB, "0xc4ea7e", nil
+}
+
+func (f *Chain) Investors(_ context.Context, v common.Address) ([]common.Address, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Invited[v], nil
+}
+
+func (f *Chain) SetInvestor(_ context.Context, v, investor common.Address, allowed bool) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Invited == nil {
+		f.Invited = map[common.Address][]common.Address{}
+	}
+	kept := slices.DeleteFunc(slices.Clone(f.Invited[v]), func(a common.Address) bool { return a == investor })
+	if allowed {
+		kept = append(kept, investor)
+	}
+	f.Invited[v] = kept
+	return "0x1a7e", nil
 }
 
 type Sync struct {

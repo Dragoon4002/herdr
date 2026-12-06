@@ -10,9 +10,9 @@ export type HcsMessage = DecisionMsg | TradeMsg | SettleMsg | PriceMsg;
 export type MirrorMessage = { consensus_timestamp: string; message: string; sequence_number: number };
 
 export type TimelineItem =
-  | { kind: "decision"; seq: number; decision: DecisionMsg; trade?: TradeMsg }
-  | { kind: "trade"; seq: number; trade: TradeMsg }
-  | { kind: "settle"; seq: number; settle: SettleMsg };
+  | { kind: "decision"; seq: number; at: string; decision: DecisionMsg; trade?: TradeMsg }
+  | { kind: "trade"; seq: number; at: string; trade: TradeMsg }
+  | { kind: "settle"; seq: number; at: string; settle: SettleMsg };
 
 const REQUIRED: Record<HcsMessage["t"], string[]> = {
   decision: ["id", "asset", "verdict", "summary", "ts"],
@@ -40,31 +40,16 @@ export function decodeMessage(b64: string): HcsMessage | null {
 
 // Mirror returns newest first; a trade nests under the decision that caused it.
 export function buildTimeline(messages: MirrorMessage[]): TimelineItem[] {
-  const decoded = messages.map((m) => ({ seq: m.sequence_number, msg: decodeMessage(m.message) }));
+  const decoded = messages.map((m) => ({ seq: m.sequence_number, at: m.consensus_timestamp, msg: decodeMessage(m.message) }));
   const decisionIds = new Set(decoded.flatMap(({ msg }) => (msg?.t === "decision" ? [msg.id] : [])));
   const tradesById = new Map(decoded.flatMap(({ msg }) => (msg?.t === "trade" ? [[msg.id, msg] as const] : [])));
   const items: TimelineItem[] = [];
-  for (const { seq, msg } of decoded) {
-    if (msg?.t === "decision") items.push({ kind: "decision", seq, decision: msg, trade: tradesById.get(msg.id) });
-    else if (msg?.t === "trade" && !decisionIds.has(msg.id)) items.push({ kind: "trade", seq, trade: msg });
-    else if (msg?.t === "settle") items.push({ kind: "settle", seq, settle: msg });
+  for (const { seq, at, msg } of decoded) {
+    if (msg?.t === "decision") items.push({ kind: "decision", seq, at, decision: msg, trade: tradesById.get(msg.id) });
+    else if (msg?.t === "trade" && !decisionIds.has(msg.id)) items.push({ kind: "trade", seq, at, trade: msg });
+    else if (msg?.t === "settle") items.push({ kind: "settle", seq, at, settle: msg });
   }
   return items;
-}
-
-export type LatestPrice = { price: number; ts: number; tx?: string };
-
-// Newest message wins per symbol; input is mirror order (newest first).
-export function latestPrices(messages: MirrorMessage[]): Record<string, LatestPrice> {
-  const out: Record<string, LatestPrice> = {};
-  for (const m of messages) {
-    const msg = decodeMessage(m.message);
-    if (msg?.t !== "px") continue;
-    for (const [symbol, px] of Object.entries(msg.px)) {
-      if (!(symbol in out)) out[symbol] = { price: Number(px), ts: msg.ts, tx: msg.tx };
-    }
-  }
-  return out;
 }
 
 export type Uaid = { raw: string; uid?: string; registry?: string; nativeId?: string; accountId?: string };

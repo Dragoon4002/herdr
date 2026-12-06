@@ -79,15 +79,17 @@ func TestNoKeyClientPublishesNothing(t *testing.T) {
 }
 
 func TestOperatorAccountFromMirror(t *testing.T) {
+	key := "0x" + strings.Repeat("11", 32)
+	// Address of private key 0x11…11, derived when HERDR_OPERATOR_EVM is unset.
+	const keyEVM = "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/accounts/"+DEFAULT_OPERATOR_EVM {
+		if r.URL.Path != "/api/v1/accounts/"+keyEVM {
 			t.Errorf("path %s", r.URL.Path)
 		}
 		_, _ = w.Write([]byte(`{"account":"0.0.4242","evm_address":"0x5262"}`))
 	}))
 	defer srv.Close()
-	key := "0x" + strings.Repeat("11", 32)
-	c, err := New(context.Background(), Config{MirrorURL: srv.URL, OperatorEVM: DEFAULT_OPERATOR_EVM, OperatorKey: key})
+	c, err := New(context.Background(), Config{MirrorURL: srv.URL, OperatorKey: key})
 	if err != nil || c.Account() != "0.0.4242" {
 		t.Fatalf("account %q err %v", c.Account(), err)
 	}

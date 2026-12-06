@@ -5,7 +5,7 @@ import { simulateContract } from "wagmi/actions";
 import type { Address } from "viem";
 import { deployments, USE_MOCKS } from "@/config/chain";
 import { vaultAbi } from "@/lib/abi";
-import { buildTimeline, latestPrices } from "@/lib/hcs";
+import { buildTimeline } from "@/lib/hcs";
 import { fetchAgentProfile, fetchFund, fetchFundAddresses, fetchNextDripAt, fetchPosition, fetchTopicMessages, fetchUsdcBalance } from "@/lib/reads";
 import { isStalePriceError } from "@/lib/tx";
 import { wagmiConfig } from "@/lib/wagmi";
@@ -37,13 +37,6 @@ export function useDecisionFeed(topic: string | undefined) {
   return useQuery({
     queryKey: ["topic", topic], queryFn: () => fetchTopicMessages(topic!), enabled: topic !== undefined,
     refetchInterval: FEED_REFRESH_MS, select: buildTimeline,
-  });
-}
-
-export function usePriceLog() {
-  return useQuery({
-    queryKey: ["topic", deployments.pricesTopic], queryFn: () => fetchTopicMessages(deployments.pricesTopic, 25),
-    refetchInterval: 30_000, select: latestPrices,
   });
 }
 

@@ -17,6 +17,7 @@ const (
 	FundSettled    = "fund.settled"
 	FundCreated    = "fund.created"
 	FundSyncFailed = "fund.price_sync_failed"
+	FundInvestor   = "fund.investor_set"
 	HCS_TIMEOUT    = 30 * time.Second
 )
 

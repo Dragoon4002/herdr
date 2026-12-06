@@ -12,6 +12,7 @@ import type {
   Fund,
   HerdrEvent,
   LlmConnectionInput,
+  LlmModelsQuery,
   LlmRoleBinding,
   Mode,
   Order,
@@ -54,6 +55,7 @@ function freshDb() {
     decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
     fund: null as Fund | null,
+    investors: ["0x5262c1cC5a74ed6BDEFC2C6908C19B1A11af9133"],
     network: { hedera_rpc: { url_masked: "https://mainnet.hashio.io/api", source: "default" }, sodax_key_set: false } as NetworkSettings,
     forecast: { backend: "builtin_cpu", url: "http://forecast:8090", token_set: false, preset: "balanced", paths: 30, max_context: 256, watchlist: ["HBAR", "NVDA", "SAUCE"], tf: "1h" } as ForecastSettings,
   };
@@ -98,6 +100,11 @@ function pushEvent(e: Omit<HerdrEvent, "id" | "ts">): HerdrEvent {
 }
 
 const randomTx = () => `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`;
+
+function investorTx(investor: string, allowed: boolean) {
+  const tx_hash = `0x${(db.nextId++).toString(16).padStart(64, "0")}`;
+  return { vault: db.fund?.vault, investor, allowed, tx_hash, tx_url: `https://hashscan.io/testnet/transaction/${tx_hash}` };
+}
 
 function settleFund(fund: Fund): string {
   const tx = randomTx();
@@ -376,16 +383,17 @@ export const handlers = [
     s.status = "stopped";
     return HttpResponse.json(s);
   }),
-  http.post(api("/strategy/strategies/draft"), async ({ request }) => {
+  http.post(api("/orchestrator/strategies/draft"), async ({ request }) => {
     const { prompt } = (await request.json()) as { prompt: string };
     await sleep(900);
-    return HttpResponse.json({ kind: "spec", spec: strategyFromEnglish(prompt) });
+    return HttpResponse.json({ kind: "spec", spec: strategyFromEnglish(prompt), valid: !prompt.includes("nonsense"), errors: prompt.includes("nonsense") ? [{ path: "/spec/entry", message: "entry needs a condition" }] : [] });
   }),
   http.post(api("/strategy/strategies/validate"), async ({ request }) => {
     const body = (await request.json()) as { kind: string; source?: string; spec?: unknown };
     if (body.kind === "python" && !body.source?.includes("def on_bar")) {
-      return HttpResponse.json({ valid: false, errors: [{ path: "source", message: "Define on_bar(ctx)." }] });
+      return HttpResponse.json({ valid: false, errors: [{ path: "/source", message: "source must define a top-level on_bar(history)" }] });
     }
+    if (!body.spec) return HttpResponse.json({ valid: false, errors: [{ path: "/spec", message: "missing properties: 'assets', 'venue', 'timeframe', 'sizing'" }] });
     return HttpResponse.json({ valid: true, errors: [] });
   }),
   http.post(api("/strategy/strategies"), async ({ request }) => {
@@ -436,6 +444,18 @@ export const handlers = [
     if (!db.fund) return err(404, "no_fund", "You have not created a fund yet.");
     await sleep(1400);
     return HttpResponse.json({ tx: settleFund(db.fund) });
+  }),
+  http.get(api("/executor/fund/investors"), () => HttpResponse.json({ vault: db.fund?.vault, investors: db.investors })),
+  http.post(api("/executor/fund/investors"), async ({ request }) => {
+    const { address } = (await request.json()) as { address: string };
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return err(400, "invalid_investor", "investor must be a non-zero 0x address");
+    if (!db.investors.some((a) => a.toLowerCase() === address.toLowerCase())) db.investors.push(address);
+    return HttpResponse.json(investorTx(address, true));
+  }),
+  http.delete(api("/executor/fund/investors/:address"), ({ params }) => {
+    const address = String(params.address);
+    db.investors = db.investors.filter((a) => a.toLowerCase() !== address.toLowerCase());
+    return HttpResponse.json(investorTx(address, false));
   }),
   http.post(api("/executor/fund/active"), async ({ request }) => {
     const { vault } = (await request.json()) as { vault: string };
@@ -575,17 +595,26 @@ export const handlers = [
   http.get(api("/orchestrator/llm/connections"), () => HttpResponse.json({ connections: db.llm })),
   http.post(api("/orchestrator/llm/connections"), async ({ request }) => {
     const body = (await request.json()) as Omit<LlmConnectionInput, "api_key"> & { api_key?: string };
+    const hasKey = !!body.api_key;
     delete body.api_key;
     if (!body.name || !["openai", "anthropic"].includes(body.type)) return err(400, "invalid_connection", "name and type (openai|anthropic) are required");
     await sleep(300);
     const id = db.nextId++;
-    db.llm.push({ extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: false, ...body, id });
+    db.llm.push({ extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: false, ...body, has_key: hasKey, id });
     return HttpResponse.json({ id }, { status: 201 });
   }),
   http.post(api("/orchestrator/llm/connections/:id/test"), async ({ params }) => {
     await sleep(600);
     if (!db.llm.some((c) => c.id === Number(params.id))) return err(404, "not_found", "connection not found");
     return HttpResponse.json({ tools: true, json: true, latency_ms: 640 });
+  }),
+  http.post(api("/orchestrator/llm/models"), async ({ request }) => {
+    const body = (await request.json()) as LlmModelsQuery;
+    await sleep(200);
+    if ("connection_id" in body) {
+      if (!db.llm.some((c) => c.id === body.connection_id)) return err(404, "not_found", "connection not found");
+    } else if (body.api_key === "bad") return err(422, "invalid_api_key", "the provider rejected that API key");
+    return HttpResponse.json({ models: F.LLM_MODELS });
   }),
   http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json({ roles: db.roles })),
   http.post(api("/orchestrator/llm/roles"), async ({ request }) => {

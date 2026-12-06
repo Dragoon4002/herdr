@@ -134,9 +134,17 @@ export interface Strategy {
   paper_stats?: PaperStats;
 }
 
+export type PythonMeta = Pick<StrategySpec, "assets" | "venue" | "timeframe" | "sizing" | "filters" | "require_committee">;
+
 export type StrategyDraft =
   | { kind: "spec"; spec: StrategySpec }
-  | { kind: "python"; source: string };
+  | { kind: "python"; spec: PythonMeta; source: string };
+
+export interface CompiledDraft {
+  draft: { kind: "spec"; spec: StrategySpec };
+  valid: boolean;
+  errors: ValidationError[];
+}
 
 export interface ValidationError {
   path: string;
@@ -335,6 +343,11 @@ export interface Verdict {
   bull_summary: string;
   bear_summary: string;
   decision_id: number;
+  // A manager's explicit order: no committee ran, so confidence and p_up are not meaningful.
+  manual?: boolean;
+  size_usd?: string;
+  // Set when a manual order breaks a limit the risk gate will enforce.
+  note?: string;
 }
 
 export interface DecisionSummary {
@@ -368,6 +381,7 @@ export interface Decision {
   action: Action | null;
   risk_result: RiskResult | null;
   hcs: HcsRecord[];
+  forecast?: Forecast;
 }
 
 export type LlmType = "openai" | "anthropic";
@@ -401,7 +415,7 @@ export interface DecisionWire {
     trader?: string;
     risk_team?: Record<string, string>;
     pm?: CommitteeVerdict;
-    forecast?: { p_up?: number } | null;
+    forecast?: Partial<Forecast> | null;
     reason?: string;
   } | null;
   debate: { round: number; side: string; text: string }[] | null;
@@ -422,7 +436,10 @@ export interface LlmConnection {
   max_concurrency: number;
   daily_token_budget?: number;
   unlimited: boolean;
+  has_key: boolean;
 }
+
+export type LlmModelsQuery = { connection_id: number } | { type: LlmType; base_url: string; api_key: string };
 
 export interface LlmConnectionInput {
   name: string;
@@ -464,6 +481,7 @@ export interface ToolCall {
   name: string;
   args?: Record<string, unknown>;
   status: "running" | "done" | "error";
+  result?: Record<string, unknown>;
 }
 
 export interface ChatProposal {

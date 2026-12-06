@@ -24,7 +24,7 @@ export function AmountField({ label, unit, value, onChange, max, decimals, error
   const id = useId();
   return (
     <div>
-      <div className="rounded-xl bg-muted/50 px-5 py-4 focus-within:ring-2 focus-within:ring-ring/60">
+      <div className="rounded-xl border border-white/10 bg-background/60 px-5 py-4 transition-colors focus-within:border-white/25 focus-within:ring-2 focus-within:ring-ring/60">
         <div className="mb-3 flex items-baseline justify-between gap-2 text-sm text-muted-foreground">
           <label htmlFor={id}>{label}</label>
           <span className="num text-xs">

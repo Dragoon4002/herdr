@@ -15,6 +15,7 @@ const (
 	FUND_CASH_DECIMALS = 6
 	HTOKEN_DECIMALS    = 18
 	FUND_VENUE         = "herdr"
+	HTOKEN_PREFIX      = "h"
 
 	DEFAULT_TRADE_BPS     = 500
 	DEFAULT_MAX_TRADE_BPS = 2000
@@ -36,6 +37,14 @@ type FundReader interface {
 func isHToken(asset string) bool {
 	_, ok := H_TOKEN_KINDS[asset]
 	return ok
+}
+
+// The fund only trades its own h-token pools, so a bare ticker (ETH, NVDA) runs on its h-token rather than falling back to SaucerSwap.
+func fundAsset(asset string) string {
+	if isHToken(HTOKEN_PREFIX + asset) {
+		return HTOKEN_PREFIX + asset
+	}
+	return asset
 }
 
 func kindOf(asset, asked string) string {

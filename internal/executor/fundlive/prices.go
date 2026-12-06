@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,9 @@ const (
 
 var errNoHPrice = errors.New("fundlive: no fresh price")
 
+// h-tokens track Hyperliquid (stocks via xyz perps, crypto too); market data publishes those ticks under these venues.
+var marketVenues = []string{"hyperliquid", "binance"}
+
 // h-tokens mirror real markets: prefer the market-data tick, fall back to the on-chain oracle.
 type Prices struct {
 	Next engine.PriceSource
@@ -41,8 +45,9 @@ func (p Prices) Price(ctx context.Context, asset string, venues []string) riskga
 	if !ok {
 		return p.Next.Price(ctx, asset, venues)
 	}
+	withMarket := append(slices.Clone(marketVenues), venues...)
 	for _, symbol := range []string{asset, strings.TrimPrefix(asset, "h")} {
-		if px := p.Next.Price(ctx, symbol, venues); !px.Stale && px.Px != nil {
+		if px := p.Next.Price(ctx, symbol, withMarket); !px.Stale && px.Px != nil {
 			return px
 		}
 	}

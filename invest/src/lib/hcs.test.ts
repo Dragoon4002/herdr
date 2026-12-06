@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTimeline, decodeMessage, latestPrices, parseUaid, profileTopicFromMemo, verdictTone, type MirrorMessage } from "./hcs";
+import { buildTimeline, decodeMessage, parseUaid, profileTopicFromMemo, verdictTone, type MirrorMessage } from "./hcs";
 
 const b64 = (o: unknown) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o), "utf8").toString("base64");
 const mm = (seq: number, o: unknown): MirrorMessage => ({ sequence_number: seq, consensus_timestamp: `${seq}.0`, message: b64(o) });
@@ -29,17 +29,7 @@ describe("buildTimeline", () => {
   });
 
   it("shows an orphan trade on its own", () => {
-    expect(buildTimeline([mm(1, trade)])).toEqual([{ kind: "trade", seq: 1, trade: expect.objectContaining({ id: "d1" }) }]);
-  });
-});
-
-describe("latestPrices", () => {
-  it("keeps the newest price per symbol", () => {
-    const prices = latestPrices([
-      mm(2, { t: "px", v: 1, src: "hyperliquid", ts: 20, px: { hNVDA: "136" } }),
-      mm(1, { t: "px", v: 1, src: "hyperliquid", ts: 10, px: { hNVDA: "135", hBTC: "45000" } }),
-    ]);
-    expect(prices).toEqual({ hNVDA: { price: 136, ts: 20, tx: undefined }, hBTC: { price: 45000, ts: 10, tx: undefined } });
+    expect(buildTimeline([mm(1, trade)])).toEqual([{ kind: "trade", seq: 1, at: expect.any(String), trade: expect.objectContaining({ id: "d1" }) }]);
   });
 });
 

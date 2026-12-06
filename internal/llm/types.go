@@ -38,6 +38,7 @@ type Connection struct {
 	Type             string            `json:"type"`
 	BaseURL          string            `json:"base_url"`
 	APIKey           string            `json:"-"`
+	HasKey           bool              `json:"has_key"`
 	Headers          map[string]string `json:"-"`
 	ExtraParams      map[string]any    `json:"extra_params"`
 	TLSMode          string            `json:"tls_mode"`

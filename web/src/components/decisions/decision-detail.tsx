@@ -4,13 +4,14 @@ import { ArrowLeft, ShieldCheck, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { VerdictCard } from "@/components/chat/verdict-card";
 import { AgentChat } from "@/components/committee/agent-chat";
+import { ForecastChart } from "@/components/forecast/forecast-chart";
 import { DecisionOutcome } from "@/components/committee/live-committee";
 import { Panel } from "@/components/herd/panel";
 import { QueryState } from "@/components/herd/query-state";
 import { HashScanLink, VerdictPill } from "@/components/herd/signals";
 import { ActionFacts } from "@/components/trade/action-summary";
 import { RiskChecks } from "@/components/trade/risk-checks";
-import { useDecision, useEventLog, useHcsRecords } from "@/lib/api/queries";
+import { useDecision, useDecisionMessage, useEventLog, useHcsRecords } from "@/lib/api/queries";
 import { runFor } from "@/lib/committee";
 import type { Decision } from "@/lib/api/types";
 import { messagesOf, transcriptOf } from "@/lib/transcript";
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 const TRIGGER_TEXT: Record<string, string> = {
   chat: "a question in chat",
+  manual_order: "a manager order in chat",
   "monitor.fired": "a monitor firing",
   "strategy.signal": "a strategy signal",
   "schedule.tick": "the schedule",
@@ -27,7 +29,7 @@ const TRIGGER_TEXT: Record<string, string> = {
 
 function Transcript({ decision }: { decision: Decision }) {
   return (
-    <Panel title="How the committee got there">
+    <Panel title={decision.verdict.manual ? "Manager order" : "How the committee got there"}>
       <AgentChat messages={transcriptOf(decision)} />
     </Panel>
   );
@@ -63,16 +65,17 @@ function Outcome({ decision }: { decision: Decision }) {
   );
 }
 
-// The orchestrator does not store HCS receipts; the executor that logs them serves them per decision.
+// The verdict itself sits on the fund's decisions topic; any order receipts come from the executor.
 function Proof({ decision }: { decision: Decision }) {
   const fetched = useHcsRecords(decision.id);
-  const records = decision.hcs.length ? decision.hcs : (fetched.data ?? []);
+  const verdict = useDecisionMessage(decision.id).data;
+  const records = [...(verdict ? [verdict] : []), ...(decision.hcs.length ? decision.hcs : (fetched.data ?? []))];
   return (
     <Panel title="On-chain record">
       {records.length ? (
         <ul className="space-y-3">
           {records.map((r) => (
-            <li key={r.seq} className="space-y-1 text-sm">
+            <li key={`${r.topic_id}-${r.seq}`} className="space-y-1 text-sm">
               <p className="flex items-center gap-2">
                 <ShieldCheck aria-hidden className="size-4 text-bull" /> Logged to topic <span className="font-mono">{r.topic_id}</span>, message {r.seq}
               </p>
@@ -111,7 +114,10 @@ export function DecisionDetail({ id }: { id: string }) {
               <LiveRun decision={d} />
             ) : (
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
-                <Transcript decision={d} />
+                <div className="min-w-0 space-y-6">
+                  {d.forecast && <ForecastChart asset={d.verdict.asset} forecast={d.forecast} />}
+                  <Transcript decision={d} />
+                </div>
                 <div className="space-y-6">
                   {d.action && !d.risk_result ? <DecisionOutcome decisionId={d.id} debateLink={false} /> : <VerdictCard verdict={d.verdict} debateLink={false} />}
                   <Outcome decision={d} />

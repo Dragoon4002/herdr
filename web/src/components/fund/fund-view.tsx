@@ -12,6 +12,7 @@ import { useFund, useFunds, useSetActiveFund } from "@/lib/api/queries";
 import type { Fund } from "@/lib/api/types";
 import { formatUsd, shortId } from "@/lib/format";
 import { CreateFundWizard } from "./create-fund-wizard";
+import { InvestorsPanel } from "./investors-panel";
 import { AllocationPanel, FundActivity, Holdings, IdentityCard, PendingFlows, SharePriceChart, scanUrl, sharePrice } from "./fund-panels";
 
 function FundSwitcher({ vault }: { vault: string }) {
@@ -103,6 +104,7 @@ function FundDashboard({ fund, onNewFund }: { fund: Fund; onNewFund: () => void 
       </div>
       <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start">
         <PendingFlows fund={fund} />
+        <InvestorsPanel fund={fund} />
         <IdentityCard fund={fund} />
       </aside>
     </div>

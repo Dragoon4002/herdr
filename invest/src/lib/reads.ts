@@ -15,7 +15,7 @@ export type Fund = {
   pending: { depositUsdc: bigint; redeemShares: bigint; investors: bigint };
 };
 
-export type Position = { shares: bigint; usdcBalance: bigint; allowance: bigint; pendingDeposit: bigint; pendingRedeem: bigint };
+export type Position = { shares: bigint; usdcBalance: bigint; allowance: bigint; pendingDeposit: bigint; pendingRedeem: bigint; investor: boolean };
 
 export type AgentProfile = { displayName?: string; model?: string; accountId?: string; profileTopic?: string };
 
@@ -61,13 +61,15 @@ export async function fetchFund(address: Address): Promise<Fund> {
 
 export async function fetchPosition(vault: Address, user: Address): Promise<Position> {
   if (USE_MOCKS) return (await mocks()).mockPosition;
-  const [shares, pendingOf, usdcBalance, allowance] = await Promise.all([
+  const [shares, pendingOf, usdcBalance, allowance, investor] = await Promise.all([
     vaultRead<bigint>(vault, "balanceOf", [user]),
     vaultRead<[bigint, bigint]>(vault, "pendingOf", [user]),
     publicClient.readContract({ address: usdc.address, abi: erc20Abi, functionName: "balanceOf", args: [user] }),
     publicClient.readContract({ address: usdc.address, abi: erc20Abi, functionName: "allowance", args: [user, vault] }),
+    // Vaults from before the allowlist have no isInvestor and take anyone's deposit.
+    vaultRead<boolean>(vault, "isInvestor", [user]).catch(() => true),
   ]);
-  return { shares, usdcBalance, allowance, pendingDeposit: pendingOf[0], pendingRedeem: pendingOf[1] };
+  return { shares, usdcBalance, allowance, pendingDeposit: pendingOf[0], pendingRedeem: pendingOf[1], investor };
 }
 
 export async function fetchUsdcBalance(user: Address): Promise<bigint> {

@@ -539,3 +539,76 @@ func TestLoginUnlocksWalletWithSamePassphrase(t *testing.T) {
 		t.Fatalf("unlock calls %v", len(got))
 	}
 }
+
+func TestDraftStrategyCompilesPlainEnglish(t *testing.T) {
+	a := newAPI(t)
+	a.server.Chat.Compile = func(_ context.Context, text string) (CompileResult, error) {
+		if text != "buy HBAR when RSI < 30" {
+			t.Fatalf("text %q", text)
+		}
+		return CompileResult{Spec: json.RawMessage(`{"assets":["HBAR"]}`), Validation: svc.Validation{Valid: true}}, nil
+	}
+	status, out, raw := a.do("POST", "/strategies/draft", PRINCIPAL_HUMAN, map[string]any{"prompt": "buy HBAR when RSI < 30"})
+	if status != http.StatusOK || out["kind"] != "spec" || out["valid"] != true || out["spec"] == nil {
+		t.Fatalf("status %d body %s", status, raw)
+	}
+	if status, _, _ := a.do("POST", "/strategies/draft", PRINCIPAL_HUMAN, map[string]any{"prompt": " "}); status != http.StatusBadRequest {
+		t.Fatalf("blank prompt status %d", status)
+	}
+}
+
+func fakeModels(t *testing.T, key string) string {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			http.Error(w, `{"error":"invalid key"}`, http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"qwen/qwen3-32b"},{"id":"llama-3.3-70b"}]}`))
+	}))
+	t.Cleanup(ts.Close)
+	return ts.URL
+}
+
+func TestListModelsUsesStoredKeyWithoutLeakingIt(t *testing.T) {
+	a := newAPI(t)
+	base := fakeModels(t, "gsk_secret")
+	_, out, _ := a.do("POST", "/llm/connections", PRINCIPAL_HUMAN, map[string]any{"name": "groq", "type": "openai", "base_url": base, "api_key": "gsk_secret"})
+	a.do("POST", "/llm/connections", PRINCIPAL_HUMAN, map[string]any{"name": "ollama", "type": "openai", "base_url": "http://ollama:11434/v1"})
+	_, list, _ := a.do("GET", "/llm/connections", PRINCIPAL_HUMAN, nil)
+	conns, _ := list["connections"].([]any)
+	if len(conns) != 2 || conns[0].(map[string]any)["has_key"] != true || conns[1].(map[string]any)["has_key"] != false {
+		t.Fatalf("has_key %v", list)
+	}
+	status, got, body := a.do("POST", "/llm/models", PRINCIPAL_HUMAN, map[string]any{"connection_id": out["id"]})
+	models, _ := got["models"].([]any)
+	if status != 200 || len(models) != 2 || models[0].(map[string]any)["id"] != "llama-3.3-70b" || strings.Contains(body, "gsk_secret") {
+		t.Fatalf("models %d %s", status, body)
+	}
+}
+
+func TestListModelsWithTypedKey(t *testing.T) {
+	a := newAPI(t)
+	base := fakeModels(t, "gsk_new")
+	if status, got, _ := a.do("POST", "/llm/models", PRINCIPAL_HUMAN, map[string]any{"type": "openai", "base_url": base, "api_key": "gsk_new"}); status != 200 || len(got["models"].([]any)) != 2 {
+		t.Fatalf("typed key %d %v", status, got)
+	}
+	cases := []struct {
+		body   map[string]any
+		status int
+		code   string
+	}{
+		{map[string]any{"type": "openai", "base_url": base, "api_key": "wrong"}, http.StatusUnprocessableEntity, "invalid_api_key"},
+		{map[string]any{"type": "openai", "base_url": "http://127.0.0.1:1"}, http.StatusBadGateway, "models_unavailable"},
+		{map[string]any{"type": "grpc", "base_url": base}, http.StatusBadRequest, "invalid_connection"},
+		{map[string]any{"connection_id": 999}, http.StatusNotFound, "not_found"},
+	}
+	for _, c := range cases {
+		if status, out, _ := a.do("POST", "/llm/models", PRINCIPAL_HUMAN, c.body); status != c.status || errorCode(out) != c.code {
+			t.Errorf("%v: status %d out %v", c.body, status, out)
+		}
+	}
+	if status, _, _ := a.do("POST", "/llm/models", "", map[string]any{"type": "openai", "base_url": base}); status != http.StatusForbidden {
+		t.Fatalf("agent status %d", status)
+	}
+}

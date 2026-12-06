@@ -156,3 +156,13 @@ func TestValidatePython(t *testing.T) {
 		})
 	}
 }
+
+// Market data only stores 1m/1h/1d candles; any other timeframe would fail at backtest time.
+func TestTimeframeLimitedToStoredCandles(t *testing.T) {
+	for _, tf := range []string{"5m", "15m", "4h"} {
+		errs := validate(t, withPatch(t, func(m map[string]any) { m["timeframe"] = tf }))
+		if !hasError(errs, "/timeframe", "") {
+			t.Fatalf("%s accepted: %v", tf, errs)
+		}
+	}
+}

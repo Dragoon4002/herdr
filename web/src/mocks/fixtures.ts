@@ -362,9 +362,11 @@ export const LIMIT_DEFAULTS: Record<string, string> = {
 export const LIMITS: Limits = { limits: { ...LIMIT_DEFAULTS }, pending: [] };
 
 export const LLM_CONNECTIONS: LlmConnection[] = [
-  { id: 1, name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", extra_params: { reasoning_format: "hidden" }, tls_mode: "verify", max_concurrency: 3, unlimited: false },
-  { id: 2, name: "Ollama", type: "openai", base_url: "http://ollama:11434/v1", extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: true },
+  { id: 1, name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", extra_params: { reasoning_format: "hidden" }, tls_mode: "verify", max_concurrency: 3, unlimited: false, has_key: true },
+  { id: 2, name: "Ollama", type: "openai", base_url: "http://ollama:11434/v1", extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: true, has_key: false },
 ];
+
+export const LLM_MODELS = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b", "qwen/qwen3.8-27b"].map((id) => ({ id }));
 
 export const LLM_ROLES: LlmRoleBinding[] = [{ role: "default", connection_id: 1, model: "qwen/qwen3.8-27b" }];
 

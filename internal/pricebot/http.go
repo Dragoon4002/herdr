@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 
@@ -18,7 +19,9 @@ import (
 
 const (
 	DEFAULT_TESTNET_RPC = "https://testnet.hashio.io/api"
-	MAX_SYNC_BODY       = 4 << 10
+	// Vault NAV is valued at oracle prices, so without a steady post it freezes between trades.
+	DEFAULT_SYNC_EVERY = 5 * time.Minute
+	MAX_SYNC_BODY      = 4 << 10
 )
 
 type API struct {
@@ -47,6 +50,9 @@ func Register(hcs HCSPublisher) service.Register {
 		bot := &Bot{Deployments: deployments, HCS: hcs, Prices: redisPrices(deps)}
 		api := &API{Bot: bot, Reason: connect(ctx, deps, bot)}
 		api.Routes(mux)
+		if bot.Chain != nil {
+			go bot.syncEvery(ctx, deps.Env.Duration("PRICEBOT_SYNC_EVERY", DEFAULT_SYNC_EVERY))
+		}
 		return nil
 	}
 }
@@ -67,6 +73,21 @@ func connect(ctx context.Context, deps service.Deps, bot *Bot) string {
 	bot.Chain = chain
 	slog.Info("pricebot: enabled", "oracle", bot.Deployments.Oracle, "poster", chain.from.Hex())
 	return ""
+}
+
+func (b *Bot) syncEvery(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if _, err := b.Sync(ctx, nil); err != nil {
+			slog.Warn("pricebot: periodic sync", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 func redisPrices(deps service.Deps) func(context.Context, string) (string, error) {

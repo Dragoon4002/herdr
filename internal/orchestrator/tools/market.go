@@ -15,7 +15,7 @@ type assetArgs struct {
 }
 
 type historyArgs struct {
-	Asset string `json:"asset"`
+	Asset string `json:"asset" jsonschema:"asset symbol; stocks use their h-token, e.g. hNVDA"`
 	TF    string `json:"tf,omitempty" jsonschema:"timeframe, default 1h"`
 	From  string `json:"from,omitempty" jsonschema:"RFC3339 start"`
 	To    string `json:"to,omitempty" jsonschema:"RFC3339 end"`
@@ -77,7 +77,7 @@ func marketTools(m MarketAPI) []tool.Tool {
 func forecastTool(m MarketAPI, f ForecastAPI) tool.Tool {
 	return New("forecast_run", "Kronos probabilistic forecast: p_up and price bands over 24 bars.", func(ctx context.Context, a historyArgs) (any, error) {
 		tf := orTF(a.TF)
-		candles, err := m.History(ctx, a.Asset, tf, time.Now().Add(-FORECAST_LOOKBACK), time.Time{})
+		candles, err := m.History(ctx, a.Asset, tf, time.Now().Add(-ForecastLookback(tf)), time.Time{})
 		if err != nil {
 			return nil, err
 		}

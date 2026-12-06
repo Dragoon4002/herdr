@@ -1,1 +1,104 @@
-{"chainId":296,"rpc":"https://testnet.hashio.io/api","mirror":"https://testnet.mirrornode.hedera.com","hashscan":"https://hashscan.io/testnet","oracle":"0x4DE3c591DC39b9856d78cc02c31fCEdF2c6a6d2a","venue":"0xbe333D45FA7930cBE985a45b3a0e892A8fF8F66e","factory":"0x7ba7afa4908bd2FD84F8341BB973D8021154428b","faucet":"0xA0C18967E4c7148e2af16eacD9e374f863036542","pricesTopic":"0.0.11761578","tokens":[{"symbol":"hUSDC","address":"0x77E640Ea79f8F7212f867148ceC6350ac3904E9a","decimals":6,"kind":"stable","source":""},{"symbol":"hHBAR","address":"0x99ECB0130d1C06A1f6Efca7883d58657CDbe150C","decimals":18,"kind":"crypto","source":"HBAR"},{"symbol":"hBTC","address":"0xE1B9214b19B174f63389d130d897aCC52A09247f","decimals":18,"kind":"crypto","source":"BTC"},{"symbol":"hETH","address":"0x4B0Fca49c711AE45fD24c8F779d21e4a1E4299eF","decimals":18,"kind":"crypto","source":"ETH"},{"symbol":"hSOL","address":"0xbB1C55b5adFB4C6982878B54AbFeb77eE469AD29","decimals":18,"kind":"crypto","source":"SOL"},{"symbol":"hNVDA","address":"0x5faE60159cDFd3bd86117D938b7eB540Dce52a9E","decimals":18,"kind":"stock","source":"xyz:NVDA"},{"symbol":"hAAPL","address":"0xe4a0F863BB79CbB484dde88e7B28c04D72E62857","decimals":18,"kind":"stock","source":"xyz:AAPL"},{"symbol":"hTSLA","address":"0x248b0A4ed38C92ddde65aB110115Ec4e390bceFd","decimals":18,"kind":"stock","source":"xyz:TSLA"},{"symbol":"hMSFT","address":"0x70e8f20b590A2ce4100491ccBE8A200eA375CDB3","decimals":18,"kind":"stock","source":"xyz:MSFT"},{"symbol":"hGOOGL","address":"0x6E10eef57C2fA013d95cC220d0317f1E655c769c","decimals":18,"kind":"stock","source":"xyz:GOOGL"},{"symbol":"hAMZN","address":"0xf54c47a733B651aDA501EB5b1cB68bdCaE99A04B","decimals":18,"kind":"stock","source":"xyz:AMZN"},{"symbol":"hSP500","address":"0x72492cFa7b315A2c33778cc946e64e9f633c2B35","decimals":18,"kind":"index","source":"xyz:SP500"},{"symbol":"hNDX","address":"0x9178B0868334d3a8FE1266417Dcc0F5822ea65F6","decimals":18,"kind":"index","source":"xyz:XYZ100"}]}
+{
+  "chainId": 296,
+  "rpc": "https://testnet.hashio.io/api",
+  "mirror": "https://testnet.mirrornode.hedera.com",
+  "hashscan": "https://hashscan.io/testnet",
+  "oracle": "0x4DE3c591DC39b9856d78cc02c31fCEdF2c6a6d2a",
+  "venue": "0xbe333D45FA7930cBE985a45b3a0e892A8fF8F66e",
+  "factory": "0xb243221408869b66646bF3d44B6405CC3135a676",
+  "faucet": "0xA0C18967E4c7148e2af16eacD9e374f863036542",
+  "pricesTopic": "0.0.11761578",
+  "tokens": [
+    {
+      "symbol": "hUSDC",
+      "address": "0x77E640Ea79f8F7212f867148ceC6350ac3904E9a",
+      "decimals": 6,
+      "kind": "stable",
+      "source": ""
+    },
+    {
+      "symbol": "hHBAR",
+      "address": "0x99ECB0130d1C06A1f6Efca7883d58657CDbe150C",
+      "decimals": 18,
+      "kind": "crypto",
+      "source": "HBAR"
+    },
+    {
+      "symbol": "hBTC",
+      "address": "0xE1B9214b19B174f63389d130d897aCC52A09247f",
+      "decimals": 18,
+      "kind": "crypto",
+      "source": "BTC"
+    },
+    {
+      "symbol": "hETH",
+      "address": "0x4B0Fca49c711AE45fD24c8F779d21e4a1E4299eF",
+      "decimals": 18,
+      "kind": "crypto",
+      "source": "ETH"
+    },
+    {
+      "symbol": "hSOL",
+      "address": "0xbB1C55b5adFB4C6982878B54AbFeb77eE469AD29",
+      "decimals": 18,
+      "kind": "crypto",
+      "source": "SOL"
+    },
+    {
+      "symbol": "hNVDA",
+      "address": "0x5faE60159cDFd3bd86117D938b7eB540Dce52a9E",
+      "decimals": 18,
+      "kind": "stock",
+      "source": "xyz:NVDA"
+    },
+    {
+      "symbol": "hAAPL",
+      "address": "0xe4a0F863BB79CbB484dde88e7B28c04D72E62857",
+      "decimals": 18,
+      "kind": "stock",
+      "source": "xyz:AAPL"
+    },
+    {
+      "symbol": "hTSLA",
+      "address": "0x248b0A4ed38C92ddde65aB110115Ec4e390bceFd",
+      "decimals": 18,
+      "kind": "stock",
+      "source": "xyz:TSLA"
+    },
+    {
+      "symbol": "hMSFT",
+      "address": "0x70e8f20b590A2ce4100491ccBE8A200eA375CDB3",
+      "decimals": 18,
+      "kind": "stock",
+      "source": "xyz:MSFT"
+    },
+    {
+      "symbol": "hGOOGL",
+      "address": "0x6E10eef57C2fA013d95cC220d0317f1E655c769c",
+      "decimals": 18,
+      "kind": "stock",
+      "source": "xyz:GOOGL"
+    },
+    {
+      "symbol": "hAMZN",
+      "address": "0xf54c47a733B651aDA501EB5b1cB68bdCaE99A04B",
+      "decimals": 18,
+      "kind": "stock",
+      "source": "xyz:AMZN"
+    },
+    {
+      "symbol": "hSP500",
+      "address": "0x72492cFa7b315A2c33778cc946e64e9f633c2B35",
+      "decimals": 18,
+      "kind": "index",
+      "source": "xyz:SP500"
+    },
+    {
+      "symbol": "hNDX",
+      "address": "0x9178B0868334d3a8FE1266417Dcc0F5822ea65F6",
+      "decimals": 18,
+      "kind": "index",
+      "source": "xyz:XYZ100"
+    }
+  ]
+}

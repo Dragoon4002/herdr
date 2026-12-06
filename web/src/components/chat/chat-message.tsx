@@ -3,16 +3,18 @@
 import { AlertTriangle, Check, Loader2, Wrench, X } from "lucide-react";
 import { motion } from "motion/react";
 import type { ChatTurn } from "@/hooks/use-chat";
-import type { ToolCall } from "@/lib/api/types";
+import type { Forecast, ToolCall } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { ChatCommitteeProgress } from "@/components/committee/live-committee";
 import { ExecuteDecision } from "@/components/trade/execute-decision";
+import { DecisionForecast, ForecastChart } from "@/components/forecast/forecast-chart";
 import { Answer } from "./answer";
 import { ProposalCard } from "./proposal-card";
 import { VerdictCard } from "./verdict-card";
 
 const TOOL_ICON = { running: Loader2, done: Check, error: X };
 const COMMITTEE_TOOL = "committee_run";
+const FORECAST_TOOL = "forecast_run";
 
 function ToolChip({ tool }: { tool: ToolCall }) {
   const Icon = TOOL_ICON[tool.status] ?? Loader2;
@@ -90,10 +92,18 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
           <ChatCommitteeProgress key={t.id} asset={String(t.args?.asset ?? "")} />
         ))}
       {turn.text && <Answer text={turn.text} />}
+      {turn.tools
+        .filter((t) => t.name === FORECAST_TOOL && t.result && t.args?.asset)
+        .map((t) => (
+          <ForecastChart key={t.id} asset={String(t.args!.asset)} forecast={t.result as unknown as Forecast} />
+        ))}
       {turn.verdict && <VerdictCard verdict={turn.verdict} />}
+      {turn.verdict && <DecisionForecast decisionId={turn.verdict.decision_id} />}
       {turn.verdict && !turn.proposal && !streaming && turn.verdict.verdict !== "Hold" && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed bg-card px-4 py-3">
-          <p className="text-sm text-muted-foreground">Act on this verdict? The committee sized it; the risk gate still checks it.</p>
+          <p className="text-sm text-muted-foreground">
+            {turn.verdict.manual ? "Place this order? No committee ran; the risk gate still checks it." : "Act on this verdict? The committee sized it; the risk gate still checks it."}
+          </p>
           <ExecuteDecision decisionId={turn.verdict.decision_id} />
         </div>
       )}

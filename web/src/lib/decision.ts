@@ -1,6 +1,8 @@
-import type { AnalystReport, DebateTurn, Decision, DecisionWire, RiskResult, Verdict } from "./api/types";
+import type { AnalystReport, DebateTurn, Decision, DecisionWire, Forecast, RiskResult, Verdict } from "./api/types";
 
 const titled = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const MANUAL_ORDER = "manual_order";
+const isManual = (w: DecisionWire) => w.trigger.type === MANUAL_ORDER;
 
 function reports(w: DecisionWire): AnalystReport[] {
   const r = w.reports ?? {};
@@ -11,6 +13,7 @@ function reports(w: DecisionWire): AnalystReport[] {
 // The stored run keeps each stage separately; the page reads them as one ordered transcript.
 function debate(w: DecisionWire): DebateTurn[] {
   const r = w.reports ?? {};
+  if (isManual(w)) return r.pm?.rationale ? [{ speaker: "Manager", round: 0, text: r.pm.rationale }] : [];
   const turns: DebateTurn[] = (w.debate ?? []).map((t) => ({ speaker: titled(t.side), round: t.round, text: t.text }));
   const last = turns.reduce((n, t) => Math.max(n, t.round), 0);
   if (r.trader) turns.push({ speaker: "Trader", round: last + 1, text: r.trader });
@@ -42,6 +45,7 @@ function verdict(w: DecisionWire): Verdict {
     bull_summary: pm?.bull_summary ?? "",
     bear_summary: pm?.bear_summary ?? "",
     decision_id: w.id,
+    ...(isManual(w) ? { manual: true, size_usd: pm?.size_usd } : {}),
   };
 }
 
@@ -62,5 +66,7 @@ export function toDecision(w: DecisionWire): Decision {
     action: w.action,
     risk_result: risk(w),
     hcs: w.hcs ?? [],
+    // A forecast without bands (filter-only runs) has nothing to chart.
+    forecast: w.reports?.forecast?.end_p50 ? (w.reports.forecast as Forecast) : undefined,
   };
 }

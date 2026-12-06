@@ -14,6 +14,7 @@ const PERSONAS: Record<string, Persona> = {
   bear: { initials: "BE", tone: "bg-rose-500/15 text-rose-300 ring-rose-400/30" },
   trader: { initials: "TR", tone: "bg-amber-500/15 text-amber-300 ring-amber-400/30" },
   pm: { initials: "PM", tone: "bg-brass/20 text-brass ring-brass/40" },
+  manager: { initials: "MG", tone: "bg-brass/20 text-brass ring-brass/40" },
 };
 const RISK: Persona = { initials: "RK", tone: "bg-violet-500/15 text-violet-300 ring-violet-400/30" };
 const LEGEND: Persona = { initials: "LG", tone: "bg-yellow-500/10 text-yellow-200 ring-yellow-300/30" };

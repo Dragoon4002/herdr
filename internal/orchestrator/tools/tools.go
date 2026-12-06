@@ -15,10 +15,22 @@ import (
 )
 
 const (
-	DEFAULT_TF        = "1h"
-	FORECAST_HORIZON  = 24
-	FORECAST_LOOKBACK = 21 * 24 * time.Hour
+	DEFAULT_TF       = "1h"
+	FORECAST_HORIZON = 24
+	// Kronos-small's context window; the forecast service rejects fewer than 32 bars.
+	FORECAST_CONTEXT_BARS = 512
 )
+
+var timeframeBars = map[string]time.Duration{"1m": time.Minute, "1h": time.Hour, "1d": 24 * time.Hour}
+
+// A fixed span starves coarse timeframes (21 days is only 21 daily bars), so the span follows the bar size.
+func ForecastLookback(tf string) time.Duration {
+	bar, ok := timeframeBars[tf]
+	if !ok {
+		bar = time.Hour
+	}
+	return FORECAST_CONTEXT_BARS * bar
+}
 
 type MarketAPI interface {
 	Raw(ctx context.Context, path string, query url.Values) (json.RawMessage, error)

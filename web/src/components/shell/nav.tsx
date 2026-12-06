@@ -36,8 +36,11 @@ interface NavSection {
 export const SECTIONS: NavSection[] = [
   {
     items: [
-      { href: "/", label: "Advisor", icon: IconMessageCircle },
+      { href: "/", label: "Chat", icon: IconMessageCircle },
+      { href: "/strategies", label: "Strategies", icon: IconPlant2 },
       { href: "/committee", label: "Committee", icon: IconUsersGroup },
+      { href: "/limits", label: "Limits", icon: IconGauge },
+      { href: "/markets", label: "Markets", icon: IconChartCandle },
     ],
   },
   {
@@ -45,7 +48,6 @@ export const SECTIONS: NavSection[] = [
     items: [
       { href: "/fund", label: "Vault", icon: IconBuildingBank },
       { href: "/portfolio", label: "Portfolio", icon: IconWallet },
-      { href: "/markets", label: "Markets", icon: IconChartCandle },
     ],
   },
   {
@@ -54,13 +56,6 @@ export const SECTIONS: NavSection[] = [
       { href: "/decisions", label: "Decisions", icon: IconScale },
       { href: "/approvals", label: "Approvals", icon: IconInbox },
       { href: "/orders", label: "Orders", icon: IconArrowsExchange },
-    ],
-  },
-  {
-    title: "Automation",
-    items: [
-      { href: "/strategies", label: "Strategies", icon: IconPlant2 },
-      { href: "/limits", label: "Limits", icon: IconGauge },
     ],
   },
 ];

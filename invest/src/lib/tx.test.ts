@@ -51,6 +51,12 @@ describe("humanizeError", () => {
     expect(isStalePriceError(new Error("out of gas"))).toBe(false);
   });
 
+  it("maps NotInvestor by name or raw selector", () => {
+    const invite = "This fund is invite-only. Send your wallet address to the manager.";
+    expect(humanizeError({ cause: { errorName: "NotInvestor" } })).toBe(invite);
+    expect(humanizeError({ message: "execution reverted", cause: { data: toFunctionSelector("NotInvestor()") } })).toBe(invite);
+  });
+
   it("falls back to the first line of the message", () => {
     expect(humanizeError(new Error("boom\nstack"))).toBe("boom");
   });

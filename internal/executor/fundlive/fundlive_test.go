@@ -16,6 +16,7 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/fundlive/fundtest"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/policy"
+	"github.com/snehendu098/herdr/internal/executor/riskgate"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/fund"
 	"github.com/snehendu098/herdr/internal/money"
@@ -162,4 +163,24 @@ func countEvents(pool *pgxpool.Pool, typ string) int {
 	var n int
 	_ = pool.QueryRow(context.Background(), `SELECT count(*) FROM shared.events WHERE type = $1`, typ).Scan(&n)
 	return n
+}
+
+type venuePrices map[string]*big.Rat
+
+func (v venuePrices) Price(_ context.Context, asset string, venues []string) riskgate.Price {
+	for _, venue := range venues {
+		if px, ok := v[venue+":"+asset]; ok {
+			return riskgate.Price{Px: px}
+		}
+	}
+	return riskgate.Price{Stale: true}
+}
+
+func TestHTokenPricesFromMarketDataTicks(t *testing.T) {
+	desk, _, _ := fundtest.NewDesk(exectest.Pool(t))
+	prices := fundlive.Prices{Next: venuePrices{"hyperliquid:hNVDA": big.NewRat(123, 1)}, Desk: desk}
+	got := prices.Price(context.Background(), "hNVDA", []string{trade.VenueHerdr, trade.VenueSaucerSwap})
+	if got.Stale || got.Px == nil || got.Px.Cmp(big.NewRat(123, 1)) != 0 {
+		t.Fatalf("got %+v", got)
+	}
 }

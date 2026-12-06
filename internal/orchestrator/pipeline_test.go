@@ -40,7 +40,7 @@ func TestCommitteeRunReservesDecisionAndStreamsProgress(t *testing.T) {
 	stages := []string{}
 	for i, typ := range h.progress.types {
 		p := h.progress.payloads[i]
-		if typ != events.CommitteeProgress || p["decision_id"] != out.DecisionID || p["asset"] != "HBAR" {
+		if typ != events.CommitteeProgress || p["decision_id"] != out.DecisionID || p["asset"] != "hHBAR" {
 			t.Fatalf("progress %s %+v", typ, p)
 		}
 		stages = append(stages, p["stage"].(string))
@@ -50,6 +50,24 @@ func TestCommitteeRunReservesDecisionAndStreamsProgress(t *testing.T) {
 	}
 	if got := h.progress.payloads[1]["text"]; got != "**uptrend** in full" {
 		t.Fatalf("analyst text %v", got)
+	}
+}
+
+func TestBareStockTickerRunsOnItsHToken(t *testing.T) {
+	h := newPipeline("Hold", fakeForecast{pUp: 0.8})
+	out, err := h.p.Run(t.Context(), Request{Asset: "NVDA", Kind: KindStock, Source: "user"})
+	if err != nil || out.Asset != "hNVDA" {
+		t.Fatalf("asset %q err %v", out.Asset, err)
+	}
+}
+
+func TestBareCryptoTickerTradesOnItsHToken(t *testing.T) {
+	h := newPipeline("Buy", fakeForecast{pUp: 0.8})
+	if _, err := h.p.Run(t.Context(), Request{Asset: "ETH", Source: "user", Act: true}); err != nil {
+		t.Fatal(err)
+	}
+	if a := h.exec.proposed[0]; a.Venue != FUND_VENUE || a.AssetOut != "hETH" {
+		t.Fatalf("action %+v", a)
 	}
 }
 
@@ -104,7 +122,7 @@ func TestAskSkipsFilter(t *testing.T) {
 	}
 }
 
-func TestBuyVerdictProposesUSDCSwap(t *testing.T) {
+func TestBuyVerdictProposesFundPoolSwap(t *testing.T) {
 	h := newPipeline("Buy", fakeForecast{pUp: 0.8})
 	out, err := h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "committee", Act: true})
 	if err != nil {
@@ -114,7 +132,7 @@ func TestBuyVerdictProposesUSDCSwap(t *testing.T) {
 		t.Fatalf("proposed %+v", h.exec.proposed)
 	}
 	a := h.exec.proposed[0]
-	if a.AssetIn != "USDC" || a.AssetOut != "HBAR" || a.Amount != "20000000" || a.Decimals != 6 || a.DecisionID != out.DecisionID || a.Stop != "0.08" {
+	if a.Venue != FUND_VENUE || a.AssetIn != "hUSDC" || a.AssetOut != "hHBAR" || a.Amount != "20000000" || a.Decimals != 6 || a.DecisionID != out.DecisionID || a.Stop != "0.08" {
 		t.Fatalf("action %+v", a)
 	}
 	if a.PUp != "0.8" || a.Forecast != "" {
@@ -141,7 +159,7 @@ func TestSellVerdictSizesInAssetUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := h.exec.proposed[0]
-	if a.AssetIn != "HBAR" || a.AssetOut != "USDC" || a.Decimals != 8 || a.Amount == "" {
+	if a.Venue != FUND_VENUE || a.AssetIn != "hHBAR" || a.AssetOut != "hUSDC" || a.Decimals != HTOKEN_DECIMALS || a.Amount == "" {
 		t.Fatalf("action %+v", a)
 	}
 }

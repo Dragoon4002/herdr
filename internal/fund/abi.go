@@ -16,6 +16,8 @@ var ABI = mustABI(
 	view("tvlCap", nil, "uint256"), view("maxTradeBps", nil, "uint16"),
 	view("holdings", nil, "address[]", "uint256[]", "uint256[]"),
 	view("pendingTotals", nil, "uint256", "uint256", "uint256"),
+	view("investors", nil, "address[]"),
+	write("setInvestor", []string{"address", "bool"}, nil),
 	write("settle", nil, nil),
 	write("trade", []string{"address", "address", "uint256", "uint256", "bytes32"}, []string{"uint256"}),
 	write("createFund", []string{"string", "string", "address", "address[]", "uint256", "uint16", "string", "string"}, []string{"address"}),

@@ -112,9 +112,14 @@ type Outcome struct {
 	Proposal   *svc.ProposeResult `json:"proposal,omitempty"`
 	Committee  *committee.Result  `json:"committee,omitempty"`
 	Replay     bool               `json:"replay,omitempty"`
+	// Mode is the executor's trading mode, read for manual orders so chat states it without an extra tool call.
+	Mode string `json:"mode,omitempty"`
+	// Note flags a manual order the risk gate will deny as sized, so the manager hears it before clicking Execute.
+	Note string `json:"note,omitempty"`
 }
 
 func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
+	req.Asset = fundAsset(req.Asset)
 	req.Kind = kindOf(req.Asset, req.Kind)
 	req.SkipFilter = req.SkipFilter || req.replay()
 	snap, err := p.snapshot(ctx, req.Asset, req.Kind, req.AsOf)
@@ -123,7 +128,7 @@ func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
 	}
 	key := fmt.Sprintf("%s|act=%t|skip=%t", snap.cacheKey(), req.Act, req.SkipFilter)
 	if out, ok := p.cache.get(key); ok && !req.Fresh {
-		out.Cached = true
+		out.Cached, out.Mode = true, p.mode(ctx)
 		return out, nil
 	}
 	out, err := p.decide(ctx, req, snap)
@@ -133,6 +138,8 @@ func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
 	if !out.failedToAct(req) {
 		p.cache.put(key, out)
 	}
+	// Chat reports the mode from here; left to itself the model claims PAPER while the desk is LIVE.
+	out.Mode = p.mode(ctx)
 	return out, nil
 }
 

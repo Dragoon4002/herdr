@@ -64,6 +64,11 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("button", { name: /TSLA/ })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: /save watchlist/i }));
+    await user.type(await screen.findByLabelText("Fund name"), "Herdr Alpha");
+    await user.type(screen.getByLabelText("Share symbol"), "HALPHA");
+    await user.click(await screen.findByRole("button", { name: /deploy fund/i }));
+    expect(await screen.findByRole("heading", { name: "Herdr Alpha is registered" }, { timeout: 6000 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Herdr is ready" })).toBeInTheDocument();
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Paper");
   });

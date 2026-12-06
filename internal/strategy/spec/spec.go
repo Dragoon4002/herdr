@@ -23,10 +23,8 @@ var IndicatorLines = map[string][]string{
 	"bollinger": {"middle", "upper", "lower"},
 }
 
-var TIMEFRAMES = map[string]time.Duration{
-	"1m": time.Minute, "5m": 5 * time.Minute, "15m": 15 * time.Minute,
-	"1h": time.Hour, "4h": 4 * time.Hour, "1d": 24 * time.Hour,
-}
+// Only the timeframes market data stores candles for.
+var TIMEFRAMES = map[string]time.Duration{"1m": time.Minute, "1h": time.Hour, "1d": 24 * time.Hour}
 
 var PriceFields = []string{"open", "high", "low", "close", "volume"}
 

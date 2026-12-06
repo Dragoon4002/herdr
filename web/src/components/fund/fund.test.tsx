@@ -73,4 +73,27 @@ describe("FundView", () => {
     expect(screen.getByText("The vault is empty")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Settle now" })).toBeDisabled();
   });
+
+  it("adds and removes allowlisted investors with HashScan receipts", async () => {
+    seedFund();
+    const { user } = renderWithClient(<FundView />);
+    const list = await screen.findByRole("list", { name: "Allowlisted wallets" });
+    expect(within(list).getByText("manager")).toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText("Investor wallet address");
+    await user.type(input, "0x419e");
+    expect(screen.getByText(/40 hex characters/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+
+    const investor = "0x419e5ad68d2ff4d1786fe4bb7ebe7b3563a5a6d7";
+    await user.clear(input);
+    await user.type(input, investor);
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("link", { name: /View transaction/ })).toHaveAttribute("href", expect.stringMatching(/hashscan\.io\/testnet\/transaction\/0x/));
+    expect(input).toHaveValue("");
+    await user.click(await within(list).findByRole("button", { name: `Remove ${investor}` }));
+    expect(await screen.findByText(/removed\./)).toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+  });
 });

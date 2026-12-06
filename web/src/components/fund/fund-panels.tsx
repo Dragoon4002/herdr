@@ -170,7 +170,7 @@ export function AllocationPanel({ fund }: { fund: Fund }) {
   );
 }
 
-function SidePanel({ title, children }: { title: string; children: React.ReactNode }) {
+export function SidePanel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rounded-[28px] border bg-secondary/60 p-5">
       <h2 className="text-lg font-normal tracking-tight">{title}</h2>

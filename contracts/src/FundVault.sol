@@ -49,6 +49,10 @@ contract FundVault is ERC20, ReentrancyGuard {
     address[] private _allowed;
     mapping(address => bool) public isAllowed;
 
+    address[] private _investors;
+    // 1-based slot in _investors so removal is O(1) swap-and-pop.
+    mapping(address => uint256) private _investorSlot;
+
     address[] private _queue;
     mapping(address => bool) private _queued;
     mapping(address => uint256) private _pendingDeposit;
@@ -58,6 +62,7 @@ contract FundVault is ERC20, ReentrancyGuard {
 
     error NotManager();
     error NotExecutor();
+    error NotInvestor();
     error IsPaused();
     error InvalidConfig();
     error ZeroAmount();
@@ -77,6 +82,7 @@ contract FundVault is ERC20, ReentrancyGuard {
     event PausedSet(bool paused);
     event ExecutorSet(address executor);
     event IdentitySet(string uaid, string decisionsTopic);
+    event InvestorSet(address indexed investor, bool allowed);
 
     modifier onlyManager() {
         if (msg.sender != manager) revert NotManager();
@@ -91,6 +97,7 @@ contract FundVault is ERC20, ReentrancyGuard {
         for (uint256 i; i < c.allowedAssets.length; ++i) {
             _allow(c.allowedAssets[i]);
         }
+        _setInvestor(c.manager, true);
     }
 
     // ---- views ----
@@ -122,6 +129,14 @@ contract FundVault is ERC20, ReentrancyGuard {
         }
     }
 
+    function isInvestor(address account) public view returns (bool) {
+        return _investorSlot[account] != 0;
+    }
+
+    function investors() external view returns (address[] memory) {
+        return _investors;
+    }
+
     function pendingOf(address investor) external view returns (uint256 depositUsdc, uint256 redeemShares) {
         return (_pendingDeposit[investor], _pendingRedeem[investor]);
     }
@@ -132,7 +147,9 @@ contract FundVault is ERC20, ReentrancyGuard {
 
     // ---- investors ----
 
+    // Only deposits are gated: redeem, cancel and emergency exit stay open so holders can always leave.
     function requestDeposit(uint256 usdcAmount) external nonReentrant {
+        if (!isInvestor(msg.sender)) revert NotInvestor();
         if (usdcAmount < MIN_DEPOSIT) revert BelowMinimum();
         if (tvlCap != 0 && _toAsset(navUsd()) + _totalPendingDeposit + usdcAmount > tvlCap) revert TvlCapExceeded();
         IERC20(asset).safeTransferFrom(msg.sender, address(this), usdcAmount);
@@ -178,36 +195,36 @@ contract FundVault is ERC20, ReentrancyGuard {
     function settle() external nonReentrant {
         uint256 nav = _nav(true);
         uint256 supply = totalSupply();
-        address[] memory investors = _queue;
-        uint256 deposits = _mintDeposits(investors, nav, supply);
-        uint256 redemptions = _payRedemptions(investors, nav, supply);
-        for (uint256 i; i < investors.length; ++i) {
-            delete _queued[investors[i]];
+        address[] memory queue = _queue;
+        uint256 deposits = _mintDeposits(queue, nav, supply);
+        uint256 redemptions = _payRedemptions(queue, nav, supply);
+        for (uint256 i; i < queue.length; ++i) {
+            delete _queued[queue[i]];
         }
         delete _queue;
         emit Settled(_nav(true), sharePriceUsd(), deposits, redemptions, block.timestamp);
     }
 
-    function _mintDeposits(address[] memory investors, uint256 nav, uint256 supply) private returns (uint256 count) {
-        for (uint256 i; i < investors.length; ++i) {
-            uint256 amount = _pendingDeposit[investors[i]];
+    function _mintDeposits(address[] memory queue, uint256 nav, uint256 supply) private returns (uint256 count) {
+        for (uint256 i; i < queue.length; ++i) {
+            uint256 amount = _pendingDeposit[queue[i]];
             if (amount == 0) continue;
-            delete _pendingDeposit[investors[i]];
-            _mint(investors[i], _value(asset, amount, true) * (supply + VIRTUAL_SHARES) / (nav + VIRTUAL_USD));
+            delete _pendingDeposit[queue[i]];
+            _mint(queue[i], _value(asset, amount, true) * (supply + VIRTUAL_SHARES) / (nav + VIRTUAL_USD));
             ++count;
         }
         _totalPendingDeposit = 0;
     }
 
-    function _payRedemptions(address[] memory investors, uint256 nav, uint256 supply) private returns (uint256 count) {
+    function _payRedemptions(address[] memory queue, uint256 nav, uint256 supply) private returns (uint256 count) {
         uint256 owed = _assetsFor(_totalPendingRedeem, nav, supply);
         if (owed == 0) return 0;
         uint256 cash = Math.min(_raiseCash(owed), owed);
-        for (uint256 i; i < investors.length; ++i) {
-            uint256 shares = _pendingRedeem[investors[i]];
+        for (uint256 i; i < queue.length; ++i) {
+            uint256 shares = _pendingRedeem[queue[i]];
             if (shares == 0) continue;
-            delete _pendingRedeem[investors[i]];
-            IERC20(asset).safeTransfer(investors[i], _assetsFor(shares, nav, supply) * cash / owed);
+            delete _pendingRedeem[queue[i]];
+            IERC20(asset).safeTransfer(queue[i], _assetsFor(shares, nav, supply) * cash / owed);
             ++count;
         }
         _burn(address(this), _totalPendingRedeem);
@@ -267,7 +284,28 @@ contract FundVault is ERC20, ReentrancyGuard {
         emit IdentitySet(uaid_, decisionsTopic_);
     }
 
+    function setInvestor(address investor, bool allowed) external onlyManager {
+        _setInvestor(investor, allowed);
+    }
+
     // ---- internals ----
+
+    function _setInvestor(address investor, bool allowed) private {
+        if (investor == address(0)) revert InvalidConfig();
+        uint256 slot = _investorSlot[investor];
+        if (allowed == (slot != 0)) return;
+        if (allowed) {
+            _investors.push(investor);
+            _investorSlot[investor] = _investors.length;
+        } else {
+            address last = _investors[_investors.length - 1];
+            _investors[slot - 1] = last;
+            _investorSlot[last] = slot;
+            _investors.pop();
+            delete _investorSlot[investor];
+        }
+        emit InvestorSet(investor, allowed);
+    }
 
     function _allow(address token) private {
         if (token == address(0)) revert InvalidConfig();

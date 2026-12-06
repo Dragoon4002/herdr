@@ -86,7 +86,7 @@ func (e *fakeExec) Call(context.Context, string, any) (json.RawMessage, error) {
 	if e.callErr != nil {
 		return nil, e.callErr
 	}
-	return json.RawMessage(`{"equity":"100"}`), nil
+	return json.RawMessage(`{"equity":"100","mode":"paper","limits":{"per_trade_usd":"20"}}`), nil
 }
 
 type fakeDecisions struct {

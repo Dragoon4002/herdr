@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { isAddress, type Address } from "viem";
 import { ArrowLeft } from "lucide-react";
+import { SINGLE_FUND } from "@/config/chain";
 import { useFund } from "@/hooks/queries";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorNote } from "@/components/states";
@@ -11,7 +12,6 @@ import { FundTitle, Identity, KeyStats, PriceCard } from "./fund-header";
 import { Holdings } from "./holdings";
 import { LiveMarks } from "./live-marks";
 import { DecisionFeed } from "./decision-feed";
-import { PriceLog } from "./price-log";
 import { Mandate } from "./mandate";
 import { InvestPanel } from "./invest-panel";
 
@@ -51,7 +51,8 @@ function NotFound({ message }: { message: string }) {
 }
 
 export function FundView() {
-  const raw = useSearchParams().get("address") ?? "";
+  const param = useSearchParams().get("address") ?? "";
+  const raw = SINGLE_FUND ?? param;
   const address = isAddress(raw) ? (raw as Address) : undefined;
   const { data: fund, isPending, error, refetch } = useFund(address);
   if (!address) return <NotFound message="This link doesn't include a valid fund address. Pick a fund from the list instead." />;
@@ -65,17 +66,14 @@ export function FundView() {
     <div className={PAGE}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
         <section aria-labelledby="fund-name" className="min-w-0 space-y-4">
-          <BackLink />
+          {!SINGLE_FUND && <BackLink />}
           <FundTitle fund={fund} />
           <PriceCard fund={fund} />
           <KeyStats fund={fund} />
           <Holdings fund={fund} />
           <LiveMarks fund={fund} />
           <DecisionFeed topic={fund.decisionsTopic} />
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Mandate fund={fund} />
-            <PriceLog />
-          </div>
+          <Mandate fund={fund} />
           <Identity fund={fund} />
         </section>
         <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start" aria-label="Invest">

@@ -11,11 +11,14 @@ import type { DecisionSummary, HToken } from "@/lib/api/types";
 import { committeeRuns, isActive, runFor, settle } from "@/lib/committee";
 import { messagesOf, transcriptOf } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
+import { ForecastChart } from "@/components/forecast/forecast-chart";
 import { AgentChat } from "./agent-chat";
 import { DecisionOutcome } from "./live-committee";
 
 const CASH = "hUSDC";
 const SESSION_LIMIT = 20;
+// A run publishes its first step within seconds; silence this long means it never started (e.g. a backend restart).
+const START_TIMEOUT_MS = 45_000;
 const tradeKind = (t: HToken) => (t.kind === "crypto" ? "crypto" : "stock");
 const timeOf = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -108,6 +111,7 @@ function Conversation({ id }: { id: number }) {
     return (
       <div className="space-y-8">
         <AgentChat messages={transcriptOf(decision.data)} />
+        {decision.data.forecast && <ForecastChart asset={decision.data.verdict.asset} forecast={decision.data.forecast} />}
         {decision.data.state === "failed" ? <p className="text-sm text-bear">The committee stopped before a verdict.</p> : <DecisionOutcome decisionId={id} />}
       </div>
     );
@@ -121,16 +125,17 @@ export function CommitteeRoom() {
   const sessions = (useDecisions().data ?? []).slice(0, SESSION_LIMIT);
   const now = useNow(5_000);
   const [picked, setPicked] = useState<number>();
-  const [waitingFor, setWaitingFor] = useState<{ asset: string; after: number }>();
+  const [waitingFor, setWaitingFor] = useState<{ asset: string; after: number; at: number }>();
 
   const runs = committeeRuns(events.data ?? []);
   const running = new Set(runs.filter((r) => isActive(r, now)).map((r) => r.decisionId));
   const started = waitingFor && runs.find((r) => r.asset === waitingFor.asset && r.decisionId > waitingFor.after);
+  const stalled = !!waitingFor && !started && now - waitingFor.at > START_TIMEOUT_MS;
   const current = picked ?? started?.decisionId ?? (waitingFor ? undefined : sessions[0]?.id);
 
   const onConvened = (assets: string[]) => {
     setPicked(undefined);
-    setWaitingFor({ asset: assets[0], after: Math.max(0, ...runs.map((r) => r.decisionId), ...sessions.map((s) => s.id)) });
+    setWaitingFor({ asset: assets[0], at: Date.now(), after: Math.max(0, ...runs.map((r) => r.decisionId), ...sessions.map((s) => s.id)) });
   };
 
   return (
@@ -146,7 +151,18 @@ export function CommitteeRoom() {
           <SessionList sessions={sessions} current={current} running={running} onSelect={setPicked} />
         </aside>
         <section aria-live="polite" className="min-w-0">
-          {current ? <Conversation key={current} id={current} /> : <p className="py-10 text-center text-muted-foreground">The committee is sitting down…</p>}
+          {current ? (
+            <Conversation key={current} id={current} />
+          ) : stalled ? (
+            <div className="space-y-3 py-10 text-center">
+              <p className="text-bear">The {waitingFor?.asset} committee never started. The backend may have restarted.</p>
+              <button type="button" onClick={() => setWaitingFor(undefined)} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+                Dismiss and convene again
+              </button>
+            </div>
+          ) : (
+            <p className="py-10 text-center text-muted-foreground">The committee is sitting down…</p>
+          )}
         </section>
       </div>
     </div>

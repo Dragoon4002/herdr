@@ -21,7 +21,19 @@ import { BacktestReport } from "./backtest-report";
 import { SpecPreview } from "./spec-preview";
 
 const EXAMPLE = "Buy HBAR when RSI drops under 30 and price is still above the 50-hour EMA. Sell when RSI passes 65, with a 3% stop.";
-const PYTHON_TEMPLATE = "def on_bar(ctx):\n    if ctx.rsi(14) < 30:\n        ctx.buy('HBAR', risk_pct=1)\n";
+// on_bar gets a pandas frame of closed bars (columns ts,o,h,l,c,v) and returns one signal per bar.
+const PYTHON_TEMPLATE = `def on_bar(history):
+    delta = history["c"].diff()
+    gain = delta.clip(lower=0).rolling(14).mean()
+    loss = (-delta.clip(upper=0)).rolling(14).mean()
+    rsi = (100 - 100 / (1 + gain / loss)).iloc[-1]
+    if rsi < 30:
+        return {"signal": "buy", "stop": 5, "reason": "RSI under 30"}
+    if rsi > 70:
+        return {"signal": "sell", "reason": "RSI over 70"}
+    return {"signal": "hold"}
+`;
+const PYTHON_META = JSON.stringify({ assets: ["hHBAR"], venue: "saucerswap", timeframe: "1h", sizing: { type: "risk_pct", value: 1 } }, null, 2);
 const DAY_MS = 86_400_000;
 const DEFAULT_LOOKBACK_DAYS = 90;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -31,8 +43,9 @@ function EnglishTab({ onDraft }: { onDraft: (d: StrategyDraft) => void }) {
   const [text, setText] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    draft.mutate(text, { onSuccess: onDraft });
+    draft.mutate(text, { onSuccess: (res) => res.valid && onDraft(res.draft) });
   };
+  const rejected = draft.data && !draft.data.valid ? draft.data : undefined;
   return (
     <form onSubmit={submit} className="space-y-3">
       <Label htmlFor="strategy-english">Describe the strategy</Label>
@@ -47,25 +60,39 @@ function EnglishTab({ onDraft }: { onDraft: (d: StrategyDraft) => void }) {
         </button>
       </div>
       {draft.isError && <FieldError id="draft-error">{errorMessage(draft.error)}</FieldError>}
+      {rejected && (
+        <div className="space-y-2">
+          <p className="text-sm text-bear">These rules don&apos;t validate yet. Rephrase and try again.</p>
+          <Errors errors={rejected.errors} />
+          <pre className="max-h-60 overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs">{JSON.stringify(rejected.draft.spec, null, 2)}</pre>
+        </div>
+      )}
     </form>
   );
 }
 
 function CodeTab({ kind, onDraft }: { kind: "spec" | "python"; onDraft: (d: StrategyDraft) => void }) {
   const [text, setText] = useState(kind === "python" ? PYTHON_TEMPLATE : "");
+  const [meta, setMeta] = useState(PYTHON_META);
   const [error, setError] = useState<string | null>(null);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (kind === "python") return onDraft({ kind, source: text });
-    const parsed = parseSpecJson(text);
-    if (parsed.ok) onDraft({ kind, spec: parsed.spec });
-    else setError(parsed.error);
+    const parsed = parseSpecJson(kind === "python" ? meta : text);
+    if (!parsed.ok) return setError(parsed.error);
+    setError(null);
+    onDraft(kind === "python" ? { kind, spec: parsed.spec, source: text } : { kind, spec: parsed.spec });
   };
   const id = `strategy-${kind}`;
   return (
     <form onSubmit={submit} className="space-y-3">
       <Label htmlFor={id}>{kind === "python" ? "Python source (runs sandboxed)" : "Strategy spec JSON"}</Label>
-      <Textarea id={id} rows={10} spellCheck={false} className="font-mono text-sm" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={!!error} />
+      <Textarea id={id} rows={10} spellCheck={false} className="font-mono text-sm" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={kind === "spec" && !!error} />
+      {kind === "python" && (
+        <>
+          <Label htmlFor="strategy-python-meta">Assets, venue, timeframe and sizing (JSON)</Label>
+          <Textarea id="strategy-python-meta" rows={6} spellCheck={false} className="font-mono text-sm" value={meta} onChange={(e) => setMeta(e.target.value)} aria-invalid={!!error} />
+        </>
+      )}
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
       <Button type="submit" variant="outline" className="h-10" disabled={!text.trim()}>
         Use this
@@ -100,7 +127,8 @@ function BacktestStep({ draft }: { draft: StrategyDraft }) {
   const start = async (e: FormEvent) => {
     e.preventDefault();
     const result = await validate.mutateAsync(draft);
-    if (result.valid) run.mutate({ strategy: draft, from, to });
+    // The API takes RFC 3339 instants; the date inputs give calendar days.
+    if (result.valid) run.mutate({ strategy: draft, from: `${from}T00:00:00Z`, to: `${to}T23:59:59Z` });
   };
 
   const save = () =>
