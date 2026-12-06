@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ExternalLink } from "lucide-react";
+import { CheckCircle2, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { QueryState } from "@/components/herd/query-state";
 import { FieldError } from "@/components/onboarding/step-frame";
@@ -30,6 +30,7 @@ const describeError = (e: unknown) => (e instanceof ApiError && ERROR_COPY[e.cod
 function RpcForm({ current }: { current: NetworkSettings["hedera_rpc"] }) {
   const save = useSaveNetworkSettings();
   const [url, setUrl] = useState("");
+  const [revealed, setRevealed] = useState(false);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate({ hedera_rpc_url: url.trim() }, { onSuccess: () => setUrl("") });
@@ -41,18 +42,32 @@ function RpcForm({ current }: { current: NetworkSettings["hedera_rpc"] }) {
         Now using <span className="font-mono text-foreground">{current.url_masked}</span> ({SOURCE_LABEL[current.source]}).
       </p>
       <div className="flex flex-wrap gap-2">
-        <Input
-          id="hedera-rpc"
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          placeholder="https://mainnet.hedera.validationcloud.io/v1/…"
-          className="h-10 min-w-0 flex-1 basis-72 font-mono text-sm"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          aria-invalid={save.isError}
-          aria-describedby="hedera-rpc-hint"
-        />
+        <div className="relative min-w-0 flex-1 basis-72">
+          <Input
+            id="hedera-rpc"
+            type={revealed ? "text" : "password"}
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://mainnet.hedera.validationcloud.io/v1/…"
+            className="h-10 pr-10 font-mono text-sm"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            aria-invalid={save.isError}
+            aria-describedby="hedera-rpc-hint"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="absolute top-1/2 right-1 size-8 -translate-y-1/2"
+            aria-label={revealed ? "Hide RPC URL" : "Show RPC URL"}
+            aria-pressed={revealed}
+            onClick={() => setRevealed((r) => !r)}
+          >
+            {revealed ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          </Button>
+        </div>
         <Button type="submit" variant="outline" className="h-10" disabled={save.isPending}>
           {save.isPending ? "Testing…" : url.trim() ? "Test and save" : "Use public RPC"}
         </Button>

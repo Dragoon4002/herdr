@@ -31,4 +31,14 @@ describe("ConnectionsForm", () => {
     await vi.waitFor(() => expect(db.network.sodax_key_set).toBe(true));
     expect(await screen.findByText(/A key is saved/)).toBeInTheDocument();
   });
+
+  it("masks the RPC URL until revealed", async () => {
+    const { user } = renderWithClient(<ConnectionsForm />);
+    const input = await screen.findByLabelText("Hedera RPC URL");
+    expect(input).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show RPC URL" }));
+    expect(input).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide RPC URL" }));
+    expect(input).toHaveAttribute("type", "password");
+  });
 });
