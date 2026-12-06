@@ -19,6 +19,7 @@ const (
 	Cooldown            Code = "cooldown"
 	PairUnsupported     Code = "pair_unsupported"
 	StalePrice          Code = "stale_price"
+	QuoteUnavailable    Code = "quote_unavailable"
 	InsufficientBalance Code = "insufficient_balance"
 	PerTradeCap         Code = "per_trade_cap"
 	DailyCap            Code = "daily_cap"
@@ -98,6 +99,7 @@ var checks = []rule{
 	{Cooldown, checkCooldown},
 	{PairUnsupported, checkPair},
 	{StalePrice, checkFreshness},
+	{QuoteUnavailable, checkQuote},
 	{InsufficientBalance, checkBalance},
 	{PerTradeCap, checkPerTrade},
 	{DailyCap, checkDaily},

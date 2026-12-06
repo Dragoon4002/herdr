@@ -85,6 +85,7 @@ func TestEachCheckFails(t *testing.T) {
 		{"pair unsupported", func(in *Input) { in.PairSupported = false }, PairUnsupported},
 		{"stale out", func(in *Input) { in.Prices["HBAR"] = Price{Px: in.Prices["HBAR"].Px, Stale: true} }, StalePrice},
 		{"missing price", func(in *Input) { delete(in.Prices, "HBAR") }, StalePrice},
+		{"live needs quote", func(in *Input) { in.Mode = trade.Live }, QuoteUnavailable},
 		{"insufficient", func(in *Input) { in.Portfolio.Holdings["USDC"] = units("9999999", 6) }, InsufficientBalance},
 		{"per trade", func(in *Input) { in.Action.Amount = "20000001" }, PerTradeCap},
 		{"daily", func(in *Input) { in.Portfolio.SpentToday = trade.USD("45") }, DailyCap},

@@ -61,6 +61,14 @@ func checkFreshness(e *eval) string {
 	return ""
 }
 
+// Live market orders need a venue quote to set minOut; without one we refuse rather than trade blind.
+func checkQuote(e *eval) string {
+	if e.Mode == trade.Live && !e.Action.IsLimit() && e.QuoteOut == nil {
+		return fail("no %s quote for %s→%s", e.Action.Venue, e.Action.AssetIn, e.Action.AssetOut)
+	}
+	return ""
+}
+
 func checkBalance(e *eval) string {
 	held, ok := e.Portfolio.Holdings[e.Action.AssetIn]
 	if !ok || held.Decimals() != e.Action.Decimals || held.Cmp(e.Action.AmountIn()) < 0 {

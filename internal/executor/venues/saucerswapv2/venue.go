@@ -24,8 +24,9 @@ var (
 	QUOTER    = common.HexToAddress(mustEntity("0.0.3949424"))
 	FEE_TIERS = []uint32{500, 1500, 3000, 10000}
 
-	ErrNoRoute      = errors.New("saucerswapv2: no pool route")
-	ErrUnknownToken = errors.New("saucerswapv2: unknown token")
+	// Covers both missing pools and an RPC that refuses quoter calls (Hashio blacklists QuoterV2): never swap without minOut.
+	ErrQuoteUnavailable = errors.New("saucerswapv2: quote_unavailable")
+	ErrUnknownToken     = errors.New("saucerswapv2: unknown token")
 )
 
 type Associator interface {
@@ -70,15 +71,20 @@ func (v *Venue) Quote(ctx context.Context, in, out string, amountIn *big.Int) (Q
 		return Quote{}, err
 	}
 	best := Quote{AmountOut: new(big.Int)}
+	var lastErr error
 	for _, fee := range FEE_TIERS {
 		path := encodePath(tokenIn, fee, tokenOut)
 		amount, err := v.quotePath(ctx, path, amountIn)
-		if err == nil && amount.Cmp(best.AmountOut) > 0 {
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if amount.Cmp(best.AmountOut) > 0 {
 			best = Quote{AmountOut: amount, Fee: fee, Path: path}
 		}
 	}
 	if best.Path == nil {
-		return Quote{}, fmt.Errorf("%w: %s→%s", ErrNoRoute, in, out)
+		return Quote{}, fmt.Errorf("%w: %s→%s: %v", ErrQuoteUnavailable, in, out, lastErr)
 	}
 	return best, nil
 }

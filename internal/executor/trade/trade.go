@@ -148,6 +148,8 @@ func validPrice(name, value string) error {
 	return nil
 }
 
+func (a Action) IsStockType() bool { return a.Type == StockSwap || a.Type == StockLimit }
+
 func (a Action) IsLimit() bool { return a.Type == LimitPlace || a.Type == StockLimit }
 
 func (a Action) Side() string {

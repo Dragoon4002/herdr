@@ -187,7 +187,7 @@ func TestSwapAbortsWhenPreflightReverts(t *testing.T) {
 	v, f, _ := setup(t)
 	f.allowance = big.NewInt(1 << 40)
 	f.quotes = map[uint32]*big.Int{}
-	if _, err := v.Swap(context.Background(), "USDC", "SAUCE", big.NewInt(10), 100); !errors.Is(err, ErrNoRoute) {
+	if _, err := v.Swap(context.Background(), "USDC", "SAUCE", big.NewInt(10), 100); !errors.Is(err, ErrQuoteUnavailable) {
 		t.Fatalf("err %v", err)
 	}
 	if len(f.sent) != 0 {

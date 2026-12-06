@@ -1,0 +1,199 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/snehendu098/herdr/internal/events"
+	"github.com/snehendu098/herdr/internal/executor/approvals"
+	"github.com/snehendu098/herdr/internal/executor/audit"
+	"github.com/snehendu098/herdr/internal/executor/ledger"
+	"github.com/snehendu098/herdr/internal/executor/limitorders"
+	"github.com/snehendu098/herdr/internal/executor/policy"
+	"github.com/snehendu098/herdr/internal/executor/riskgate"
+	"github.com/snehendu098/herdr/internal/executor/trade"
+	"github.com/snehendu098/herdr/internal/money"
+)
+
+const (
+	ResultExecuted        = "executed"
+	ResultPendingApproval = "pending_approval"
+	ResultDenied          = "denied"
+	AUDIT_TIMEOUT         = 30 * time.Second
+)
+
+var ErrLiveUnavailable = errors.New("engine: live trading unavailable (wallet locked or not set up)")
+
+type LiveExecutor interface {
+	Ready(ctx context.Context) error
+	Balances(ctx context.Context) (map[string]money.Amount, error)
+	Execute(ctx context.Context, order ledger.Order, slippageBps int64, pxOut string) error
+}
+
+type Config struct {
+	PriceVenues  []string
+	OracleVenues []string
+}
+
+type Engine struct {
+	DB     *pgxpool.Pool
+	Prices PriceSource
+	Quotes Quoter
+	Live   LiveExecutor
+	Audit  *audit.Log
+	Cfg    Config
+	Now    func() time.Time
+	// Proposals are serialised so two concurrent trades cannot both pass the daily cap or balance check.
+	mu sync.Mutex
+}
+
+type ProposeResult struct {
+	Result     string          `json:"result"`
+	OrderID    *int64          `json:"order_id,omitempty"`
+	ApprovalID *int64          `json:"approval_id,omitempty"`
+	Risk       riskgate.Result `json:"risk"`
+}
+
+func (e *Engine) Propose(ctx context.Context, a trade.Action) (ProposeResult, error) {
+	if err := a.Validate(); err != nil {
+		return ProposeResult{}, err
+	}
+	switch a.Type {
+	case trade.LimitCancel:
+		return e.cancel(ctx, *a.OrderID)
+	case trade.LimitMove:
+		return e.move(ctx, a)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.decide(ctx, a, false)
+}
+
+// Re-runs the full gate at execution time: prices and limits may have moved since the request.
+func (e *Engine) DecideApproval(ctx context.Context, id int64, approve bool) (approvals.Approval, *ProposeResult, error) {
+	approval, err := approvals.Decide(ctx, e.DB, id, approve, e.Now())
+	if err != nil || approval.Status != approvals.StatusApproved {
+		return approval, nil, err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	result, err := e.decide(ctx, approval.Action, true)
+	return approval, &result, err
+}
+
+func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (ProposeResult, error) {
+	snap, err := e.snapshot(ctx, a, approved)
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	risk := riskgate.Evaluate(snap.input)
+	cause, err := e.cause(ctx, a)
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	defer e.auditAsync(a, snap.mode, risk)
+	switch {
+	case !risk.Passed:
+		return e.deny(ctx, a, snap, risk, cause)
+	case risk.NeedsApproval:
+		return e.requestApproval(ctx, a, snap, risk, cause)
+	}
+	return e.execute(ctx, a, snap, risk, cause)
+}
+
+func (e *Engine) cause(ctx context.Context, a trade.Action) (*events.Event, error) {
+	if a.CauseEventID == nil {
+		return nil, nil
+	}
+	ev := events.Event{ID: *a.CauseEventID}
+	err := e.DB.QueryRow(ctx, `SELECT depth FROM shared.events WHERE id = $1`, ev.ID).Scan(&ev.Depth)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("%w: unknown cause_event_id %d", trade.ErrInvalidAction, ev.ID)
+	}
+	return &ev, err
+}
+
+func (e *Engine) deny(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, cause *events.Event) (ProposeResult, error) {
+	var order ledger.Order
+	err := pgx.BeginFunc(ctx, e.DB, func(tx pgx.Tx) error {
+		var err error
+		if order, err = ledger.CreateOrder(ctx, tx, a, snap.mode, ledger.StatusDenied); err != nil {
+			return err
+		}
+		if risk.FailedCheck != riskgate.DrawdownKill {
+			return nil
+		}
+		return e.killSwitch(ctx, tx, snap, risk, cause)
+	})
+	return ProposeResult{Result: ResultDenied, OrderID: &order.ID, Risk: risk}, err
+}
+
+func (e *Engine) killSwitch(ctx context.Context, tx pgx.Tx, snap snapshot, risk riskgate.Result, cause *events.Event) error {
+	if err := policy.SetPausedTx(ctx, tx, true, "risk_gate"); err != nil {
+		return err
+	}
+	draft := events.Draft{Source: policy.SOURCE, Type: events.RiskBreach, Severity: events.Critical, Payload: map[string]any{
+		"check": risk.FailedCheck, "reason": risk.Reason, "mode": snap.mode, "action": "paused"}}
+	if cause != nil {
+		draft = draft.CausedBy(*cause)
+	}
+	_, err := events.Publish(ctx, tx, draft)
+	return err
+}
+
+func (e *Engine) requestApproval(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, cause *events.Event) (ProposeResult, error) {
+	var approval approvals.Approval
+	err := pgx.BeginFunc(ctx, e.DB, func(tx pgx.Tx) error {
+		var err error
+		approval, err = approvals.Create(ctx, tx, a, e.Now().Add(snap.limits.ApprovalTTL), cause)
+		return err
+	})
+	return ProposeResult{Result: ResultPendingApproval, ApprovalID: &approval.ID, Risk: risk}, err
+}
+
+func (e *Engine) cancel(ctx context.Context, orderID int64) (ProposeResult, error) {
+	order, err := limitorders.Cancel(ctx, e.DB, orderID)
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	return ProposeResult{Result: ResultExecuted, OrderID: &order.ID, Risk: riskgate.Result{Passed: true}}, nil
+}
+
+func (e *Engine) move(ctx context.Context, a trade.Action) (ProposeResult, error) {
+	lim, err := policy.LoadLimits(ctx, e.DB)
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	res, err := limitorders.Move(ctx, e.DB, *a.OrderID, a.Price, lim)
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	if res.Cancelled {
+		return ProposeResult{Result: ResultDenied, OrderID: &res.Order.ID,
+			Risk: riskgate.Result{FailedCheck: "chase_limit", Reason: res.Reason}}, nil
+	}
+	return ProposeResult{Result: ResultExecuted, OrderID: &res.Order.ID, Risk: riskgate.Result{Passed: true}}, nil
+}
+
+// HCS writes cost HBAR and need an unlocked wallet; a failure never blocks trading.
+func (e *Engine) auditAsync(a trade.Action, mode trade.Mode, risk riskgate.Result) {
+	if e.Audit == nil {
+		return
+	}
+	rec := audit.Record{TS: e.Now().UTC(), Mode: mode, DecisionID: a.DecisionID, Trigger: a.Source,
+		InputsHash: audit.HashInputs(a), RiskResult: risk, Action: a}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), AUDIT_TIMEOUT)
+		defer cancel()
+		if _, err := e.Audit.Write(ctx, rec); err != nil {
+			slog.Debug("engine: audit skipped", "err", err)
+		}
+	}()
+}
