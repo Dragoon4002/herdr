@@ -60,7 +60,7 @@ func liveEngine(t *testing.T) (*engine.Engine, *fundtest.Chain, *fundtest.Sync, 
 	desk, chain, syncer := fundtest.NewDesk(pool)
 	prices := fundlive.Prices{Next: fundtest.StalePrices{}, Desk: desk}
 	e := &engine.Engine{DB: pool, Prices: prices, Quotes: fundlive.Quotes{Prices: prices, Desk: desk}, Live: desk, Now: time.Now,
-		Cfg: engine.Config{OracleVenues: []string{"pyth"}, ForceVenue: trade.VenueHerdr, FundAssets: desk.Tokens.Symbols()}}
+		Cfg: engine.Config{OracleVenues: []string{"pyth"}, FundAssets: desk.Tokens.Symbols()}}
 	return e, chain, syncer, pool
 }
 

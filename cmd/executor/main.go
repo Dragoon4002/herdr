@@ -14,12 +14,14 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/approvals"
 	"github.com/snehendu098/herdr/internal/executor/audit"
 	"github.com/snehendu098/herdr/internal/executor/engine"
+	"github.com/snehendu098/herdr/internal/executor/fundlive"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/limitorders"
 	"github.com/snehendu098/herdr/internal/executor/paper"
 	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/executor/wallet"
+	"github.com/snehendu098/herdr/internal/fund"
 	"github.com/snehendu098/herdr/internal/hedera"
 	"github.com/snehendu098/herdr/internal/service"
 	"github.com/snehendu098/herdr/internal/settings"
@@ -37,6 +39,8 @@ type envConfig struct {
 	mcpToken, mcpAddr, paperBalance string
 	priceVenues, oracleVenues       []string
 	settleTimeout                   time.Duration
+	network                         settings.Network
+	deployments, operatorKey        string
 }
 
 func main() {
@@ -47,8 +51,12 @@ func main() {
 }
 
 func load(env *config.Env) envConfig {
+	network := settings.ParseNetwork(env.String(settings.NETWORK_ENV, string(settings.Testnet)))
 	return envConfig{
-		mirrorURL:     env.String("MIRROR_NODE_URL", hedera.DEFAULT_MIRROR_URL),
+		network:       network,
+		deployments:   env.String("HERDR_DEPLOYMENTS", fund.DEFAULT_DEPLOYMENTS),
+		operatorKey:   env.String("HEDERA_TESTNET_OPERATOR_KEY", ""),
+		mirrorURL:     env.String("MIRROR_NODE_URL", network.MirrorURL()),
 		sodaxURL:      env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL),
 		marketURL:     env.String("MARKET_DATA_URL", "http://marketdata:8082"),
 		mcpToken:      service.MCPToken(env),
@@ -100,7 +108,55 @@ func build(ctx context.Context, cfg envConfig, deps service.Deps) (api.Core, err
 		Quotes: quoter, StockMarketOpen: quoter.StockMarketOpen, Live: live,
 		Audit: &audit.Log{DB: deps.DB, Publisher: live.AuditPublisher},
 		Cfg:   engine.Config{PriceVenues: cfg.priceVenues, OracleVenues: cfg.oracleVenues}, Now: time.Now, SODAXKey: sodaxKey}
-	return api.Core{Engine: eng, Wallet: w, Live: live, Settings: deps.Settings, SodaxBase: sodaxBase}, nil
+	core := api.Core{Engine: eng, Wallet: w, Live: live, Settings: deps.Settings, SodaxBase: sodaxBase}
+	if cfg.network != settings.Testnet {
+		return core, nil
+	}
+	desk, err := buildDesk(ctx, cfg, deps, client)
+	if err != nil || desk == nil {
+		return core, err
+	}
+	routeThroughVault(eng, desk)
+	core.Fund = desk
+	return core, nil
+}
+
+// Testnet live trades never touch the mainnet wallet: the AI desk trades the fund vault instead.
+func routeThroughVault(eng *engine.Engine, desk *fundlive.Desk) {
+	prices := fundlive.Prices{Next: eng.Prices, Desk: desk}
+	eng.Prices = prices
+	eng.Quotes = fundlive.Quotes{Next: eng.Quotes, Prices: prices, Desk: desk}
+	eng.Live = desk
+	eng.Cfg.FundAssets = desk.Tokens.Symbols()
+}
+
+func buildDesk(ctx context.Context, cfg envConfig, deps service.Deps, client *http.Client) (*fundlive.Desk, error) {
+	if cfg.operatorKey == "" {
+		slog.Warn("executor: HEDERA_TESTNET_OPERATOR_KEY unset; fund desk disabled")
+		return nil, nil
+	}
+	dep, found, err := fund.LoadDeployments(cfg.deployments)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		slog.Warn("executor: deployments file missing; using zero-address fixture", "path", cfg.deployments)
+	}
+	rpc, err := deps.Settings.HederaRPC(ctx)
+	if err != nil {
+		return nil, err
+	}
+	backend, err := hedera.Dial(ctx, rpc.Value)
+	if err != nil {
+		return nil, err
+	}
+	chain, err := fund.New(backend, cfg.operatorKey, dep)
+	if err != nil {
+		return nil, err
+	}
+	return &fundlive.Desk{Chain: chain, Tokens: dep, DB: deps.DB, Setting: deps.Settings, Identity: fundlive.NoIdentity{},
+		HCS: fundlive.NoHCS{}, Sync: fundlive.MarketSync{BaseURL: cfg.marketURL, HTTP: client}, Network: cfg.network,
+		Now: time.Now, Background: ctx}, nil
 }
 
 func valueOf(read func(context.Context) (settings.Value, error)) func(context.Context) (string, error) {
@@ -117,6 +173,9 @@ func startBackground(ctx context.Context, cfg envConfig, deps service.Deps, core
 		go serveMCP(ctx, cfg.mcpAddr, core.MCPHandler(cfg.mcpToken))
 	}
 	go approvals.RunExpiry(ctx, deps.DB)
+	if core.Fund != nil {
+		go core.Fund.RunSettleLoop(ctx, fundlive.SETTLE_EVERY)
+	}
 	go runLoops(ctx, deps, core, cfg.priceVenues)
 }
 
