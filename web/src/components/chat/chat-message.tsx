@@ -1,0 +1,93 @@
+"use client";
+
+import { AlertTriangle, Check, Loader2, Wrench, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import type { ChatTurn } from "@/hooks/use-chat";
+import type { ToolCall } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
+import { ExecuteDecision } from "@/components/trade/execute-decision";
+import { ProposalCard } from "./proposal-card";
+import { VerdictCard } from "./verdict-card";
+
+const TOOL_ICON = { running: Loader2, done: Check, error: X };
+
+function ToolChip({ tool }: { tool: ToolCall }) {
+  const Icon = TOOL_ICON[tool.status];
+  const arg = tool.args ? Object.values(tool.args)[0] : undefined;
+  return (
+    <motion.li
+      layout
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="inline-flex items-center gap-1.5 rounded-full border bg-raised px-2.5 py-1 text-xs"
+    >
+      <Wrench aria-hidden className="size-3 text-muted-foreground" />
+      <span className="font-mono">{tool.name}</span>
+      {arg !== undefined && <span className="text-muted-foreground">{String(arg)}</span>}
+      <Icon aria-label={tool.status} className={cn("size-3", tool.status === "running" && "animate-spin", tool.status === "done" ? "text-bull" : tool.status === "error" && "text-bear")} />
+    </motion.li>
+  );
+}
+
+function Thinking() {
+  return (
+    <span role="status" className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+      <span aria-hidden className="flex gap-1">
+        {[0, 1, 2].map((i) => (
+          <motion.span
+            key={i}
+            className="size-1.5 rounded-full bg-brass"
+            animate={{ y: [0, -4, 0] }}
+            transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.12 }}
+          />
+        ))}
+      </span>
+      The herd is working
+    </span>
+  );
+}
+
+export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: boolean }) {
+  if (turn.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-raised px-4 py-2.5 break-words whitespace-pre-wrap">{turn.text}</p>
+      </div>
+    );
+  }
+  const empty = !turn.text && !turn.tools.length && !turn.error;
+  return (
+    <div className="space-y-3">
+      {turn.tools.length > 0 && (
+        <ul aria-label="Tools used" className="flex flex-wrap gap-1.5">
+          <AnimatePresence>
+            {turn.tools.map((t) => (
+              <ToolChip key={t.id} tool={t} />
+            ))}
+          </AnimatePresence>
+        </ul>
+      )}
+      {streaming && empty && <Thinking />}
+      {turn.text && (
+        <p className="max-w-[68ch] leading-relaxed whitespace-pre-wrap">
+          {turn.text}
+          {streaming && !turn.verdict && !turn.proposal && <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse bg-brass" />}
+        </p>
+      )}
+      {turn.verdict && <VerdictCard verdict={turn.verdict} />}
+      {turn.verdict && !turn.proposal && !streaming && turn.verdict.verdict !== "Hold" && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed px-4 py-3">
+          <p className="text-sm text-muted-foreground">Act on this verdict? The committee sized it; the risk gate still checks it.</p>
+          <ExecuteDecision decisionId={turn.verdict.decision_id} />
+        </div>
+      )}
+      {turn.proposal && <ProposalCard proposal={turn.proposal} />}
+      {turn.error && (
+        <p role="alert" className="flex items-start gap-2 rounded-lg border border-bear/40 bg-bear/5 px-3 py-2 text-sm">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-bear" />
+          {turn.error}
+        </p>
+      )}
+    </div>
+  );
+}

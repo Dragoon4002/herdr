@@ -1,0 +1,362 @@
+import type {
+  AgentToken,
+  Approval,
+  Candle,
+  Decision,
+  DecisionSummary,
+  HerdrEvent,
+  Limits,
+  LlmConnection,
+  NewsItem,
+  Order,
+  Portfolio,
+  SodaxToken,
+  Strategy,
+  Verdict,
+} from "@/lib/api/types";
+
+const HOUR = 3_600_000;
+export const NOW = Date.now();
+const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
+
+const token = (
+  symbol: string,
+  name: string,
+  kind: SodaxToken["kind"],
+  token_id: string,
+  decimals: number,
+): SodaxToken => ({
+  symbol,
+  name,
+  kind,
+  token_id,
+  evm_address: `0x${token_id.split(".")[2].padStart(40, "0")}`,
+  decimals,
+  tradable_quotes: symbol === "USDC" ? ["HBAR"] : symbol === "HBAR" ? ["USDC"] : ["USDC", "HBAR"],
+});
+
+export const TOKENS: SodaxToken[] = [
+  token("HBAR", "Hedera", "native", "0.0.0", 8),
+  token("SAUCE", "SaucerSwap", "crypto", "0.0.731861", 6),
+  token("WBTC", "Wrapped Bitcoin", "crypto", "0.0.1055483", 8),
+  token("WETH", "Wrapped Ether", "crypto", "0.0.541564", 8),
+  token("HBARX", "Stader HBARX", "crypto", "0.0.834116", 8),
+  token("PACK", "HashPack", "crypto", "0.0.4794920", 6),
+  token("USDC", "USD Coin", "stable", "0.0.456858", 6),
+  token("USDT", "Tether USD", "stable", "0.0.1055472", 6),
+  token("NVDA", "NVIDIA", "stock", "0.0.9100101", 8),
+  token("AAPL", "Apple", "stock", "0.0.9100102", 8),
+  token("TSLA", "Tesla", "stock", "0.0.9100103", 8),
+  token("SPY", "S&P 500 ETF", "stock", "0.0.9100104", 8),
+  token("QQQ", "Nasdaq 100 ETF", "stock", "0.0.9100105", 8),
+  token("MSFT", "Microsoft", "stock", "0.0.9100106", 8),
+  token("AMZN", "Amazon", "stock", "0.0.9100107", 8),
+  token("META", "Meta Platforms", "stock", "0.0.9100108", 8),
+  token("COIN", "Coinbase", "stock", "0.0.9100109", 8),
+];
+
+export const PRICES: Record<string, number> = {
+  HBAR: 0.2814,
+  SAUCE: 0.0612,
+  WBTC: 98_412.5,
+  WETH: 3_712.4,
+  HBARX: 0.3712,
+  PACK: 0.0418,
+  USDC: 1,
+  USDT: 1.0002,
+  NVDA: 184.62,
+  AAPL: 241.18,
+  TSLA: 402.77,
+  SPY: 611.3,
+  QQQ: 528.9,
+  MSFT: 468.21,
+  AMZN: 226.4,
+  META: 682.15,
+  COIN: 312.6,
+  BTC: 98_455.1,
+  ETH: 3_714.8,
+};
+
+export const STOCK_SYMBOLS = TOKENS.filter((t) => t.kind === "stock").map((t) => t.symbol);
+
+function seeded(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return s / 2147483647;
+  };
+}
+
+export function makeCandles(asset: string, count = 240): Candle[] {
+  const rand = seeded([...asset].reduce((a, c) => a + c.charCodeAt(0) * 31, 7));
+  const end = PRICES[asset] ?? 1;
+  const vol = 0.012;
+  const closes: number[] = [end];
+  for (let i = 1; i < count; i++) closes.unshift(closes[0] * (1 - (rand() - 0.5) * 2 * vol - 0.0006));
+  return closes.map((c, i) => {
+    const o = i === 0 ? c * (1 + (rand() - 0.5) * vol) : closes[i - 1];
+    const h = Math.max(o, c) * (1 + rand() * vol * 0.6);
+    const l = Math.min(o, c) * (1 - rand() * vol * 0.6);
+    const fix = (n: number) => n.toPrecision(6);
+    return { ts: ago(count - 1 - i), o: fix(o), h: fix(h), l: fix(l), c: fix(c), v: String(Math.round(rand() * 900_000 + 50_000)) };
+  });
+}
+
+export const PORTFOLIO: Portfolio = {
+  mode: "paper",
+  equity: "9771.16",
+  cash: [
+    { asset: "USDC", amount: "6412330000", decimals: 6 },
+    { asset: "HBAR", amount: "42000000000", decimals: 8 },
+  ],
+  positions: [
+    { asset: "HBAR", qty: "520000000000", decimals: 8, avg_cost: "0.2650", px: "0.2814", pnl: "85.28" },
+    { asset: "NVDA", qty: "500000000", decimals: 8, avg_cost: "179.10", px: "184.62", pnl: "27.60" },
+    { asset: "SAUCE", qty: "4100000000", decimals: 6, avg_cost: "0.0655", px: "0.0612", pnl: "-17.63" },
+    { asset: "SPY", qty: "100000000", decimals: 8, avg_cost: "604.20", px: "611.30", pnl: "7.10" },
+  ],
+};
+
+const swap = (asset_in: string, asset_out: string, amount: string, decimals: number, venue: Order["action"]["venue"] = "saucerswap") => ({
+  type: (venue === "sodax" ? "stock_swap" : "swap") as Order["action"]["type"],
+  venue,
+  asset_in,
+  asset_out,
+  amount,
+  decimals,
+  source: "committee",
+});
+
+export const ORDERS: Order[] = [
+  {
+    id: "ord_7f3a",
+    mode: "paper",
+    status: "open",
+    action: { ...swap("USDC", "HBAR", "40000000", 6, "saucerswap_orderbook"), type: "limit_place", price: "0.2702" },
+    created_at: ago(3),
+  },
+  { id: "ord_7f2c", mode: "paper", status: "pending", action: swap("USDC", "AAPL", "25000000", 6, "sodax"), created_at: ago(0.2) },
+  { id: "ord_7e91", mode: "paper", status: "solved", action: swap("USDC", "NVDA", "20000000", 6, "sodax"), created_at: ago(5), filled_px: "183.95", tx_id: "0.0.4821337@1765020001.112" },
+  { id: "ord_7e10", mode: "paper", status: "filled", action: swap("USDC", "HBAR", "20000000", 6), created_at: ago(9), filled_px: "0.2741", tx_id: "0.0.4821337@1765005601.880" },
+  { id: "ord_7d55", mode: "paper", status: "failed", action: swap("HBAR", "SAUCE", "50000000000", 8), created_at: ago(26) },
+];
+
+export const APPROVALS: Approval[] = [
+  {
+    id: "apr_19",
+    decision_id: 41,
+    expires_at: new Date(NOW + 14 * 60_000).toISOString(),
+    reason: "NVDA cleared the committee with Overweight; size $250 is above your $20 approval threshold.",
+    action: { ...swap("USDC", "NVDA", "250000000", 6, "sodax"), decision_id: 41, stop: "171.80", target: "205.00" },
+    risk: {
+      passed: true,
+      checks: [
+        { name: "risk_per_trade", passed: true, detail: "0.7% of equity (max 1%)" },
+        { name: "max_position", passed: true, detail: "NVDA would be 11% (max 20%)" },
+        { name: "daily_cap", passed: true, detail: "$40 of $50 used" },
+        { name: "approval_threshold", passed: false, detail: "$250 > $20 needs you" },
+      ],
+    },
+  },
+];
+
+const LEGENDS = ["Buffett", "Munger", "Graham", "Lynch", "Druckenmiller"] as const;
+
+export const NVDA_VERDICT: Verdict = {
+  asset: "NVDA",
+  verdict: "Overweight",
+  confidence: 0.72,
+  p_up: 0.68,
+  stop: "171.80",
+  target: "205.00",
+  decision_id: 42,
+  bull_summary:
+    "Data-center revenue still compounding above 60% a year and Blackwell supply is loosening. Price reclaimed the 50-day average on rising volume.",
+  bear_summary:
+    "Valuation already prices in two more beats. Tokenized NVDA trades through the weekend while the oracle is frozen, so gap risk on Monday open is real.",
+  legends: [
+    { legend: "Buffett", signal: "neutral", confidence: 0.55, reasoning: "Wonderful business, but I would rather wait for a fairer price than chase this one." },
+    { legend: "Munger", signal: "bullish", confidence: 0.61, reasoning: "Dominant moat in accelerated computing; the incentives of its customers all point to more spend." },
+    { legend: "Graham", signal: "bearish", confidence: 0.7, reasoning: "Price is far above any conservative estimate of intrinsic value. No margin of safety." },
+    { legend: "Lynch", signal: "bullish", confidence: 0.74, reasoning: "Earnings growth still outruns the multiple. PEG near 1.1 for a category leader is fine." },
+    { legend: "Druckenmiller", signal: "bullish", confidence: 0.8, reasoning: "Liquidity is easing and leadership is narrow. Ride the strongest horse with a tight stop." },
+  ],
+};
+
+export const HBAR_VERDICT: Verdict = {
+  asset: "HBAR",
+  verdict: "Buy",
+  confidence: 0.77,
+  p_up: 0.74,
+  stop: "0.2650",
+  target: "0.3120",
+  decision_id: 43,
+  bull_summary: "Kronos sees 74% odds of a higher close in 24h. Funding is flat, so the move is spot-led, not leverage.",
+  bear_summary: "HBAR is still below the weekly high and SaucerSwap depth thins above 0.29.",
+  legends: [{ legend: "Druckenmiller", signal: "bullish", confidence: 0.71, reasoning: "Momentum plus neutral funding is the setup I want. Size small, trail the stop." }],
+};
+
+const VERDICTS = ["Buy", "Hold", "Overweight", "Overweight", "Hold", "Underweight", "Buy", "Hold"] as const;
+const ASSETS = ["HBAR", "NVDA", "SAUCE", "TSLA", "HBAR", "SPY", "AAPL", "HBARX"];
+const SOURCES = ["rule:mon_hbar_dip", "committee", "rule:mon_sauce_rsi", "agent:claude-code", "committee", "user", "committee", "rule:mon_hbarx"];
+
+export const DECISIONS: DecisionSummary[] = [
+  { id: 42, asset: "NVDA", verdict: "Overweight", source: "committee", created_at: ago(0.4), mode: "paper" },
+  { id: 41, asset: "NVDA", verdict: "Overweight", source: "committee", created_at: ago(1.1), mode: "paper" },
+  ...ASSETS.map((asset, i) => ({
+    id: 40 - i,
+    asset,
+    verdict: VERDICTS[i],
+    source: SOURCES[i],
+    created_at: ago(3 + i * 4.5),
+    mode: "paper" as const,
+  })),
+];
+
+export function makeDecision(summary: DecisionSummary): Decision {
+  const verdict = summary.asset === "NVDA" ? NVDA_VERDICT : { ...HBAR_VERDICT, asset: summary.asset, verdict: summary.verdict };
+  const denied = summary.asset === "TSLA";
+  return {
+    id: summary.id,
+    trigger: summary.source.startsWith("rule:")
+      ? { type: "monitor.fired", event_id: 900 + summary.id, detail: `${summary.asset} crossed below its 20-period lower band` }
+      : { type: "chat", detail: `How does ${summary.asset} look?` },
+    reports: [
+      { analyst: "Technical", summary: `${summary.asset} is basing above the 50-period average; RSI 54 and rising.` },
+      { analyst: "News & sentiment", summary: "Headline flow neutral-to-positive. No single story dominates." },
+      { analyst: "On-chain flow", summary: "Net inflow to SaucerSwap pools over 24h; whales accumulating in small clips." },
+      { analyst: "Derivatives", summary: "Perp funding +0.004% per 8h, open interest flat. No crowding." },
+    ],
+    debate: [
+      { speaker: "Bull", round: 1, text: verdict.bull_summary },
+      { speaker: "Bear", round: 1, text: verdict.bear_summary },
+      { speaker: "Bull", round: 2, text: "The stop sits under last week's low, so the bear case costs us 6% at most against a 11% target." },
+      { speaker: "Bear", round: 2, text: "Fine on risk/reward, but size it small. Thin books above the high will make fills worse than the quote." },
+      { speaker: "Trader", round: 3, text: `Propose ${summary.verdict === "Sell" ? "selling" : "buying"} $20 of ${summary.asset} with stop ${verdict.stop} and target ${verdict.target}.` },
+      { speaker: "Aggressive risk", round: 3, text: "Approve. Odds favor us and the stop is defined." },
+      { speaker: "Neutral risk", round: 3, text: "Approve at proposed size." },
+      { speaker: "Conservative risk", round: 3, text: "Approve only at half size until the weekly high clears." },
+      { speaker: "Portfolio manager", round: 4, text: `${summary.verdict}. Confidence ${Math.round(verdict.confidence * 100)}%. Execute at proposed size.` },
+    ],
+    legends: verdict.legends,
+    verdict: { ...verdict, decision_id: summary.id },
+    action:
+      summary.verdict === "Hold"
+        ? null
+        : { ...swap("USDC", summary.asset, "20000000", 6, STOCK_SYMBOLS.includes(summary.asset) ? "sodax" : "saucerswap"), decision_id: summary.id },
+    risk_result:
+      summary.verdict === "Hold"
+        ? null
+        : denied
+          ? {
+              passed: false,
+              failed_check: "max_position",
+              reason: "TSLA would be 24% of the portfolio; your max position is 20%.",
+              checks: [
+                { name: "stale_price", passed: true },
+                { name: "risk_per_trade", passed: true },
+                { name: "max_position", passed: false, detail: "24% > 20%" },
+                { name: "daily_cap", passed: true },
+              ],
+            }
+          : {
+              passed: true,
+              checks: [
+                { name: "stale_price", passed: true, detail: "price 4s old" },
+                { name: "risk_per_trade", passed: true, detail: "0.4% of equity" },
+                { name: "max_position", passed: true, detail: "9% after fill" },
+                { name: "daily_cap", passed: true, detail: "$20 of $50" },
+                { name: "slippage", passed: true, detail: "0.18% quoted" },
+              ],
+            },
+    hcs: [
+      {
+        seq: 1200 + summary.id,
+        topic_id: "0.0.4821990",
+        tx_id: `0.0.4821337@17650${summary.id}0001.000`,
+        hashscan_url: `https://hashscan.io/mainnet/topic/0.0.4821990/message/${1200 + summary.id}`,
+      },
+    ],
+  };
+}
+
+export const EVENTS: HerdrEvent[] = [
+  { id: 1031, ts: ago(0.1), source: "executor", type: "approval.pending", severity: "warn", payload: { approval_id: "apr_19", asset: "NVDA", usd: "250" }, cause_id: null, depth: 0 },
+  { id: 1030, ts: ago(0.4), source: "strategy", type: "strategy.signal", severity: "info", payload: { strategy_id: "str_hbar_mr", asset: "HBAR", side: "buy" }, cause_id: null, depth: 0 },
+  { id: 1029, ts: ago(5), source: "executor", type: "order.filled", severity: "info", payload: { order_id: "ord_7e91", asset: "NVDA", px: "183.95", decision_id: 40 }, cause_id: 1027, depth: 1 },
+  { id: 1028, ts: ago(9), source: "marketdata", type: "data.stale", severity: "warn", payload: { venue: "sodax", asset: "TSLA", age_s: 95 }, cause_id: null, depth: 0 },
+  { id: 1027, ts: ago(12), source: "executor", type: "risk.breach", severity: "critical", payload: { check: "max_position", asset: "TSLA", decision_id: 37 }, cause_id: null, depth: 0 },
+  { id: 1026, ts: ago(16), source: "strategy", type: "monitor.fired", severity: "info", payload: { monitor_id: "mon_hbar_dip", asset: "HBAR", condition: "px < 0.27" }, cause_id: null, depth: 0 },
+];
+
+export const STRATEGIES: Strategy[] = [
+  {
+    id: "str_hbar_mr",
+    name: "HBAR/USDC mean reversion",
+    kind: "spec",
+    status: "paper",
+    mode: "paper",
+    last_signal_at: ago(2),
+    paper_stats: { days: 9, trades: 14, max_drawdown_pct: 3.1, pnl: "41.20" },
+    spec: {
+      assets: ["HBAR"],
+      venue: "saucerswap",
+      timeframe: "1h",
+      indicators: { rsi: { type: "rsi", params: { period: 14 } }, bb: { type: "bbands", params: { period: 20, std: 2 } } },
+      entry: { all: [{ lt: ["rsi", 30] }, { lt: ["close", "bb.lower"] }] },
+      exit: { any: [{ gt: ["rsi", 60] }], stop: "3%", target: "6%" },
+      sizing: { type: "risk_pct", value: 1 },
+      filters: { forecast_p_up_gte: 0.6 },
+      require_committee: false,
+    },
+  },
+  {
+    id: "str_stock_rot",
+    name: "Mega-cap stock rotation",
+    kind: "python",
+    status: "paper",
+    mode: "paper",
+    last_signal_at: ago(20),
+    paper_stats: { days: 3, trades: 2, max_drawdown_pct: 1.4, pnl: "-3.80" },
+    source: "def on_bar(ctx):\n    ranked = ctx.rank(['NVDA','AAPL','MSFT'], by='momentum_20d')\n    ctx.hold(ranked[0], weight=0.1)\n",
+  },
+  {
+    id: "str_sauce_brk",
+    name: "SAUCE breakout",
+    kind: "spec",
+    status: "backtest",
+    mode: "paper",
+    paper_stats: { days: 0, trades: 0, max_drawdown_pct: 0, pnl: "0" },
+  },
+];
+
+export const LIMITS: Limits = {
+  limits: {
+    risk_per_trade_pct: "1",
+    max_position_pct: "20",
+    per_trade_usd: "20",
+    daily_cap_usd: "50",
+    approval_above_usd: "20",
+    drawdown_kill_pct: "10",
+    forecast_p_up_gte: "0.70",
+  },
+  pending: [],
+};
+
+export const LLM_CONNECTIONS: LlmConnection[] = [
+  { id: "llm_or", provider: "OpenRouter", base_url: "https://openrouter.ai/api/v1", models: ["anthropic/claude-sonnet-4.5", "openai/gpt-5-mini", "qwen/qwen3-235b"], status: "ok" },
+  { id: "llm_ollama", provider: "Ollama", base_url: "http://ollama:11434/v1", models: ["qwen3:14b", "llama3.3:8b"], status: "untested" },
+];
+
+export const AGENT_TOKENS: AgentToken[] = [
+  { id: "tok_1", name: "Laptop Claude Code", client: "claude-code", scopes: ["read", "analyze", "intent"], created_at: ago(50), last_used_at: ago(0.5) },
+];
+
+export const NEWS: NewsItem[] = [
+  { id: "n1", source: "Reuters", ts: ago(1), title: "Nvidia supplier signals faster Blackwell ramp into Q1", url: "https://example.com/n1", tickers: ["NVDA"] },
+  { id: "n2", source: "The Block", ts: ago(3), title: "Hedera council approves stablecoin-native fee schedule", url: "https://example.com/n2", tickers: ["HBAR"] },
+  { id: "n3", source: "CoinDesk", ts: ago(6), title: "SaucerSwap V3 order book crosses $40M weekly volume", url: "https://example.com/n3", tickers: ["SAUCE", "HBAR"] },
+  { id: "n4", source: "Bloomberg", ts: ago(8), title: "Tokenized equities volume on Hedera doubles month over month", url: "https://example.com/n4", tickers: ["NVDA", "AAPL", "TSLA", "SPY"] },
+];
+
+export const LEGEND_NAMES = LEGENDS;
