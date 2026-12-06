@@ -70,7 +70,7 @@ function Entry({ item }: { item: TimelineItem }) {
     <>
       <span aria-hidden="true" className={cn("absolute -left-[29px] top-1.5 size-2.5 rounded-full ring-4 ring-card", dot === "bull" ? "bg-bull" : dot === "bear" ? "bg-bear" : "bg-primary")} />
       <p className="num mb-1.5 text-xs text-muted-foreground">
-        <time dateTime={new Date(itemTs(item) * 1000).toISOString()}>{timeAgo(itemTs(item))}</time> · message #{item.seq}
+        <time dateTime={new Date(itemTs(item) * 1000).toISOString()}>{timeAgo(itemTs(item))}</time> · <ExternalLink href={hashscan.message(item.at)}>HCS message #{item.seq}</ExternalLink>
       </p>
       {item.kind === "decision" && <DecisionCard d={item.decision} trade={item.trade} />}
       {item.kind === "trade" && <TradeLine trade={item.trade} />}

@@ -29,7 +29,7 @@ describe("buildTimeline", () => {
   });
 
   it("shows an orphan trade on its own", () => {
-    expect(buildTimeline([mm(1, trade)])).toEqual([{ kind: "trade", seq: 1, trade: expect.objectContaining({ id: "d1" }) }]);
+    expect(buildTimeline([mm(1, trade)])).toEqual([{ kind: "trade", seq: 1, at: expect.any(String), trade: expect.objectContaining({ id: "d1" }) }]);
   });
 });
 

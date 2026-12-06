@@ -35,4 +35,6 @@ export const hashscan = {
   address: (addr: string) => `${deployments.hashscan}/account/${addr}`,
   contract: (addr: string) => `${deployments.hashscan}/contract/${addr}`,
   topic: (id: string) => `${deployments.hashscan}/topic/${id}`,
+  // HashScan resolves a topic message by its consensus timestamp.
+  message: (consensusTs: string) => `${deployments.hashscan}/transaction/${consensusTs}`,
 };
