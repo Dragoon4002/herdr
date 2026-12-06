@@ -42,11 +42,6 @@ var (
 	ErrUnsafeTx = errors.New("sodax venue: refusing to sign unexpected transaction")
 )
 
-type expectation struct {
-	to       *common.Address
-	maxValue *big.Int
-}
-
 type Associator interface {
 	EnsureAssociated(ctx context.Context, tokenID string) error
 }
@@ -134,9 +129,9 @@ func (v *Venue) ensureAllowance(ctx context.Context, in tokens.Token, params sod
 	if err != nil {
 		return err
 	}
-	token := common.HexToAddress(in.EVMAddress)
+	want := approveOf(common.HexToAddress(in.EVMAddress), amountUnits(params))
 	for _, tx := range txs {
-		if _, err := v.broadcast(ctx, tx, expectation{to: &token, maxValue: new(big.Int)}); err != nil {
+		if _, err := v.broadcast(ctx, tx, want); err != nil {
 			return fmt.Errorf("sodax venue: approve: %w", err)
 		}
 	}
@@ -152,7 +147,7 @@ func (v *Venue) createAndBroadcast(ctx context.Context, order ledger.Order, para
 	if p.IntentRow, err = v.insertIntent(ctx, order.ID); err != nil {
 		return Pending{}, err
 	}
-	if p.SrcTxHash, err = v.broadcast(ctx, created.Tx, expectation{maxValue: v.nativeValue(order)}); err != nil {
+	if p.SrcTxHash, err = v.broadcast(ctx, created.Tx, v.deposit(order, params)); err != nil {
 		_ = v.setState(ctx, p.IntentRow, StateFailed, nil)
 		return Pending{}, err
 	}
@@ -162,12 +157,22 @@ func (v *Venue) createAndBroadcast(ctx context.Context, order ledger.Order, para
 	return p, v.submitWithRetry(ctx, p, created.RelayData.Payload)
 }
 
-// Only a native HBAR input may carry value, capped at the order amount (weibar).
-func (v *Venue) nativeValue(order ledger.Order) *big.Int {
+// SODAX takes HBAR inputAmount in tinybars (8 dec) but msg.value in weibars.
+func (v *Venue) deposit(order ledger.Order, params sodaxapi.IntentParams) expectation {
+	amount := amountUnits(params)
+	value := new(big.Int)
 	if v.Tokens[order.AssetIn].Native() {
-		return hedera.TinybarToWeibar(order.Action().AmountIn().Units())
+		value = hedera.TinybarToWeibar(amount)
 	}
-	return new(big.Int)
+	return depositOf(common.HexToAddress(params.InputToken), amount, value)
+}
+
+func amountUnits(params sodaxapi.IntentParams) *big.Int {
+	n, ok := new(big.Int).SetString(params.InputAmount, 10)
+	if !ok {
+		return new(big.Int)
+	}
+	return n
 }
 
 func (v *Venue) broadcast(ctx context.Context, tx sodaxapi.EVMTx, want expectation) (string, error) {
@@ -175,34 +180,18 @@ func (v *Venue) broadcast(ctx context.Context, tx sodaxapi.EVMTx, want expectati
 	if err != nil {
 		return "", err
 	}
-	if err := v.check(tx, value, want); err != nil {
-		return "", err
-	}
 	data, err := hexutil.Decode(tx.Data)
 	if err != nil {
-		return "", fmt.Errorf("sodax venue: tx data: %w", err)
+		return "", fmt.Errorf("%w: tx data: %v", ErrUnsafeTx, err)
+	}
+	if err := v.check(tx, value, data, want); err != nil {
+		return "", err
 	}
 	receipt, err := hedera.Execute(ctx, v.Backend, v.Signer, hedera.Call{To: common.HexToAddress(tx.To), Data: data, Value: value})
 	if err != nil {
 		return "", err
 	}
 	return receipt.TxHash.Hex(), nil
-}
-
-func (v *Venue) check(tx sodaxapi.EVMTx, value *big.Int, want expectation) error {
-	to := common.HexToAddress(tx.To)
-	from, _ := v.Signer.Address()
-	switch {
-	case !common.IsHexAddress(tx.To):
-		return fmt.Errorf("%w: bad to %q", ErrUnsafeTx, tx.To)
-	case want.to != nil && to != *want.to:
-		return fmt.Errorf("%w: to %s, expected %s", ErrUnsafeTx, to.Hex(), want.to.Hex())
-	case value.Cmp(want.maxValue) > 0:
-		return fmt.Errorf("%w: value %s exceeds %s", ErrUnsafeTx, value, want.maxValue)
-	case tx.From != "" && common.HexToAddress(tx.From) != from:
-		return fmt.Errorf("%w: from %s is not our wallet", ErrUnsafeTx, tx.From)
-	}
-	return nil
 }
 
 func (v *Venue) submitWithRetry(ctx context.Context, p Pending, relay string) error {
