@@ -1,8 +1,9 @@
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -11,6 +12,11 @@ from app.models import ForecastRequest
 from app.predictor import ForecastService, KronosSampler
 
 log = logging.getLogger("uvicorn.error")
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str, headers: dict | None = None):
+        self.status, self.code, self.message, self.headers = status, code, message, headers
 
 
 def load_service() -> ForecastService | None:
@@ -30,23 +36,42 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="herdr-forecast", lifespan=lifespan)
-
-
-def error_response(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
-
-
-@app.exception_handler(RequestValidationError)
-async def on_invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
-    return error_response(422, "invalid_request", str(exc.errors()))
-
-
 def get_service(request: Request) -> Any:
     return getattr(request.app.state, "service", None)
 
 
+def get_api_token() -> str | None:
+    return settings.api_token
+
+
+def require_token(
+    token: Annotated[str | None, Depends(get_api_token)],
+    authorization: Annotated[str, Header()] = "",
+) -> None:
+    if token is None:
+        return
+    presented = authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else ""
+    if not secrets.compare_digest(presented.encode(), token.encode()):
+        raise ApiError(
+            401, "unauthorized", "missing or invalid bearer token", {"WWW-Authenticate": "Bearer"}
+        )
+
+
 Service = Annotated[Any, Depends(get_service)]
+
+app = FastAPI(title="herdr-forecast", lifespan=lifespan)
+protected = APIRouter(dependencies=[Depends(require_token)])
+
+
+@app.exception_handler(ApiError)
+async def on_api_error(_: Request, exc: ApiError) -> JSONResponse:
+    body = {"error": {"code": exc.code, "message": exc.message}}
+    return JSONResponse(status_code=exc.status, content=body, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def on_invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+    return await on_api_error(_, ApiError(422, "invalid_request", str(exc.errors())))
 
 
 @app.get("/health")
@@ -57,12 +82,15 @@ def health(service: Service) -> JSONResponse:
     return JSONResponse({"service": "forecast", "status": "ok", "checks": {"model": "loaded"}})
 
 
-@app.post("/forecast")
+@protected.post("/forecast")
 def forecast(req: ForecastRequest, service: Service) -> Any:
     if service is None:
-        return error_response(503, "forecast_unavailable", "model not loaded")
+        raise ApiError(503, "forecast_unavailable", "model not loaded")
     try:
         return service.forecast(req)
-    except Exception:
+    except Exception as exc:
         log.exception("forecast failed for %s %s", req.asset, req.tf)
-        return error_response(503, "forecast_unavailable", "inference failed")
+        raise ApiError(503, "forecast_unavailable", "inference failed") from exc
+
+
+app.include_router(protected)

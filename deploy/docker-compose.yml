@@ -63,6 +63,7 @@ services:
       MAX_CONTEXT: ${FORECAST_MAX_CONTEXT:-256}
       CACHE_SIZE: "256"
       SEED: ${FORECAST_SEED:-}
+      FORECAST_API_TOKEN: ${FORECAST_API_TOKEN:-}
     healthcheck: &forecast-health
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
       interval: 10s
