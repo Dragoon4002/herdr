@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { ConnectionsStep } from "./connections-step";
 import { FinishStep } from "./finish-step";
 import { ForecastStep } from "./forecast-step";
+import { FundStep } from "./fund-step";
 import { ModelStep } from "./model-step";
 import { PassphraseStep } from "./passphrase-step";
 import { RiskStep } from "./risk-step";
@@ -24,6 +25,7 @@ const STEPS = [
   { id: "connections", label: "Connections", optional: true },
   { id: "risk", label: "Risk" },
   { id: "watchlist", label: "Watchlist" },
+  { id: "fund", label: "Fund", optional: true },
   { id: "finish", label: "Paper trading" },
 ] as const;
 
@@ -87,6 +89,7 @@ export function SetupWizard() {
     connections: <ConnectionsStep onDone={next} />,
     risk: <RiskStep onDone={next} />,
     watchlist: <WatchlistStep onDone={next} />,
+    fund: <FundStep onDone={next} />,
     finish: (
       <FinishStep
         ownAgent={ownAgent}
