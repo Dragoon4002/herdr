@@ -263,6 +263,26 @@ func TestGenericBadRequestDoesNotDowngradeStructuredOutput(t *testing.T) {
 	}
 }
 
+const groqFailedGeneration = `{"error":{"message":"Failed to validate JSON. Please adjust your prompt. See 'failed_generation' for more details.","type":"invalid_request_error","code":"json_validate_failed","failed_generation":"{\"signal\":"}}`
+
+func TestFailedGenerationIsRetriedOnceInTheSameMode(t *testing.T) {
+	h := newHarness(t, Connection{}, jsonReply(400, groqFailedGeneration), openAIText(`{"verdict":"Hold"}`))
+	if _, err := generate(h.model(t), verdictRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if h.server.calls() != 2 || h.server.body(1)["response_format"].(map[string]any)["type"] != "json_schema" {
+		t.Fatalf("calls %d second body %+v", h.server.calls(), h.server.body(1))
+	}
+}
+
+func TestProviderErrorMessageIsSurfaced(t *testing.T) {
+	h := newHarness(t, Connection{}, jsonReply(400, groqFailedGeneration), jsonReply(400, groqFailedGeneration))
+	_, err := generate(h.model(t), verdictRequest())
+	if !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "json_validate_failed: Failed to validate JSON") {
+		t.Fatalf("err %v", err)
+	}
+}
+
 func TestStrictDowngradeExpires(t *testing.T) {
 	h := newHarness(t, Connection{}, jsonReply(400, `{"error":{"message":"json_schema unsupported"}}`), openAIText(`{"verdict":"Hold"}`), openAIText(`{"verdict":"Hold"}`))
 	now := time.Now()
