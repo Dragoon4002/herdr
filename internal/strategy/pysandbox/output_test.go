@@ -1,6 +1,7 @@
 package pysandbox
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -34,9 +35,36 @@ func TestParseOutputRejects(t *testing.T) {
 	}
 }
 
-func TestCappedBufferRejectsFlood(t *testing.T) {
+func TestCappedBufferDrainsAndFlagsOverflow(t *testing.T) {
 	buf := &cappedBuffer{limit: 4}
-	if _, err := buf.Write([]byte("12345")); err == nil {
-		t.Fatal("want overflow error")
+	n, err := buf.Write([]byte("12345"))
+	if n != 5 || err != nil || !buf.overflowed || buf.String() != "1234" {
+		t.Fatalf("n %d err %v overflow %v buf %q", n, err, buf.overflowed, buf.String())
+	}
+}
+
+func TestInterpretNeverDiscardsRunErrors(t *testing.T) {
+	valid := []byte(`{"signals":[{"signal":"hold"}]}`)
+	runErr := errors.New("exit status 137")
+	cases := map[string]struct {
+		stdout   []byte
+		overflow bool
+		runErr   error
+		want     error
+	}{
+		"overflow":           {valid, true, nil, ErrOutputTooLarge},
+		"crash after output": {valid, false, runErr, runErr},
+		"user exception":     {[]byte(`{"error":"ValueError: x"}`), false, runErr, ErrStrategyFailed},
+		"crash no output":    {nil, false, runErr, runErr},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := interpret(tc.stdout, tc.overflow, tc.runErr, 1); !errors.Is(err, tc.want) {
+				t.Fatalf("err %v want %v", err, tc.want)
+			}
+		})
+	}
+	if got, err := interpret(valid, false, nil, 1); err != nil || got[0].Action != "hold" {
+		t.Fatalf("clean run: %+v %v", got, err)
 	}
 }

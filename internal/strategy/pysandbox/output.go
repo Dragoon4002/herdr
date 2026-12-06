@@ -18,7 +18,7 @@ const (
 var (
 	ErrBadOutput      = errors.New("pysandbox: invalid strategy output")
 	ErrStrategyFailed = errors.New("pysandbox: strategy raised")
-	errOutputTooLarge = errors.New("pysandbox: output too large")
+	ErrOutputTooLarge = errors.New("pysandbox: output too large")
 )
 
 type output struct {
@@ -61,14 +61,35 @@ func checkSignal(s eval.Signal) error {
 	return nil
 }
 
+// cappedBuffer keeps draining past its limit so a flooding child never blocks on a full pipe.
+// bytes.Buffer is not embedded: its ReadFrom would let io.Copy bypass the cap.
 type cappedBuffer struct {
-	bytes.Buffer
-	limit int
+	buf        bytes.Buffer
+	limit      int
+	overflowed bool
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
-	if b.Len()+len(p) > b.limit {
-		return 0, errOutputTooLarge
+	room := b.limit - b.buf.Len()
+	if len(p) > room {
+		b.overflowed = true
+		b.buf.Write(p[:max(room, 0)])
+		return len(p), nil
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
+}
+
+func (b *cappedBuffer) Bytes() []byte  { return b.buf.Bytes() }
+func (b *cappedBuffer) String() string { return b.buf.String() }
+
+// A user exception reported on stdout wins; otherwise any run failure is returned as is.
+func interpret(stdout []byte, overflowed bool, runErr error, bars int) ([]eval.Signal, error) {
+	if overflowed {
+		return nil, ErrOutputTooLarge
+	}
+	signals, err := parseOutput(stdout, bars)
+	if runErr == nil || errors.Is(err, ErrStrategyFailed) {
+		return signals, err
+	}
+	return nil, runErr
 }

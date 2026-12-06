@@ -92,6 +92,22 @@ func TestTimeoutKillsContainer(t *testing.T) {
 	}
 }
 
+func TestOutputFloodIsReportedNotTimedOut(t *testing.T) {
+	r := dockerRunner(t, 60*time.Second)
+	source := `
+import os
+
+def on_bar(history):
+    written = 0
+    while written < 9 << 20:
+        written += os.write(1, b"x" * 65536)
+    return {"signal": "hold"}
+`
+	if _, err := r.Signals(context.Background(), source, closes(1)); !errors.Is(err, ErrOutputTooLarge) {
+		t.Fatalf("err %v", err)
+	}
+}
+
 func TestNetworkIsUnreachable(t *testing.T) {
 	r := dockerRunner(t, 60*time.Second)
 	source := `

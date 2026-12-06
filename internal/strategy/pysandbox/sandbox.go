@@ -41,22 +41,19 @@ func (r Runner) Signals(ctx context.Context, source string, candles []eval.Candl
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.Timeout)
 	defer cancel()
-	stdout, err := r.run(ctx, input)
+	stdout, overflowed, err := r.run(ctx, input)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, ErrTimeout
 	}
-	if len(stdout) == 0 && err != nil {
-		return nil, err
-	}
-	return parseOutput(stdout, len(candles))
+	return interpret(stdout, overflowed, err, len(candles))
 }
 
-func (r Runner) run(ctx context.Context, input []byte) ([]byte, error) {
+func (r Runner) run(ctx context.Context, input []byte) (stdout []byte, overflowed bool, err error) {
 	name := containerName()
 	cmd := exec.CommandContext(ctx, "docker", r.args(name)...)
-	stdout := &cappedBuffer{limit: MAX_OUTPUT_BYTES}
+	out := &cappedBuffer{limit: MAX_OUTPUT_BYTES}
 	stderr := &cappedBuffer{limit: MAX_STDERR_BYTES}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), stdout, stderr
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), out, stderr
 	// Killing the docker CLI does not stop the container, so remove it explicitly.
 	cmd.Cancel = func() error {
 		removeContainer(name)
@@ -64,9 +61,9 @@ func (r Runner) run(ctx context.Context, input []byte) ([]byte, error) {
 	}
 	cmd.WaitDelay = REMOVE_TIMEOUT
 	if err := cmd.Run(); err != nil {
-		return stdout.Bytes(), fmt.Errorf("pysandbox: run: %w: %s", err, stderr.String())
+		return out.Bytes(), out.overflowed, fmt.Errorf("pysandbox: run: %w: %s", err, stderr.String())
 	}
-	return stdout.Bytes(), nil
+	return out.Bytes(), out.overflowed, nil
 }
 
 func (r Runner) args(name string) []string {
