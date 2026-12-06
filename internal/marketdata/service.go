@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/snehendu098/herdr/internal/config"
 	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/service"
@@ -41,10 +39,10 @@ type serviceConfig struct {
 }
 
 // The Hedera RPC and SODAX key are user settings: read per use so onboarding changes apply live.
-func loadConfig(env *config.Env, pool *pgxpool.Pool) serviceConfig {
+func loadConfig(env *config.Env, store *settings.Store) serviceConfig {
 	client := &http.Client{Timeout: HTTP_TIMEOUT}
-	rpcURL := func(ctx context.Context) (string, error) { return settings.HederaRPC(ctx, pool, env) }
-	sodaxKey := func(ctx context.Context) (string, error) { return settings.SODAXKey(ctx, pool, env) }
+	rpcURL := settingValue(store.HederaRPC)
+	sodaxKey := settingValue(store.SODAXKey)
 	return serviceConfig{
 		assets:      strings.Split(env.String("MARKET_ASSETS", "HBAR,BTC,ETH"), ","),
 		binance:     loadBinance(env, client),
@@ -56,6 +54,13 @@ func loadConfig(env *config.Env, pool *pgxpool.Pool) serviceConfig {
 		newsAgent:   env.String("SEC_USER_AGENT", DEFAULT_NEWS_AGENT),
 		chainlink:   Chainlink{RPC: rpcURL, HTTP: client},
 		divergence:  float64(env.Int("DIVERGENCE_THRESHOLD_PCT", DEFAULT_DIVERGENCE_PCT)),
+	}
+}
+
+func settingValue(read func(context.Context) (settings.Value, error)) Setting {
+	return func(ctx context.Context) (string, error) {
+		value, err := read(ctx)
+		return value.Value, err
 	}
 }
 
@@ -77,7 +82,7 @@ func loadSaucerSwap(env *config.Env, client *http.Client, rpcURL Setting) *Sauce
 }
 
 func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error {
-	cfg := loadConfig(deps.Env, deps.DB)
+	cfg := loadConfig(deps.Env, deps.Settings)
 	if err := deps.Env.Err(); err != nil {
 		return err
 	}
