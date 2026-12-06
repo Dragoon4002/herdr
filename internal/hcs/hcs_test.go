@@ -93,3 +93,13 @@ func TestOperatorAccountFromMirror(t *testing.T) {
 	}
 	_ = c.Close()
 }
+
+func TestClampMemoFitsHederaLimit(t *testing.T) {
+	long := strings.Repeat("u", 150)
+	if got := ClampMemo(long); len(got) != MAX_MEMO_BYTES {
+		t.Fatalf("len %d", len(got))
+	}
+	if got := ClampMemo("short"); got != "short" {
+		t.Fatalf("got %q", got)
+	}
+}

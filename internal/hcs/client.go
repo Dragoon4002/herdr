@@ -82,7 +82,7 @@ func (c *Client) CreateTopic(memo string) (string, error) {
 	if c.sdk == nil {
 		return "", ErrNoOperator
 	}
-	resp, err := hiero.NewTopicCreateTransaction().SetTopicMemo(memo).SetSubmitKey(c.sdk.GetOperatorPublicKey()).Execute(c.sdk)
+	resp, err := hiero.NewTopicCreateTransaction().SetTopicMemo(ClampMemo(memo)).SetSubmitKey(c.sdk.GetOperatorPublicKey()).Execute(c.sdk)
 	if err != nil {
 		return "", fmt.Errorf("hcs: create topic: %w", err)
 	}
@@ -135,4 +135,14 @@ func orDefault(v, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// Hedera rejects topic memos over 100 bytes (MEMO_TOO_LONG).
+const MAX_MEMO_BYTES = 100
+
+func ClampMemo(memo string) string {
+	if len(memo) <= MAX_MEMO_BYTES {
+		return memo
+	}
+	return memo[:MAX_MEMO_BYTES]
 }
