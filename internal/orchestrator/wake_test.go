@@ -111,6 +111,36 @@ func TestRepeatedHoldBacksOff(t *testing.T) {
 	}
 }
 
+func TestBackedOffEventLandsInInbox(t *testing.T) {
+	w, _, inbox, c := newWaker("Hold")
+	_ = w.Handle(t.Context(), event(1, events.StrategySignal, 0))
+	c.now = c.now.Add(time.Minute)
+	_ = w.Handle(t.Context(), event(2, events.StrategySignal, 0))
+	if len(inbox.ids) != 1 || inbox.ids[0] != 2 {
+		t.Fatalf("backed-off event dropped, inbox %v", inbox.ids)
+	}
+}
+
+func TestHoldBackoffNeverOverflows(t *testing.T) {
+	var b holdBackoff
+	now := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	for range 200 {
+		b.record("HBAR", "Hold", now)
+	}
+	wait := b.state["HBAR"].until.Sub(now)
+	if wait != HOLD_BACKOFF_MAX {
+		t.Fatalf("wait %s want %s", wait, HOLD_BACKOFF_MAX)
+	}
+}
+
+func TestWakeCarriesCauseEventID(t *testing.T) {
+	w, r, _, _ := newWaker("Buy")
+	_ = w.Handle(t.Context(), event(42, events.MonitorFired, 0))
+	if r.reqs[0].CauseEventID != 42 {
+		t.Fatalf("cause %d", r.reqs[0].CauseEventID)
+	}
+}
+
 func TestNonHoldResetsBackoff(t *testing.T) {
 	w, r, _, c := newWaker("Buy")
 	for range 3 {

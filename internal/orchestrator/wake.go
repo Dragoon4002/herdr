@@ -18,6 +18,7 @@ const (
 	WAKE_CONSUMER     = "orchestrator.wake"
 	HOLD_BACKOFF_BASE = 15 * time.Minute
 	HOLD_BACKOFF_MAX  = 24 * time.Hour
+	MAX_BACKOFF_SHIFT = 16
 )
 
 var WAKE_TYPES = []string{
@@ -61,9 +62,9 @@ func (w *Waker) Handle(ctx context.Context, e events.Event) error {
 	now := w.now()
 	if !w.backoff.allow(payload.Asset, now) {
 		slog.Info("wake: asset backing off after holds", "asset", payload.Asset, "event", e.ID)
-		return nil
+		return w.inbox.AddInbox(ctx, e.ID)
 	}
-	out, err := w.pipeline.Run(ctx, Request{Asset: payload.Asset, Kind: payload.Kind, Source: payload.source(), Trigger: wakeTrigger(e), Act: true})
+	out, err := w.pipeline.Run(ctx, Request{Asset: payload.Asset, Kind: payload.Kind, Source: payload.source(), Trigger: wakeTrigger(e), Act: true, CauseEventID: e.ID})
 	if err != nil {
 		// A failed run must not wedge the cursor; the human sees it in the inbox instead.
 		slog.Warn("wake: pipeline failed", "event", e.ID, "err", err)
@@ -136,7 +137,10 @@ func (b *holdBackoff) record(asset, verdict string, now time.Time) {
 	}
 	s := b.state[asset]
 	s.holds++
-	wait := min(HOLD_BACKOFF_BASE<<(s.holds-1), HOLD_BACKOFF_MAX)
+	wait := HOLD_BACKOFF_MAX
+	if shift := s.holds - 1; shift < MAX_BACKOFF_SHIFT {
+		wait = min(HOLD_BACKOFF_BASE<<shift, HOLD_BACKOFF_MAX)
+	}
 	s.until = now.Add(wait)
 	b.state[asset] = s
 }
