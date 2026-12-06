@@ -112,6 +112,10 @@ type Outcome struct {
 	Proposal   *svc.ProposeResult `json:"proposal,omitempty"`
 	Committee  *committee.Result  `json:"committee,omitempty"`
 	Replay     bool               `json:"replay,omitempty"`
+	// Mode is the executor's trading mode, read for manual orders so chat states it without an extra tool call.
+	Mode string `json:"mode,omitempty"`
+	// Note flags a manual order the risk gate will deny as sized, so the manager hears it before clicking Execute.
+	Note string `json:"note,omitempty"`
 }
 
 func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {

@@ -45,6 +45,7 @@ type Chat struct {
 	Tools    []tool.Tool
 	Pipeline Runner
 	Compile  func(ctx context.Context, text string) (CompileResult, error)
+	Order    func(ctx context.Context, o ManualOrder) (Outcome, error)
 	Memory   MemoryProvider
 	Sessions session.Service
 	Limits   TurnLimits
@@ -143,6 +144,16 @@ func (c *Chat) tools(guard *turnGuard) []tool.Tool {
 			guard.addCommittee(out)
 			return committeeReply(out), nil
 		}))
+	if c.Order != nil {
+		out = append(out, tools.New(TOOL_ORDER, "Prepare the manager's explicit buy/sell order (no committee). Returns an order card; nothing trades until the user clicks Execute and the risk gate passes it.",
+			func(ctx context.Context, o ManualOrder) (any, error) {
+				out, err := c.Order(ctx, o)
+				if err != nil {
+					return nil, err
+				}
+				return orderReply(out), nil
+			}))
+	}
 	if c.Compile != nil {
 		out = append(out, tools.New("strategy_compile", "Compile a plain-English strategy into a validated spec (no code).",
 			func(ctx context.Context, a compileArgs) (any, error) { return c.Compile(ctx, a.Text) }))
@@ -156,6 +167,15 @@ func committeeReply(o Outcome) map[string]any {
 		reply["proposal"] = o.Proposal
 	}
 	return reply
+}
+
+func orderReply(o Outcome) map[string]any {
+	card := verdictCard(o)
+	card["manual"], card["size_usd"], card["rationale"] = true, o.Verdict.SizeUSD, o.Verdict.Rationale
+	if o.Note != "" {
+		card["note"] = o.Note
+	}
+	return map[string]any{"card": card, "mode": orDefault(o.Mode, "unknown")}
 }
 
 func verdictCard(o Outcome) map[string]any {
@@ -185,7 +205,7 @@ func translate(ev *session.Event, emit func(ChatEvent)) {
 			emit(toolEvent(p.FunctionCall.ID, p.FunctionCall.Name, p.FunctionCall.Args, TOOL_RUNNING))
 		case p.FunctionResponse != nil:
 			emit(toolResult(p.FunctionResponse))
-			if p.FunctionResponse.Name == TOOL_COMMITTEE {
+			if p.FunctionResponse.Name == TOOL_COMMITTEE || p.FunctionResponse.Name == TOOL_ORDER {
 				emitCommittee(p.FunctionResponse.Response, emit)
 			}
 		case p.Text != "" && ev.Author == CHAT_AGENT:

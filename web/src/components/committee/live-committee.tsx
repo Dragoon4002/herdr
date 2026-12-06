@@ -91,7 +91,7 @@ export function DecisionOutcome({ decisionId, debateLink = true }: { decisionId:
       <VerdictCard verdict={d.verdict} debateLink={debateLink} />
       {executable && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3">
-          <p className="text-sm text-muted-foreground">Act on this verdict? The risk gate still checks it.</p>
+          <p className="text-sm text-muted-foreground">{d.verdict.manual ? "Place this order?" : "Act on this verdict?"} The risk gate still checks it.</p>
           <ExecuteDecision decisionId={d.id} allowDismiss={false} />
         </div>
       )}

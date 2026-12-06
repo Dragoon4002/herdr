@@ -95,6 +95,7 @@ func newServer(deps service.Deps, cfg upstreams) *Server {
 		Model:    func(ctx context.Context) (model.LLM, error) { return gw.Model(ctx, RoleChat) },
 		Tools:    tools.Build(tools.Deps{Market: cfg.market, Forecast: cfg.forecast, Strategy: cfg.strategy, Executor: cfg.executor}),
 		Pipeline: pipeline, Memory: memory, Sessions: sessions, Limits: DEFAULT_TURN_LIMITS, Compile: compiler(gw, cfg.strategy),
+		Order: pipeline.Order,
 	}
 	committeeCap := redisx.RateLimiter{Client: deps.Redis, Provider: AGENT_COMMITTEE_RL_KEY, Limit: AGENT_COMMITTEE_PER_DAY, Window: 24 * time.Hour}
 	return &Server{

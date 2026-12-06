@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"google.golang.org/adk/session"
@@ -75,6 +76,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("/", s.withPrincipal(routes))
 }
 
+// CHAT_PING_EVERY keeps idle proxies (the Next dev rewrite proxy cuts at 30s) from dropping a stream while the committee runs.
+const CHAT_PING_EVERY = 15 * time.Second
+
 type chatRequest struct {
 	SessionID string `json:"session_id"`
 	Message   string `json:"message"`
@@ -90,7 +94,9 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stream := &sseWriter{w: w}
+	stop := stream.keepAlive(CHAT_PING_EVERY)
 	err := s.Chat.Turn(r.Context(), req.SessionID, req.Message, stream.send)
+	stop()
 	if err == nil || stream.started {
 		return
 	}
@@ -106,11 +112,39 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 
 // sseWriter defers headers to the first event so pre-stream failures can still be JSON errors.
 type sseWriter struct {
+	mu      sync.Mutex
 	w       http.ResponseWriter
 	started bool
 }
 
+// keepAlive pings until stop returns; stop waits so nothing writes after the handler is done.
+func (s *sseWriter) keepAlive(every time.Duration) (stop func()) {
+	ticker, done := time.NewTicker(every), make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				s.ping()
+			}
+		}
+	})
+	return func() { ticker.Stop(); close(done); wg.Wait() }
+}
+
+func (s *sseWriter) ping() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.started {
+		s.write(": ping\n\n")
+	}
+}
+
 func (s *sseWriter) send(ev ChatEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !s.started {
 		s.w.Header().Set("content-type", "text/event-stream")
 		s.w.Header().Set("cache-control", "no-cache")
@@ -118,7 +152,11 @@ func (s *sseWriter) send(ev ChatEvent) {
 		s.started = true
 	}
 	data, _ := json.Marshal(ev.Data)
-	_, _ = fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", ev.Type, data)
+	s.write(fmt.Sprintf("event: %s\ndata: %s\n\n", ev.Type, data))
+}
+
+func (s *sseWriter) write(frame string) {
+	_, _ = fmt.Fprint(s.w, frame)
 	if f, ok := s.w.(http.Flusher); ok {
 		f.Flush()
 	}

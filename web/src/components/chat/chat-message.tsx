@@ -101,7 +101,9 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
       {turn.verdict && <DecisionForecast decisionId={turn.verdict.decision_id} />}
       {turn.verdict && !turn.proposal && !streaming && turn.verdict.verdict !== "Hold" && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed bg-card px-4 py-3">
-          <p className="text-sm text-muted-foreground">Act on this verdict? The committee sized it; the risk gate still checks it.</p>
+          <p className="text-sm text-muted-foreground">
+            {turn.verdict.manual ? "Place this order? No committee ran; the risk gate still checks it." : "Act on this verdict? The committee sized it; the risk gate still checks it."}
+          </p>
           <ExecuteDecision decisionId={turn.verdict.decision_id} />
         </div>
       )}

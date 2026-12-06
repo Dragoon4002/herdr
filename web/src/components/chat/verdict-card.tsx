@@ -2,13 +2,13 @@
 
 import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
-import { ScrollText } from "lucide-react";
+import { AlertTriangle, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { committeeReveal, FULL } from "@/components/motion/timelines";
 import { AssetMark, VERDICT_TONE } from "@/components/herd/signals";
 import type { Legend, Verdict, VerdictRating } from "@/lib/api/types";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const SCALE: VerdictRating[] = ["Sell", "Underweight", "Hold", "Overweight", "Buy"];
@@ -100,9 +100,11 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
 export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; debateLink?: boolean }) {
   const root = useRef<HTMLElement>(null);
   const tone = VERDICT_TONE[verdict.verdict];
+  const label = verdict.manual ? "Manager order" : "Committee verdict";
   const stats: [string, string, string?][] = [
-    ["Confidence", score(verdict.confidence)],
-    ["Kronos p(up)", pct(verdict.p_up)],
+    ...(verdict.manual
+      ? [["Size", verdict.size_usd ? formatUsd(verdict.size_usd) : "n/a"] as [string, string]]
+      : [["Confidence", score(verdict.confidence)] as [string, string], ["Kronos p(up)", pct(verdict.p_up)] as [string, string]]),
     ...(Number(verdict.stop) > 0 ? [["Stop", formatPrice(verdict.stop), "text-bear"] as [string, string, string]] : []),
     ...(Number(verdict.target) > 0 ? [["Target", formatPrice(verdict.target), "text-bull"] as [string, string, string]] : []),
   ];
@@ -127,14 +129,14 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
   return (
     <article
       ref={root}
-      aria-label={`Committee verdict on ${verdict.asset}: ${verdict.verdict}`}
+      aria-label={`${label} on ${verdict.asset}: ${verdict.verdict}`}
       className="@container relative overflow-hidden rounded-xl border bg-card"
     >
       <div className="p-4 @md:p-6">
         <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
           <div data-reveal="rating" className="min-w-0">
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <AssetMark symbol={verdict.asset} size="xs" /> Committee verdict on {verdict.asset}
+              <AssetMark symbol={verdict.asset} size="xs" /> {label} on {verdict.asset}
             </p>
             <p className={cn("mt-1 font-heading text-4xl font-light tracking-tight break-words @md:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
           </div>
@@ -147,6 +149,12 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
             ))}
           </dl>
         </div>
+        {verdict.note && (
+          <p role="note" className="mt-4 flex items-start gap-2 rounded-lg border border-bear/40 bg-bear/5 px-3 py-2 text-sm">
+            <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-bear" />
+            {verdict.note}
+          </p>
+        )}
         <RatingRail verdict={verdict.verdict} />
         <LegendsStrip legends={verdict.legends} />
         {cases.length > 0 && (
@@ -168,7 +176,7 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
         <span className="num text-xs text-muted-foreground">Decision #{verdict.decision_id}</span>
         {debateLink && (
           <Link href={`/decisions/${verdict.decision_id}`} className="inline-flex items-center gap-1.5 text-sm text-brass hover:underline">
-            <ScrollText aria-hidden className="size-4" /> Read the full debate
+            <ScrollText aria-hidden className="size-4" /> {verdict.manual ? "View the order" : "Read the full debate"}
           </Link>
         )}
       </footer>

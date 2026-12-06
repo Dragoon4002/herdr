@@ -75,7 +75,7 @@ export function settle(run: CommitteeRun, decision?: StoredDecision): CommitteeR
 }
 
 const titled = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const NAMES: Record<string, string> = { onchain: "On-chain analyst", trader: "Trader", pm: "Portfolio manager" };
+const NAMES: Record<string, string> = { onchain: "On-chain analyst", trader: "Trader", pm: "Portfolio manager", manager: "Manager order" };
 
 export function stepLabel({ agent, round }: { agent: string; round: number }): string {
   if (NAMES[agent]) return NAMES[agent];

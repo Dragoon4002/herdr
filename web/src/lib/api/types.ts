@@ -343,6 +343,11 @@ export interface Verdict {
   bull_summary: string;
   bear_summary: string;
   decision_id: number;
+  // A manager's explicit order: no committee ran, so confidence and p_up are not meaningful.
+  manual?: boolean;
+  size_usd?: string;
+  // Set when a manual order breaks a limit the risk gate will enforce.
+  note?: string;
 }
 
 export interface DecisionSummary {

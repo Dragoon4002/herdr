@@ -12,7 +12,10 @@ import (
 	"google.golang.org/adk/tool"
 )
 
-const TOOL_COMMITTEE = "committee_run"
+const (
+	TOOL_COMMITTEE = "committee_run"
+	TOOL_ORDER     = "trade_prepare"
+)
 
 // The dashboard charts these tools' results, so their output rides along on the done event.
 const TOOL_FORECAST = "forecast_run"
