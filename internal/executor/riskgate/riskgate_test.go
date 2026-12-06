@@ -152,6 +152,19 @@ func TestUserBuysSkipForecastButCommitteeDoesNot(t *testing.T) {
 	}
 }
 
+func TestCooldownBindsOnlyAIProposals(t *testing.T) {
+	in := baseInput()
+	in.Recent = []Decision{{Asset: "HBAR", Side: trade.Buy, At: now.Add(-10 * time.Minute)}}
+	in.Action.Source = "committee"
+	if r := Evaluate(in); r.FailedCheck != Cooldown {
+		t.Fatalf("committee re-proposal: %+v", r)
+	}
+	in.Action.Source = "user"
+	if r := Evaluate(in); r.FailedCheck == Cooldown {
+		t.Fatalf("user order hit cooldown: %+v", r)
+	}
+}
+
 func TestStockTradesNeedAnOpenMarket(t *testing.T) {
 	in := baseInput()
 	in.Action = trade.Action{Type: trade.StockSwap, Venue: trade.VenueSodax, AssetIn: "USDC", AssetOut: "NVDA",

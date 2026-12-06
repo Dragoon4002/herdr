@@ -33,8 +33,9 @@ func checkDrawdown(e *eval) string {
 	return ""
 }
 
+// The cooldown stops the AI re-proposing a denied trade; a human placing an order has already decided.
 func checkCooldown(e *eval) string {
-	if e.Approved {
+	if e.Approved || !isAISource(e.Action.Source) {
 		return ""
 	}
 	side := e.Action.Side()
