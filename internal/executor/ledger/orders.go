@@ -23,6 +23,7 @@ const (
 	StatusMoved     = "moved"
 	StatusDenied    = "denied"
 	StatusPending   = "pending_approval"
+	StatusUnknown   = "unknown"
 )
 
 const orderColumns = `id, venue, type, side, asset_in, asset_out, amount::text, decimals, price::text, status,

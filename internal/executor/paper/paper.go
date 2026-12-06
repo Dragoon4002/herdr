@@ -70,7 +70,11 @@ func (m Matcher) OnTick(ctx context.Context, tick redisx.Tick) (int, error) {
 	}
 	filled := 0
 	for _, order := range crossed {
-		if err := m.fillLimit(ctx, order); err != nil {
+		err := m.fillLimit(ctx, order)
+		if errors.Is(err, ledger.ErrNotFillable) {
+			continue
+		}
+		if err != nil {
 			return filled, err
 		}
 		filled++

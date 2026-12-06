@@ -21,7 +21,10 @@ const (
 	PAPER_CASH_DECIMALS = 6
 )
 
-var ErrInsufficient = errors.New("ledger: insufficient balance")
+var (
+	ErrInsufficient = errors.New("ledger: insufficient balance")
+	ErrNotFillable  = errors.New("ledger: order is not fillable")
+)
 
 type Fill struct {
 	QtyOut money.Amount
@@ -56,11 +59,14 @@ func SeedPaper(ctx context.Context, q policy.DBTX, balance money.Amount) error {
 	return nil
 }
 
-// Idempotent per order: a fill for an order that is already filled is ignored.
+// Idempotent per order; a moved, cancelled or failed order can never fill.
 func ApplyFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, lin policy.Lineage) error {
 	locked, err := LockOrder(ctx, tx, order.ID)
 	if err != nil || locked.Status == StatusFilled {
 		return err
+	}
+	if !fillable(locked.Status) {
+		return fmt.Errorf("%w: order %d is %s", ErrNotFillable, order.ID, locked.Status)
 	}
 	if err := debit(ctx, tx, order); err != nil {
 		return err
@@ -75,6 +81,14 @@ func ApplyFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, lin polic
 		return err
 	}
 	return publishFill(ctx, tx, order, fill, lin)
+}
+
+func fillable(status string) bool {
+	switch status {
+	case StatusSubmitted, StatusOpen, StatusStale, StatusUnknown:
+		return true
+	}
+	return false
 }
 
 // Live balances are owned by the chain, so the ledger clamps instead of refusing.

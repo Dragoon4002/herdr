@@ -170,3 +170,25 @@ func TestRecentDenials(t *testing.T) {
 		t.Fatalf("denials %+v %v", got, err)
 	}
 }
+
+func TestMovedOrderNeverFills(t *testing.T) {
+	pool := exectest.Pool(t)
+	ctx := context.Background()
+	_ = SeedPaper(ctx, pool, trade.USD("10000"))
+	var order Order
+	inTx(t, pool, func(tx pgx.Tx) error {
+		var err error
+		order, err = CreateOrder(ctx, tx, buyHBAR(), trade.Paper, StatusMoved)
+		return err
+	})
+	fill := Fill{QtyOut: trade.USD("40"), Price: "0.25"}
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return ApplyFill(ctx, tx, order, fill, policy.Lineage{})
+	})
+	if !errors.Is(err, ErrNotFillable) {
+		t.Fatalf("err %v", err)
+	}
+	if h, _ := Holdings(ctx, pool, trade.Paper); h["USDC"].String() != "10000" {
+		t.Fatalf("moved order filled: %v", h)
+	}
+}
