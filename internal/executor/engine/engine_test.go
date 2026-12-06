@@ -13,7 +13,9 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/riskgate"
+	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/executor/trade"
+	"github.com/snehendu098/herdr/internal/hedera"
 )
 
 type fixedPrices map[string]string
@@ -157,5 +159,13 @@ func TestLimitMoveAndCancel(t *testing.T) {
 	cancelled, err := e.Propose(ctx, trade.Action{Type: trade.LimitCancel, Venue: trade.VenueSaucerSwap, OrderID: moved.OrderID, Source: "user"})
 	if err != nil || cancelled.Result != ResultExecuted {
 		t.Fatalf("cancel %+v %v", cancelled, err)
+	}
+}
+
+func TestBalancesBySymbol(t *testing.T) {
+	held := []hedera.TokenBalance{{TokenID: "0.0.456858", Balance: 5_000_000}, {TokenID: "0.0.999", Balance: 1}}
+	got := balancesBySymbol(150_000_000, held, tokens.SaucerSwap())
+	if got["HBAR"].String() != "1.5" || got["USDC"].String() != "5" || len(got) != 2 {
+		t.Fatalf("balances %v", got)
 	}
 }
