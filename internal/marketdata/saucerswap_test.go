@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/snehendu098/herdr/internal/redisx"
 )
 
 func saucerFixture(t *testing.T) *SaucerSwap {
@@ -171,5 +173,11 @@ func TestQuoterReadsRPCPerCallAndNeverLeaksIt(t *testing.T) {
 	_, _ = quoter.QuoteExactInputSingle(context.Background(), "0x1", "0x2", big.NewInt(1), 1500)
 	if len(paths) != 2 || paths[1] != "/v1/secret-key-2" {
 		t.Fatalf("rpc not re-read per call: %v", paths)
+	}
+}
+
+func TestOneFailedDEXPollKeepsPriceFresh(t *testing.T) {
+	if DEX_TICK_INTERVAL+HTTP_TIMEOUT >= redisx.PRICE_TTL {
+		t.Fatalf("poll %s + timeout %s must stay under price ttl %s", DEX_TICK_INTERVAL, HTTP_TIMEOUT, redisx.PRICE_TTL)
 	}
 }

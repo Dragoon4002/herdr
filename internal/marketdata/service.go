@@ -17,7 +17,8 @@ import (
 const (
 	HTTP_TIMEOUT        = 15 * time.Second
 	CEX_TICK_INTERVAL   = 5 * time.Second
-	DEX_TICK_INTERVAL   = 15 * time.Second
+	DEX_TICK_INTERVAL   = 5 * time.Second
+	STOCK_TICK_INTERVAL = 15 * time.Second
 	CANDLE_INTERVAL     = time.Minute
 	SODAX_RETRY_DELAY   = 500 * time.Millisecond
 	DEFAULT_SODAX_LIMIT = 5
@@ -102,7 +103,7 @@ func startPriceWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig
 	go pollTicks(ctx, deps.Redis, cfg.hyperliquid, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
 	stockTicks := SodaxTicks{Sodax: cfg.sodax, DB: deps.DB, Limiter: sodaxLimiter(deps, cfg)}
-	go pollTicks(ctx, deps.Redis, stockTicks, cfg.stocks, DEX_TICK_INTERVAL)
+	go pollTicks(ctx, deps.Redis, stockTicks, cfg.stocks, STOCK_TICK_INTERVAL)
 	go runEvery(ctx, CANDLE_INTERVAL, func(ctx context.Context) error {
 		return syncCandles(ctx, deps.DB, cfg.binance, cfg.assets)
 	})

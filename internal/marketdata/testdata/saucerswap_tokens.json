@@ -1,5 +1,13 @@
 [
  {
+  "id": "0.0.4858083",
+  "name": "HelloBigAutisticRocket",
+  "decimals": 6,
+  "priceUsd": 0,
+  "symbol": "HBAR",
+  "inV2Pools": false
+ },
+ {
   "id": "0.0.1062664",
   "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.1062664.svg",
   "name": "WHBAR [old]",
@@ -54,5 +62,13 @@
   "createdAt": null,
   "inTopPools": true,
   "inV2Pools": true
+ },
+ {
+  "id": "0.0.5027970",
+  "name": "ByteCoin",
+  "decimals": 6,
+  "priceUsd": 2.22e-06,
+  "symbol": "BTC",
+  "inV2Pools": false
  }
 ]
