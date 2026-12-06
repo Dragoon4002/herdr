@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorNote } from "@/components/states";
 import { FundTitle, Identity, KeyStats, PriceCard } from "./fund-header";
 import { Holdings } from "./holdings";
+import { LiveMarks } from "./live-marks";
 import { DecisionFeed } from "./decision-feed";
 import { PriceLog } from "./price-log";
 import { Mandate } from "./mandate";
@@ -69,6 +70,7 @@ export function FundView() {
           <PriceCard fund={fund} />
           <KeyStats fund={fund} />
           <Holdings fund={fund} />
+          <LiveMarks fund={fund} />
           <DecisionFeed topic={fund.decisionsTopic} />
           <div className="grid gap-4 xl:grid-cols-2">
             <Mandate fund={fund} />
