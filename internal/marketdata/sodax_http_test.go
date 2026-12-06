@@ -63,6 +63,10 @@ func TestStockMarketHours(t *testing.T) {
 		{"2026-12-12T00:59:00Z", true},  // Sat 01:59 CET
 		{"2026-12-12T01:00:00Z", false}, // Sat 02:00 CET
 		{"2026-12-13T12:00:00Z", false}, // Sun
+		{"2026-07-05T23:59:00Z", false}, // Mon 01:59 CEST
+		{"2026-07-06T00:00:00Z", true},  // Mon 02:00 CEST
+		{"2026-07-10T23:59:00Z", true},  // Sat 01:59 CEST
+		{"2026-07-11T00:00:00Z", false}, // Sat 02:00 CEST
 	}
 	for _, c := range cases {
 		at, _ := time.Parse(time.RFC3339, c.at)

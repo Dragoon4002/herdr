@@ -6,25 +6,34 @@ import (
 	"net/http"
 	"slices"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/snehendu098/herdr/internal/sodax"
 )
 
 const (
 	HOURS_PER_DAY = 24
-	// SODAX stock tokens mint/burn Mon 02:00 to Sat 02:00 CET.
+	// SODAX stock tokens mint/burn Mon 02:00 to Sat 02:00 Central European time, DST included.
 	MARKET_OPEN_HOUR  = 2
 	MARKET_CLOSE_HOUR = 5*HOURS_PER_DAY + MARKET_OPEN_HOUR
-	CET_OFFSET        = 3600
+	MARKET_TIMEZONE   = "Europe/Berlin"
 )
 
 var (
-	cet        = time.FixedZone("CET", CET_OFFSET)
+	marketZone = mustLoadLocation(MARKET_TIMEZONE)
 	tokenKinds = []string{sodax.KindStock, sodax.KindStable, sodax.KindNative, sodax.KindCrypto}
 )
 
+func mustLoadLocation(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}
+
 func stockMarketOpen(now time.Time) bool {
-	t := now.In(cet)
+	t := now.In(marketZone)
 	daysSinceMonday := (int(t.Weekday()) + 6) % 7
 	hourOfWeek := daysSinceMonday*HOURS_PER_DAY + t.Hour()
 	return hourOfWeek >= MARKET_OPEN_HOUR && hourOfWeek < MARKET_CLOSE_HOUR
