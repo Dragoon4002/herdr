@@ -55,7 +55,7 @@ function ForecastPanel({ forecast, error, isPending }: { forecast?: Forecast; er
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-raised p-2">
             <dt className="text-xs text-muted-foreground">{k}</dt>
-            <dd className="num font-medium">{formatPrice(v)}</dd>
+            <dd className="num">{formatPrice(v)}</dd>
           </div>
         ))}
       </dl>
@@ -81,9 +81,9 @@ function Derivatives({ asset }: { asset: string }) {
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground">
               <tr>
-                <th scope="col" className="pb-2 font-medium">Venue</th>
-                <th scope="col" className="pb-2 text-right font-medium">Funding, APR</th>
-                <th scope="col" className="pb-2 text-right font-medium">Open interest</th>
+                <th scope="col" className="pb-2">Venue</th>
+                <th scope="col" className="pb-2 text-right">Funding, APR</th>
+                <th scope="col" className="pb-2 text-right">Open interest</th>
               </tr>
             </thead>
             <tbody>
@@ -136,7 +136,7 @@ function News({ asset }: { asset: string }) {
               <li key={n.id} className="flex gap-3">
                 <Newspaper aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0">
-                  <SafeLink href={n.url} className="text-sm font-medium break-words hover:text-brass">
+                  <SafeLink href={n.url} className="text-sm break-words hover:text-brass">
                     {n.title}
                   </SafeLink>
                   <p className="text-xs text-muted-foreground">

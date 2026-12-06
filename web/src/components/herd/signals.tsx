@@ -43,7 +43,7 @@ export function VerdictPill({ verdict, className }: { verdict: VerdictRating; cl
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs",
         tone === "bull" && "border-bull/40 bg-bull/10 text-bull",
         tone === "bear" && "border-bear/40 bg-bear/10 text-bear",
         tone === "neutral" && "border-border bg-raised text-foreground",
@@ -62,13 +62,13 @@ export function ModeBadge({ mode, className }: { mode: Mode | undefined; classNa
     <span
       data-testid="mode-badge"
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium tracking-wide",
-        live ? "bg-bear text-[#2a0a0e]" : "border border-dashed border-brass text-brass",
+        "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs",
+        live ? "bg-bear text-[#2a0a0e]" : "bg-warning/10 text-warning",
         className,
       )}
       title={live ? "Live: real orders on Hedera testnet" : "Paper: simulated fills on live prices"}
     >
-      <span aria-hidden className={cn("size-1.5 rounded-full", live ? "animate-pulse bg-[#2a0a0e]" : "bg-brass")} />
+      <span aria-hidden className={cn("size-1.5 rounded-full", live ? "animate-pulse bg-[#2a0a0e]" : "bg-warning")} />
       {mode ? (live ? "Live" : "Paper") : "…"}
       <span className="sr-only"> trading mode</span>
     </span>
@@ -89,7 +89,7 @@ export const HASHSCAN = "https://hashscan.io/testnet";
 
 export function HashScanLink({ href, label = "HashScan" }: { href: string; label?: string }) {
   return (
-    <SafeLink href={href} className="inline-flex items-center gap-1 rounded-md text-sm font-medium text-sky underline-offset-4 hover:underline">
+    <SafeLink href={href} className="inline-flex items-center gap-1 rounded-md text-sm text-sky underline-offset-4 hover:underline">
       {label}
       <ExternalLink aria-hidden className="size-3.5" />
       <span className="sr-only"> (opens in new tab)</span>
@@ -110,7 +110,7 @@ export function AssetMark({ symbol, kind = "crypto", size = "md" }: { symbol: st
     <span
       aria-hidden
       className={cn(
-        "inline-grid shrink-0 place-items-center rounded-full bg-raised font-heading font-medium ring-1",
+        "inline-grid shrink-0 place-items-center rounded-full bg-raised font-heading ring-1",
         KIND_RING[kind] ?? KIND_RING.crypto,
         size === "sm" && "size-6 text-[0.7rem]",
         size === "md" && "size-8 text-[0.58rem] tracking-tight",

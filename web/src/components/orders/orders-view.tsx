@@ -72,7 +72,7 @@ function OrderRow({ order }: { order: Order }) {
     <motion.li layout variants={listItem} initial="initial" animate="enter" exit="exit" className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b px-4 py-3.5 last:border-0">
       <AssetMark symbol={order.action.asset_out} kind={isIntent ? "stock" : "crypto"} />
       <div className="min-w-0 flex-1 basis-56">
-        <p className="font-medium">{describeAction(order.action)}</p>
+        <p className="">{describeAction(order.action)}</p>
         <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
           <span>{venueLabel(order.action.venue)}</span>
           <time dateTime={order.created_at}>{timeAgo(order.created_at)}</time>
@@ -80,7 +80,7 @@ function OrderRow({ order }: { order: Order }) {
           {order.filled_px && <span className="num">at {formatPrice(order.filled_px)}</span>}
         </p>
       </div>
-      {isIntent ? <IntentStepper status={order.status} /> : <span className={cn("text-sm font-medium capitalize", STATUS_STYLE[order.status])}>{order.status.replace("_", " ")}</span>}
+      {isIntent ? <IntentStepper status={order.status} /> : <span className={cn("text-sm capitalize", STATUS_STYLE[order.status])}>{order.status.replace("_", " ")}</span>}
       <ModeBadge mode={order.mode} className="h-6" />
       <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
         {order.tx_id && order.mode === "live" && <HashScanLink href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(order.tx_id)}`} label="Transaction" />}

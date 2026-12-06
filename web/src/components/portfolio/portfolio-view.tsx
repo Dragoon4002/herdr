@@ -72,12 +72,12 @@ function Positions({ portfolio }: { portfolio: Portfolio }) {
       <table className="w-full min-w-[640px] text-sm">
         <thead className="text-left text-xs text-muted-foreground">
           <tr className="border-b">
-            <th scope="col" className="px-4 pb-2.5 font-medium">Asset</th>
-            <th scope="col" className="pb-2.5 text-right font-medium">Quantity</th>
-            <th scope="col" className="pb-2.5 text-right font-medium">Avg cost</th>
-            <th scope="col" className="pb-2.5 text-right font-medium">Price</th>
-            <th scope="col" className="pb-2.5 text-right font-medium">Value</th>
-            <th scope="col" className="px-4 pb-2.5 text-right font-medium">P&amp;L</th>
+            <th scope="col" className="px-4 pb-2.5">Asset</th>
+            <th scope="col" className="pb-2.5 text-right">Quantity</th>
+            <th scope="col" className="pb-2.5 text-right">Avg cost</th>
+            <th scope="col" className="pb-2.5 text-right">Price</th>
+            <th scope="col" className="pb-2.5 text-right">Value</th>
+            <th scope="col" className="px-4 pb-2.5 text-right">P&amp;L</th>
           </tr>
         </thead>
         <tbody>
@@ -90,7 +90,7 @@ function Positions({ portfolio }: { portfolio: Portfolio }) {
             return (
               <tr key={p.asset} className="border-b last:border-0">
                 <td className="px-4 py-2.5">
-                  <Link href={`/markets/${p.asset}`} className="flex items-center gap-2.5 font-medium hover:text-brass">
+                  <Link href={`/markets/${p.asset}`} className="flex items-center gap-2.5 hover:text-brass">
                     <AssetMark symbol={p.asset} kind={kind} size="sm" /> {p.asset}
                   </Link>
                 </td>

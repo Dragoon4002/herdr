@@ -68,7 +68,7 @@ function Slider({ id, label, value, range, onChange, suffix }: { id: string; lab
     <div className="space-y-1.5">
       <div className="flex justify-between">
         <Label htmlFor={id}>{label}</Label>
-        <output htmlFor={id} className="num text-sm font-medium">
+        <output htmlFor={id} className="num text-sm">
           {value} {suffix}
         </output>
       </div>
@@ -128,7 +128,7 @@ function Form({ initial, onSaved, submitLabel }: { initial: ForecastSettings; on
   return (
     <form onSubmit={submit} className="space-y-7">
       <fieldset>
-        <legend className="mb-3 font-medium">Where Kronos runs</legend>
+        <legend className="mb-3">Where Kronos runs</legend>
         <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {BACKENDS.map((b) => (
             <label
@@ -141,7 +141,7 @@ function Form({ initial, onSaved, submitLabel }: { initial: ForecastSettings; on
               <input type="radio" name="forecast-backend" className="sr-only" checked={s.backend === b.id} onChange={() => pickBackend(b)} />
               <b.icon aria-hidden className={cn("mt-0.5 size-5 shrink-0", s.backend === b.id ? "text-brass" : "text-muted-foreground")} />
               <span className="min-w-0">
-                <span className="block font-medium">{b.name}</span>
+                <span className="block">{b.name}</span>
                 <span className="mt-0.5 block text-sm text-muted-foreground">{b.blurb}</span>
               </span>
             </label>
@@ -178,7 +178,7 @@ function Form({ initial, onSaved, submitLabel }: { initial: ForecastSettings; on
       {s.backend !== "off" && (
         <>
           <fieldset className="max-w-2xl space-y-4">
-            <legend className="mb-3 font-medium">Speed or precision</legend>
+            <legend className="mb-3">Speed or precision</legend>
             <div role="radiogroup" aria-label="Preset" className="flex flex-wrap gap-2">
               {(["fast", "balanced", "precise", "custom"] as const).map((p) => (
                 <button
@@ -189,7 +189,7 @@ function Form({ initial, onSaved, submitLabel }: { initial: ForecastSettings; on
                   onClick={() => pickPreset(p)}
                   className={cn("rounded-lg border px-3.5 py-2 text-left text-sm transition-colors", s.preset === p ? "border-brass bg-brass/10" : "hover:border-foreground/30")}
                 >
-                  <span className="block font-medium">{p === "custom" ? "Custom" : PRESETS[p].name}</span>
+                  <span className="block">{p === "custom" ? "Custom" : PRESETS[p].name}</span>
                   <span className="block text-xs text-muted-foreground">{p === "custom" ? "Set your own" : `${PRESETS[p].paths} paths, ${PRESETS[p].max_context} candles`}</span>
                 </button>
               ))}
@@ -204,7 +204,7 @@ function Form({ initial, onSaved, submitLabel }: { initial: ForecastSettings; on
           </fieldset>
 
           <fieldset>
-            <legend className="mb-1 font-medium">Precompute for</legend>
+            <legend className="mb-1">Precompute for</legend>
             <p className="mb-3 text-sm text-muted-foreground">These assets get a fresh forecast on every new candle, so answers are instant.</p>
             <div className="flex flex-wrap gap-2">
               {choices.map((a) => (

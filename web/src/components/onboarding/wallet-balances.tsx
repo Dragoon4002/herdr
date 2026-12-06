@@ -5,7 +5,7 @@ import { formatQty, walletBalances } from "@/lib/format";
 export function Balances({ wallet }: { wallet: Wallet }) {
   return (
     <div className="max-w-xl rounded-xl border border-bull/40 bg-bull/5 p-4">
-      <p className="flex items-center gap-2 font-medium text-bull">
+      <p className="flex items-center gap-2 text-bull">
         <CheckCircle2 aria-hidden className="size-4" />
         {wallet.account_id ? `Account ${wallet.account_id} is ready` : "Wallet created, not activated yet. Paper trading works without funds."}
       </p>

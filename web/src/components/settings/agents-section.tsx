@@ -39,7 +39,7 @@ function NewToken({ token }: { token: AgentToken }) {
   const snippet = CLIENTS[token.client].snippet(token.token!);
   return (
     <div role="status" className="space-y-3 rounded-xl border border-brass/50 bg-brass/5 p-4">
-      <p className="text-sm font-medium">Copy this now. Herdr shows the token once and only stores its hash.</p>
+      <p className="text-sm">Copy this now. Herdr shows the token once and only stores its hash.</p>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded-md bg-background px-3 py-2 font-mono text-sm">{token.token}</code>
         <CopyButton value={token.token!} label="Copy token" />
@@ -95,7 +95,7 @@ function TokenRow({ token }: { token: AgentToken }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="min-w-0">
-        <p className="font-medium break-words">{token.name}</p>
+        <p className="break-words">{token.name}</p>
         <p className="text-xs text-muted-foreground">
           {CLIENTS[token.client].name}, scopes {token.scopes.join(", ")}. Created {timeAgo(token.created_at)}
           {token.last_used_at ? `, last used ${timeAgo(token.last_used_at)}` : ", never used"}.

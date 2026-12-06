@@ -49,7 +49,7 @@ export function DeskRail() {
       </Panel>
       {pending > 0 && (
         <Link href="/approvals" className="block rounded-xl border border-brass/50 bg-brass/10 p-4 transition-colors hover:bg-brass/15">
-          <p className="font-medium text-brass">
+          <p className="text-brass">
             {pending} trade{pending > 1 ? "s" : ""} waiting for you
           </p>
           <p className="mt-0.5 text-sm text-muted-foreground">Above your approval threshold. They expire if you do nothing.</p>

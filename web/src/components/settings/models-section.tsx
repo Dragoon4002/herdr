@@ -14,7 +14,7 @@ function ConnectionRow({ conn, onPick }: { conn: LlmConnection; onPick: () => vo
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="min-w-0">
-        <p className="font-medium">{conn.name}</p>
+        <p className="">{conn.name}</p>
         <p className="truncate font-mono text-xs text-muted-foreground">{conn.base_url}</p>
         <p className="text-xs text-muted-foreground">
           {conn.max_concurrency} concurrent · {budgetLabel(conn)}

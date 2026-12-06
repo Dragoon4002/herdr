@@ -13,7 +13,7 @@ export function RiskChecks({ risk, className }: { risk: RiskResult | undefined; 
     <div className={cn("space-y-2", className)}>
       {!risk.passed && risk.reason && (
         <p role="alert" className="rounded-lg border border-bear/40 bg-bear/10 px-3 py-2 text-sm">
-          <span className="font-medium text-bear">Risk gate denied: {humanize(risk.failed_check ?? "check failed")}.</span> {risk.reason}
+          <span className="text-bear">Risk gate denied: {humanize(risk.failed_check ?? "check failed")}.</span> {risk.reason}
         </p>
       )}
       {risk.failed_check === "slippage" && <p className="text-sm text-muted-foreground">{SMALL_TRADE_HINT}</p>}

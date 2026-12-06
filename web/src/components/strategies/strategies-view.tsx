@@ -70,17 +70,17 @@ function StrategyCard({ strategy, live }: { strategy: Strategy; live: boolean })
             {strategy.spec && <span>on {strategy.spec.assets.join(", ")}</span>}
           </p>
         </div>
-        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium capitalize", STATUS_STYLE[strategy.status])}>{strategy.status}</span>
+        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs capitalize", STATUS_STYLE[strategy.status])}>{strategy.status}</span>
       </div>
       {stats && stats.days > 0 ? (
         <dl className="mt-4 grid grid-cols-4 gap-2 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">Days</dt>
-            <dd className="num font-medium">{stats.days}</dd>
+            <dd className="num">{stats.days}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Trades</dt>
-            <dd className="num font-medium">{stats.trades}</dd>
+            <dd className="num">{stats.trades}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">P&amp;L</dt>
@@ -90,7 +90,7 @@ function StrategyCard({ strategy, live }: { strategy: Strategy; live: boolean })
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Max DD</dt>
-            <dd className="num font-medium">{stats.max_drawdown_pct}%</dd>
+            <dd className="num">{stats.max_drawdown_pct}%</dd>
           </div>
         </dl>
       ) : (

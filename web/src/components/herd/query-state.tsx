@@ -44,7 +44,7 @@ export function ErrorBlock({ label, error, onRetry }: { label: string; error: un
     <div role="alert" className="flex flex-wrap items-start gap-3 rounded-lg border border-bear/40 bg-bear/5 p-3.5 text-sm">
       <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-bear" />
       <div className="min-w-0 flex-1">
-        <p className="font-medium">Couldn’t load {label}.</p>
+        <p className="">Couldn’t load {label}.</p>
         <p className="mt-0.5 break-words text-muted-foreground">{errorMessage(error)}</p>
       </div>
       {onRetry && (
@@ -59,7 +59,7 @@ export function ErrorBlock({ label, error, onRetry }: { label: string; error: un
 export function EmptyBlock({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed p-5">
-      <p className="font-medium">{title}</p>
+      <p className="">{title}</p>
       {children && <p className="max-w-[56ch] text-sm text-muted-foreground">{children}</p>}
       {action && <div className="mt-1">{action}</div>}
     </div>

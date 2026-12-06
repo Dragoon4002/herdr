@@ -13,7 +13,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="rounded-xl bg-raised p-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="num mt-0.5 font-heading text-xl font-medium">{children}</dd>
+      <dd className="num mt-0.5 font-heading text-xl">{children}</dd>
     </div>
   );
 }

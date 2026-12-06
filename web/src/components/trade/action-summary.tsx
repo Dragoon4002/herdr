@@ -31,7 +31,7 @@ export function ActionFacts({ action }: { action: Action }) {
       {facts.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{k}</dt>
-          <dd className="num truncate font-medium">{v}</dd>
+          <dd className="num truncate">{v}</dd>
         </div>
       ))}
     </dl>

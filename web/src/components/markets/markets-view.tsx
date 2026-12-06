@@ -23,11 +23,11 @@ function MarketRows({ tokens }: { tokens: HToken[] }) {
       <table className="w-full text-sm">
         <thead className="text-left text-muted-foreground">
           <tr className="border-b bg-accent/30">
-            <th scope="col" className="hidden w-12 px-4 py-3 font-medium sm:table-cell">#</th>
-            <th scope="col" className="px-4 py-3 font-medium sm:pl-0">Name</th>
-            <th scope="col" className="hidden py-3 font-medium sm:table-cell">Price source</th>
-            <th scope="col" className="hidden py-3 font-medium md:table-cell">Contract</th>
-            <th scope="col" className="px-4 py-3 text-right font-medium">Price</th>
+            <th scope="col" className="hidden w-12 px-4 py-3 sm:table-cell">#</th>
+            <th scope="col" className="px-4 py-3 sm:pl-0">Name</th>
+            <th scope="col" className="hidden py-3 sm:table-cell">Price source</th>
+            <th scope="col" className="hidden py-3 md:table-cell">Contract</th>
+            <th scope="col" className="px-4 py-3 text-right">Price</th>
           </tr>
         </thead>
         <tbody>
@@ -38,14 +38,14 @@ function MarketRows({ tokens }: { tokens: HToken[] }) {
                 <Link href={`/markets/${bareSymbol(t.symbol)}`} className="flex items-center gap-3 rounded-md hover:text-brass">
                   <AssetMark symbol={bareSymbol(t.symbol)} kind={t.kind} />
                   <span className="min-w-0">
-                    <span className="block font-medium">{t.symbol}</span>
+                    <span className="block">{t.symbol}</span>
                     <span className="block truncate text-xs text-muted-foreground sm:hidden">{priceSource(t)}</span>
                   </span>
                 </Link>
               </td>
               <td className="hidden py-4 text-muted-foreground sm:table-cell">{priceSource(t)}</td>
               <td className="hidden py-4 font-mono text-xs text-muted-foreground md:table-cell">{shortId(t.address)}</td>
-              <td className="num px-4 py-4 text-right font-medium">
+              <td className="num px-4 py-4 text-right">
                 <span className="inline-flex items-center gap-1.5">
                   {t.stale && <span className="rounded bg-brass/15 px-1.5 text-xs text-brass">stale</span>}${formatPrice(t.price)}
                 </span>

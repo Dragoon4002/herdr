@@ -195,7 +195,7 @@ export function RolePicker({ connection, onSaved }: { connection: Connected; onS
   return (
     <div className="max-w-xl space-y-4 rounded-xl border p-4">
       <p className="text-sm">
-        Pick models on <span className="font-medium">{connection.name}</span>.
+        Pick models on <span className="">{connection.name}</span>.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <ModelInput id="role-deep" label="Deep model" hint="Committee, debate and portfolio manager." value={deep} onChange={setDeep} />
@@ -259,7 +259,7 @@ export function ModelStep({ onDone }: { onDone: (ownAgent: boolean) => void }) {
       <input type="radio" name="model-choice" value={value} checked={choice === value} onChange={() => setChoice(value)} className="sr-only" />
       <Icon aria-hidden className={cn("mt-0.5 size-5 shrink-0", choice === value ? "text-brass" : "text-muted-foreground")} />
       <span>
-        <span className="block font-medium">{title}</span>
+        <span className="block">{title}</span>
         <span className="mt-0.5 block text-sm text-muted-foreground">{body}</span>
       </span>
     </label>

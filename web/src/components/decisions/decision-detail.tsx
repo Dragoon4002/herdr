@@ -44,7 +44,7 @@ function Turn({ turn }: { turn: DebateTurn }) {
   return (
     <li className={cn("flex", right && "justify-end")}>
       <div className={cn("max-w-[92%] rounded-xl border-l-2 bg-raised/60 px-4 py-3 sm:max-w-[80%]", style.split(" ")[0], right && "border-r-2 border-l-0")}>
-        <p className={cn("text-xs font-medium", style.split(" ")[1])}>
+        <p className={cn("text-xs", style.split(" ")[1])}>
           {turn.speaker}
           {turn.speaker === "Bull" || turn.speaker === "Bear" ? `, round ${turn.round}` : ""}
         </p>
@@ -63,7 +63,7 @@ function Transcript({ decision }: { decision: Decision }) {
           <ul className="grid gap-2.5 sm:grid-cols-2">
             {decision.reports.map((r) => (
               <li key={r.analyst} className="rounded-xl border p-3.5">
-                <p className="text-sm font-medium">{r.analyst}</p>
+                <p className="text-sm">{r.analyst}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{r.summary}</p>
               </li>
             ))}
@@ -106,7 +106,7 @@ function Outcome({ decision }: { decision: Decision }) {
         <p className="text-sm text-muted-foreground">No trade proposed, so nothing went to the risk gate.</p>
       ) : (
         <div className="space-y-4">
-          <p className={cn("flex items-center gap-2 font-medium", risk.passed ? "text-bull" : "text-bear")}>
+          <p className={cn("flex items-center gap-2", risk.passed ? "text-bull" : "text-bear")}>
             {risk.passed ? <ShieldCheck aria-hidden className="size-5" /> : <ShieldX aria-hidden className="size-5" />}
             {risk.passed ? "Passed every check" : "Denied"}
           </p>

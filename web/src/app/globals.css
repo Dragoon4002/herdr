@@ -28,7 +28,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-raised: var(--raised);
-  --color-new-pink: #e2a9f1;
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
   --color-bull: var(--bull);
   --color-bear: var(--bear);
   --color-brass: var(--brass);
@@ -73,38 +74,42 @@
   }
 }
 
-/* Ghost dark: neutral near-black surfaces, white primary, pink for the agent. */
+/* Shared Herdr tokens (nearly client): near-black, lime primary, teal up, red down. */
 :root {
   --radius: 0.75rem;
   --background: #101010;
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --raised: oklch(0.269 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.175 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --raised: oklch(0.225 0 0);
+  --popover: oklch(0.225 0 0);
+  --popover-foreground: oklch(0.97 0 0);
+  --primary: #c4f56a;
+  --primary-foreground: #101010;
   --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 7%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  --secondary-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.245 0 0);
+  --muted-foreground: oklch(0.66 0 0);
+  --accent: oklch(0.245 0 0);
+  --accent-foreground: oklch(0.97 0 0);
+  --destructive: oklch(0.63 0.15 25);
+  --positive: oklch(0.76 0.1 190);
+  --warning: oklch(0.76 0.1 80);
+  --border: oklch(1 0 0 / 6%);
+  --input: oklch(1 0 0 / 10%);
+  --ring: #c4f56a;
+  --scrollbar: oklch(1 0 0 / 14%);
+  --scrollbar-hover: oklch(1 0 0 / 26%);
+  --chart-1: oklch(0.76 0.1 190);
+  --chart-2: oklch(0.66 0 0);
+  --chart-3: oklch(0.5 0 0);
+  --chart-4: oklch(0.38 0 0);
+  --chart-5: oklch(0.28 0 0);
 
-  --brass: #e2a9f1;
-  --bull: #10b981;
-  --bear: oklch(0.704 0.191 22.216);
-  --sky: #818cf8;
+  --brass: #c4f56a;
+  --bull: oklch(0.76 0.1 190);
+  --bear: oklch(0.63 0.15 25);
+  --sky: oklch(0.76 0.1 80);
 
   color-scheme: dark;
 }
@@ -132,9 +137,14 @@
   thead th {
     font-size: 0.75rem;
     font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  td, th, dd {
+    font-variant-numeric: tabular-nums;
   }
   strong, b {
-    font-weight: 500;
+    font-weight: 400;
+    color: var(--foreground);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -149,6 +159,11 @@
 @utility num {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 .scrollbar-hide {

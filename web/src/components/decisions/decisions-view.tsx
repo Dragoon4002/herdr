@@ -44,7 +44,7 @@ function Row({ d }: { d: DecisionSummary }) {
         </time>
         <AssetMark symbol={d.asset} />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">{d.asset}</span>
+          <span className="block">{d.asset}</span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Icon aria-hidden className="size-3.5" /> {source.label}
           </span>
