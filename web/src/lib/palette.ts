@@ -1,14 +1,14 @@
 // Canvas charts can't read CSS variables; keep in sync with globals.css.
 export const PALETTE = {
-  bg: "#0f2327",
-  grid: "#1a3b42",
-  border: "#2a4c53",
-  text: "#9cb2ad",
-  bone: "#ece7da",
-  brass: "#e3b14e",
-  bull: "#4fd1a0",
-  bear: "#f2707c",
-  sky: "#82b9ee",
+  bg: "#171717",
+  grid: "#262626",
+  border: "#2e2e2e",
+  text: "#a1a1a1",
+  bone: "#fafafa",
+  brass: "#e2a9f1",
+  bull: "#10b981",
+  bear: "#ff6467",
+  sky: "#818cf8",
 } as const;
 
-export const SERIES_COLORS = [PALETTE.brass, PALETTE.bull, PALETTE.sky, PALETTE.bear, "#b39ddb", "#9cb2ad"];
+export const SERIES_COLORS = [PALETTE.brass, "#6366f1", PALETTE.bull, "#f59e0b", PALETTE.bear, "#a1a1a1"];

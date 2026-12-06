@@ -102,7 +102,7 @@ const KIND_RING: Record<string, string> = {
   stable: "ring-muted-foreground text-muted-foreground",
   native: "ring-brass/70 text-brass",
   crypto: "ring-bull/50 text-bull",
-  index: "ring-[#b39ddb]/60 text-[#b39ddb]",
+  index: "ring-amber-400/60 text-amber-400",
 };
 
 export function AssetMark({ symbol, kind = "crypto", size = "md" }: { symbol: string; kind?: string; size?: "sm" | "md" | "lg" }) {

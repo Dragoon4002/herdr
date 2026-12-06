@@ -41,7 +41,7 @@ function Progress({ current }: { current: number }) {
             <span
               className={cn(
                 "num grid size-6 shrink-0 place-items-center rounded-full border text-xs",
-                done && "border-bull bg-bull text-[#05221a]",
+                done && "border-bull bg-bull text-white",
                 active && "border-brass text-brass",
                 !done && !active && "text-muted-foreground",
               )}

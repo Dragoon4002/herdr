@@ -16,7 +16,7 @@ async function shoot(page: Page, name: string) {
 
 test("a manager creates a fund, sees the dashboard and settles", async ({ page }) => {
   await openSignedIn(page, "/fund");
-  await expect(page.getByTestId("network-badge")).toContainText("Hedera testnet");
+  await expect(page.getByTestId("network-badge").first()).toContainText("Hedera testnet");
   await expect(page.getByRole("heading", { name: "Create your fund" })).toBeVisible();
   await expect(page.getByRole("button", { name: "hNVDA" })).toHaveAttribute("aria-pressed", "true");
   await shoot(page, "fund-create");

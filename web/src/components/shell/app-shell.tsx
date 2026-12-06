@@ -2,7 +2,7 @@
 
 import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
-import { Menu, PauseCircle } from "lucide-react";
+import { Menu, PauseCircle, Plus } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -17,7 +17,7 @@ import { useMode } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 import { EventFeed } from "./event-feed";
 import { KillSwitch } from "./kill-switch";
-import { Logo, NavList } from "./nav";
+import { Logo, NavList, TopNav } from "./nav";
 import { SignOutButton } from "./sign-out";
 import { WalletGate } from "./wallet-gate";
 
@@ -38,6 +38,7 @@ function MobileNav() {
         <nav aria-label="Main">
           <NavList onNavigate={() => setOpen(false)} />
         </nav>
+        <SignOutButton className="mt-4 h-10 justify-start rounded-full px-4 text-muted-foreground" />
       </SheetContent>
     </Sheet>
   );
@@ -53,6 +54,31 @@ function NetworkBadge({ className }: { className?: string }) {
       <span aria-hidden className="size-1.5 rounded-full bg-sky" />
       Hedera testnet · simulated market
     </span>
+  );
+}
+
+const FAQ = [
+  ["What is Herdr?", "An AI-powered trading desk for independent fund managers. Investors deposit hUSDC into a vault on Hedera; a committee of AI agents trades h-tokens inside it."],
+  ["Can the AI or the manager withdraw investor money?", "No. The vault lets the executor trade between allowed assets only, and no function moves assets out to the manager or the AI. Investors can always exit in kind."],
+  ["Where is every decision recorded?", "Each committee verdict, trade and settlement is written to the fund’s Hedera Consensus Service topic, so anyone can verify it on HashScan."],
+  ["Is this real money?", "Not yet. Herdr runs on Hedera testnet with a simulated market: prices follow Hyperliquid and fills are minted by the Herdr venue."],
+];
+
+function Footer() {
+  return (
+    <footer className="mx-auto w-full max-w-xl px-4 py-10">
+      <h2 className="mb-4 text-lg font-semibold">FAQs</h2>
+      {FAQ.map(([q, a]) => (
+        <details key={q} className="group border-b">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            {q}
+            <Plus aria-hidden className="size-4 shrink-0 text-indigo-500 transition-transform group-open:rotate-45" />
+          </summary>
+          <p className="pb-4 text-sm leading-relaxed text-muted-foreground">{a}</p>
+        </details>
+      ))}
+      <NetworkBadge className="mt-8 inline-flex" />
+    </footer>
   );
 }
 
@@ -83,41 +109,37 @@ export function AppShell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only z-50 rounded-md bg-brass px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         Skip to content
       </a>
-      <div className="flex min-h-dvh">
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r bg-card/40 p-4 lg:flex">
-          <Link href="/" className="mb-7 rounded-md px-2 py-1" aria-label="Herdr home">
-            <Logo />
-          </Link>
-          <nav aria-label="Main" className="flex-1">
-            <NavList />
-          </nav>
-          <SignOutButton className="h-9 justify-start px-3 text-muted-foreground" />
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:px-6">
+      <div className="flex min-h-dvh flex-col">
+        <header className="sticky top-0 z-30 w-full bg-background/80 backdrop-blur-xl">
+          <div className="flex h-16 items-center gap-2 px-3 sm:px-6 lg:px-10">
             <MobileNav />
-            <Link href="/" className="lg:hidden" aria-label="Herdr home">
-              <Logo className="[&>span]:text-lg" />
+            <Link href="/" className="mr-2 rounded-full lg:mr-4" aria-label="Herdr home">
+              <Logo className="max-sm:[&>span]:text-lg" />
             </Link>
+            <nav aria-label="Main" className="hidden lg:block">
+              <TopNav />
+            </nav>
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
-              <NetworkBadge className="hidden md:inline-flex" />
+              <NetworkBadge className="hidden min-[1360px]:inline-flex" />
               <ModeBadge mode={mode.data?.current} />
               <EventFeed unread={live.unread} status={live.status} onOpen={live.markRead} />
               <KillSwitch />
+              <SignOutButton className="hidden h-9 rounded-full px-3 text-muted-foreground lg:inline-flex" />
             </div>
-          </header>
-          {mode.data?.paused && <PausedBanner />}
-          <motion.main
-            id="main"
-            key={pathname}
-            variants={page}
-            initial="initial"
-            animate="enter"
-            className="contour mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
-          >
-            <WalletGate>{children}</WalletGate>
-          </motion.main>
-        </div>
+          </div>
+        </header>
+        {mode.data?.paused && <PausedBanner />}
+        <motion.main
+          id="main"
+          key={pathname}
+          variants={page}
+          initial="initial"
+          animate="enter"
+          className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-10"
+        >
+          <WalletGate>{children}</WalletGate>
+        </motion.main>
+        <Footer />
       </div>
     </>
   );

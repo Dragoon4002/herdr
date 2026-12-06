@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openSignedIn } from "./helpers";
 
-const SCREENS = ["/", "/portfolio", "/markets", "/markets/NVDA", "/decisions", "/decisions/42", "/approvals", "/orders", "/strategies", "/strategies/new", "/limits", "/settings"];
+const SCREENS = ["/", "/fund", "/portfolio", "/markets", "/markets/NVDA", "/decisions", "/decisions/42", "/approvals", "/orders", "/strategies", "/strategies/new", "/limits", "/settings"];
 const SETTLE_MS = 1_500;
 
 for (const path of SCREENS) {

@@ -7,7 +7,7 @@ import { AssetMark } from "@/components/herd/signals";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHTokens } from "@/lib/api/queries";
 import type { HToken } from "@/lib/api/types";
-import { bareSymbol, formatPrice } from "@/lib/format";
+import { bareSymbol, formatPrice, shortId } from "@/lib/format";
 
 const TABS = [
   { id: "crypto", label: "Crypto" },
@@ -19,19 +19,22 @@ export const priceSource = (t: Pick<HToken, "source" | "kind">) => (t.kind === "
 
 function MarketRows({ tokens }: { tokens: HToken[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
+    <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted-foreground">
-          <tr className="border-b">
-            <th scope="col" className="py-2.5 pl-4 font-medium">Asset</th>
-            <th scope="col" className="hidden py-2.5 font-medium sm:table-cell">Price source</th>
-            <th scope="col" className="py-2.5 pr-4 text-right font-medium">Price</th>
+        <thead className="text-left text-muted-foreground">
+          <tr className="border-b bg-accent/30">
+            <th scope="col" className="hidden w-12 px-4 py-3 font-medium sm:table-cell">#</th>
+            <th scope="col" className="px-4 py-3 font-medium sm:pl-0">Name</th>
+            <th scope="col" className="hidden py-3 font-medium sm:table-cell">Price source</th>
+            <th scope="col" className="hidden py-3 font-medium md:table-cell">Contract</th>
+            <th scope="col" className="px-4 py-3 text-right font-medium">Price</th>
           </tr>
         </thead>
         <tbody>
-          {tokens.map((t) => (
-            <tr key={t.symbol} className="border-b last:border-0 hover:bg-raised/60">
-              <td className="py-2 pl-4">
+          {tokens.map((t, i) => (
+            <tr key={t.symbol} className="border-b transition-colors last:border-0 hover:bg-accent/50">
+              <td className="hidden px-4 py-4 text-muted-foreground sm:table-cell">{i + 1}</td>
+              <td className="px-4 py-4 sm:pl-0">
                 <Link href={`/markets/${bareSymbol(t.symbol)}`} className="flex items-center gap-3 rounded-md hover:text-brass">
                   <AssetMark symbol={bareSymbol(t.symbol)} kind={t.kind} />
                   <span className="min-w-0">
@@ -40,8 +43,9 @@ function MarketRows({ tokens }: { tokens: HToken[] }) {
                   </span>
                 </Link>
               </td>
-              <td className="hidden py-2 text-muted-foreground sm:table-cell">{priceSource(t)}</td>
-              <td className="num py-2 pr-4 text-right font-medium">
+              <td className="hidden py-4 text-muted-foreground sm:table-cell">{priceSource(t)}</td>
+              <td className="hidden py-4 font-mono text-xs text-muted-foreground md:table-cell">{shortId(t.address)}</td>
+              <td className="num px-4 py-4 text-right font-medium">
                 <span className="inline-flex items-center gap-1.5">
                   {t.stale && <span className="rounded bg-brass/15 px-1.5 text-xs text-brass">stale</span>}${formatPrice(t.price)}
                 </span>
@@ -63,9 +67,9 @@ export function MarketsView() {
         description="The h-tokens your fund can hold on Hedera testnet. Prices follow Hyperliquid, including its xyz stock and index perps, and refresh every 15 seconds."
       />
       <Tabs defaultValue="crypto">
-        <TabsList className="mb-4 h-10">
+        <TabsList className="mb-4">
           {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="px-4">
+            <TabsTrigger key={t.id} value={t.id} className="px-5">
               {t.label}
             </TabsTrigger>
           ))}
