@@ -16,7 +16,7 @@ export function Logo() {
     <span className="flex items-center gap-2">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/logo-mark.png" alt="" width={32} height={32} className="size-8" />
-      <span className="font-display text-[1.6rem] leading-none tracking-wide text-[#efeafd]">HERDR</span>
+      <span className="hidden font-display text-[1.6rem] leading-none tracking-wide text-[#efeafd] sm:inline">HERDR</span>
     </span>
   );
 }

@@ -28,7 +28,7 @@ function Banner({ fund, back }: { fund: Fund; back: ReactNode }) {
   return (
     <div className="relative w-full overflow-hidden rounded-2xl p-6 text-white sm:p-10">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/banner.png" alt="" className="absolute inset-0 h-full w-full object-cover object-right" />
+      <img src="/banner.png" alt="" width={1500} height={500} className="absolute inset-0 h-full w-full object-cover object-right" />
       <div className="absolute inset-0 bg-black/40" />
       <div className="relative z-10 space-y-4">
         {back}

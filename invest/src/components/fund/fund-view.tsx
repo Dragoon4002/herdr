@@ -52,7 +52,7 @@ export function FundView() {
   if (!address) return <NotFound message="This link doesn't include a valid fund address. Pick a fund from the list instead." />;
   if (isPending) return <FundSkeleton />;
   if (error || !fund) {
-    return /returned no data|0x\b|not a contract/i.test(String(error))
+    return error?.name === "ContractFunctionExecutionError" || /returned no data/i.test(String(error))
       ? <NotFound message={`There is no Herdr fund at ${address} on Hedera testnet.`} />
       : <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6"><ErrorNote what="This fund" onRetry={() => refetch()} /></div>;
   }

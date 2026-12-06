@@ -68,7 +68,7 @@ function Entry({ item }: { item: TimelineItem }) {
   const dot = item.kind === "decision" ? verdictTone(item.decision.verdict) : "neutral";
   return (
     <>
-      <span aria-hidden="true" className={cn("absolute -left-[5px] top-1.5 size-2.5 rounded-full ring-4 ring-card", dot === "bull" ? "bg-bull" : dot === "bear" ? "bg-bear" : "bg-pink")} />
+      <span aria-hidden="true" className={cn("absolute -left-[29px] top-1.5 size-2.5 rounded-full ring-4 ring-card", dot === "bull" ? "bg-bull" : dot === "bear" ? "bg-bear" : "bg-pink")} />
       <p className="num mb-1.5 text-xs text-muted-foreground">
         <time dateTime={new Date(itemTs(item) * 1000).toISOString()}>{timeAgo(itemTs(item))}</time> · message #{item.seq}
       </p>

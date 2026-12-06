@@ -24,7 +24,7 @@ export function Hero() {
         initial={reduce ? { opacity: 0.4 } : { opacity: 0, y: 40, scale: 1.05 }}
         animate={{ opacity: 0.4, y: 0, scale: 1 }}
         transition={{ duration: 1.2, ease: EASE }}
-        className="absolute inset-0 h-full w-full object-cover"
+        width={2400} height={1589} className="absolute inset-0 h-full w-full object-cover"
       />
       <div className="absolute inset-x-0 bottom-0 z-[1] h-[500px]" style={{ background: "linear-gradient(to top, #101010 0%, #101010e6 20%, #10101099 50%, #10101033 75%, transparent 100%)" }} />
       <div className="relative z-[2] flex min-h-[88vh] flex-col items-center justify-center px-6 pb-16 pt-28 text-center">

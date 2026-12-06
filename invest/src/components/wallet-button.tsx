@@ -6,7 +6,7 @@ import { shortAddress } from "@/lib/format";
 import { USE_MOCKS } from "@/config/chain";
 import { cn } from "@/lib/utils";
 
-const PILL = "inline-flex items-center gap-2 rounded-full bg-[#e2a9f1] px-5 py-2 text-sm font-medium text-gray-900 transition-opacity hover:opacity-90 disabled:opacity-70";
+const PILL = "inline-flex items-center gap-2 rounded-full bg-[#e2a9f1] px-4 py-2 sm:px-5 text-sm font-medium text-gray-900 transition-opacity hover:opacity-90 disabled:opacity-70";
 
 export function WalletButton() {
   const w = useWallet();

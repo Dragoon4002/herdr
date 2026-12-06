@@ -25,8 +25,8 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 export function HowItWorks() {
   const reduce = useReducedMotion();
   return (
-    <section aria-labelledby="how" className="px-4 pb-12 pt-24 sm:px-6">
-      <div className="mx-auto max-w-6xl">
+    <section aria-labelledby="how" className="pb-12 pt-24">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <h2 id="how" className="mb-3 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-[40px]">How Herdr Invest works.</h2>
         <p className="mb-14 max-w-lg text-sm leading-relaxed text-gray-400">Deposit into an AI-run vault, settle at NAV, and verify every move on Hedera.</p>
         <ol className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -59,8 +59,8 @@ export function HowItWorks() {
 
 export function CtaBanner() {
   return (
-    <section aria-labelledby="cta" className="px-4 py-24 sm:px-6">
-      <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-12 lg:flex-row">
+    <section aria-labelledby="cta" className="py-24">
+      <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-12 px-4 sm:px-6 lg:flex-row">
         <div className="max-w-xl">
           <h2 id="cta" className="text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl lg:text-[56px]">The AI can trade. It can never withdraw.</h2>
           <p className="mt-6 max-w-md text-base leading-relaxed text-gray-300">
