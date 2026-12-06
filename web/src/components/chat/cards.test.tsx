@@ -5,6 +5,7 @@ import { NVDA_VERDICT } from "@/mocks/fixtures";
 import { db } from "@/mocks/handlers";
 import { renderWithClient } from "@/test/render";
 import { ProposalCard } from "./proposal-card";
+import { RiskChecks } from "@/components/trade/risk-checks";
 import { VerdictCard } from "./verdict-card";
 
 const action = (asset_out: string, amount: string): Action => ({
@@ -41,6 +42,13 @@ function proposalFor(asset_out: string, amount: string, summary: string) {
   db.decisionActions.set(id, { ...action(asset_out, amount), decision_id: id });
   return { action: action(asset_out, amount), summary, decision_id: id };
 }
+
+describe("RiskChecks", () => {
+  it("renders nothing when the risk result is missing", () => {
+    const { container } = renderWithClient(<RiskChecks risk={undefined} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
 
 describe("ProposalCard", () => {
   it("executes a small trade", async () => {

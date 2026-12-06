@@ -50,7 +50,7 @@ export function ExecuteDecision({ decisionId, label = "Execute", allowDismiss = 
   const execute = useExecuteDecision();
   const [dismissed, setDismissed] = useState(false);
 
-  if (execute.data) return <ExecuteOutcome result={execute.data} />;
+  if (execute.data) return <ExecuteOutcome result={execute.data.proposal} />;
   if (dismissed) return <p className="text-sm text-muted-foreground">Skipped. Nothing was sent.</p>;
   return (
     <div className="space-y-2">

@@ -412,3 +412,8 @@ export interface AuthStatus {
   passphrase_set: boolean;
   setup_required: boolean;
 }
+
+export interface ExecuteResult {
+  decision_id: number;
+  proposal: ProposeResult;
+}

@@ -43,6 +43,7 @@ function freshDb() {
     nextId: 2000,
     nextDecisionId: 44,
     setupRequired: false,
+    executed: new Set<number>(),
     decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
     network: { hedera_rpc: { url_masked: "https://mainnet.hashio.io/api", source: "default" }, sodax_key_set: false } as NetworkSettings,
@@ -497,8 +498,10 @@ export const handlers = [
   }),
   http.post(api("/orchestrator/decisions/:id/execute"), ({ params }) => {
     const action = decisionAction(Number(params.id));
-    if (!action) return err(409, "nothing_to_execute", `Decision ${params.id} has no trade to execute.`);
-    return HttpResponse.json(propose({ ...action, decision_id: Number(params.id) }));
+    const decision_id = Number(params.id);
+    if (!action || db.executed.has(decision_id)) return err(409, "not_executable", `Decision ${params.id} has no trade to execute, or it was already sent.`);
+    db.executed.add(decision_id);
+    return HttpResponse.json({ decision_id, proposal: propose({ ...action, decision_id, source: "user" }) });
   }),
   http.get(api("/orchestrator/decisions/:id"), ({ params }) => {
     const summary = db.decisions.find((d) => d.id === Number(params.id));

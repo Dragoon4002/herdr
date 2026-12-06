@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
 import type {
+  ExecuteResult,
   AuthStatus,
   NetworkSettings,
   NetworkSettingsUpdate,
@@ -311,7 +312,7 @@ export function useLogout() {
 }
 
 export const useExecuteDecision = () =>
-  useInvalidating((id: number) => api<ProposeResult>("orchestrator", `/decisions/${id}/execute`, { body: {} }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);
+  useInvalidating((id: number) => api<ExecuteResult>("orchestrator", `/decisions/${id}/execute`, { body: {} }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);
 
 export function useNetworkSettings() {
   return useQuery({ queryKey: keys.network, queryFn: ({ signal }) => api<NetworkSettings>("executor", "/settings/network", { signal }) });
