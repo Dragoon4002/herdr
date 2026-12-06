@@ -115,6 +115,7 @@ type Outcome struct {
 }
 
 func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
+	req.Asset = fundAsset(req.Asset)
 	req.Kind = kindOf(req.Asset, req.Kind)
 	req.SkipFilter = req.SkipFilter || req.replay()
 	snap, err := p.snapshot(ctx, req.Asset, req.Kind, req.AsOf)

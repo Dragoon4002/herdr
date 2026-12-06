@@ -53,6 +53,14 @@ func TestCommitteeRunReservesDecisionAndStreamsProgress(t *testing.T) {
 	}
 }
 
+func TestBareStockTickerRunsOnItsHToken(t *testing.T) {
+	h := newPipeline("Hold", fakeForecast{pUp: 0.8})
+	out, err := h.p.Run(t.Context(), Request{Asset: "NVDA", Kind: KindStock, Source: "user"})
+	if err != nil || out.Asset != "hNVDA" {
+		t.Fatalf("asset %q err %v", out.Asset, err)
+	}
+}
+
 func TestCommitteeFailureMarksDecisionFailed(t *testing.T) {
 	h := newPipeline("Buy", fakeForecast{pUp: 0.8})
 	h.committee.err = errors.New("groq down")

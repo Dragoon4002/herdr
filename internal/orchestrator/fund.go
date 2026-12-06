@@ -15,6 +15,7 @@ const (
 	FUND_CASH_DECIMALS = 6
 	HTOKEN_DECIMALS    = 18
 	FUND_VENUE         = "herdr"
+	HTOKEN_PREFIX      = "h"
 
 	DEFAULT_TRADE_BPS     = 500
 	DEFAULT_MAX_TRADE_BPS = 2000
@@ -36,6 +37,14 @@ type FundReader interface {
 func isHToken(asset string) bool {
 	_, ok := H_TOKEN_KINDS[asset]
 	return ok
+}
+
+// Stocks only have h-token feeds, so a bare ticker like NVDA would find no candles; crypto tickers keep their Binance feeds.
+func fundAsset(asset string) string {
+	if H_TOKEN_KINDS[HTOKEN_PREFIX+asset] == KindStock {
+		return HTOKEN_PREFIX + asset
+	}
+	return asset
 }
 
 func kindOf(asset, asked string) string {
