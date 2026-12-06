@@ -434,6 +434,31 @@ export const useCreateFund = () =>
 export const useSettleFund = () => useInvalidating(() => api<Record<string, unknown>>("executor", "/fund/settle", { body: {} }).then(toSettle), [keys.fund, keys.events]);
 export const useSetActiveFund = () => useInvalidating((vault: string) => api<unknown>("executor", "/fund/active", { body: { vault } }), [keys.fund]);
 
+export interface InvestorTx {
+  investor: string;
+  allowed: boolean;
+  tx_hash: string;
+  tx_url: string;
+}
+
+const investorKeys = [...keys.fund, "investors"];
+
+export function useFundInvestors() {
+  return useQuery({
+    queryKey: investorKeys,
+    queryFn: ({ signal }) => api<{ vault: string; investors: string[] }>("executor", "/fund/investors", { signal }).then((r) => r.investors ?? []),
+  });
+}
+
+export const useSetInvestor = () =>
+  useInvalidating(
+    ({ address, allowed }: { address: string; allowed: boolean }) =>
+      allowed
+        ? api<InvestorTx>("executor", "/fund/investors", { body: { address } })
+        : api<InvestorTx>("executor", `/fund/investors/${address}`, { method: "DELETE" }),
+    [investorKeys, keys.events],
+  );
+
 export const useSaveNetworkSettings = () =>
   useInvalidating((body: NetworkSettingsUpdate) => api<NetworkSettings>("executor", "/settings/network", { method: "PUT", body }), [keys.network]);
 

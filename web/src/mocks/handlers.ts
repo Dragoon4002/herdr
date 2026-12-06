@@ -55,6 +55,7 @@ function freshDb() {
     decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
     fund: null as Fund | null,
+    investors: ["0x5262c1cC5a74ed6BDEFC2C6908C19B1A11af9133"],
     network: { hedera_rpc: { url_masked: "https://mainnet.hashio.io/api", source: "default" }, sodax_key_set: false } as NetworkSettings,
     forecast: { backend: "builtin_cpu", url: "http://forecast:8090", token_set: false, preset: "balanced", paths: 30, max_context: 256, watchlist: ["HBAR", "NVDA", "SAUCE"], tf: "1h" } as ForecastSettings,
   };
@@ -99,6 +100,11 @@ function pushEvent(e: Omit<HerdrEvent, "id" | "ts">): HerdrEvent {
 }
 
 const randomTx = () => `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`;
+
+function investorTx(investor: string, allowed: boolean) {
+  const tx_hash = `0x${(db.nextId++).toString(16).padStart(64, "0")}`;
+  return { vault: db.fund?.vault, investor, allowed, tx_hash, tx_url: `https://hashscan.io/testnet/transaction/${tx_hash}` };
+}
 
 function settleFund(fund: Fund): string {
   const tx = randomTx();
@@ -438,6 +444,18 @@ export const handlers = [
     if (!db.fund) return err(404, "no_fund", "You have not created a fund yet.");
     await sleep(1400);
     return HttpResponse.json({ tx: settleFund(db.fund) });
+  }),
+  http.get(api("/executor/fund/investors"), () => HttpResponse.json({ vault: db.fund?.vault, investors: db.investors })),
+  http.post(api("/executor/fund/investors"), async ({ request }) => {
+    const { address } = (await request.json()) as { address: string };
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return err(400, "invalid_investor", "investor must be a non-zero 0x address");
+    if (!db.investors.some((a) => a.toLowerCase() === address.toLowerCase())) db.investors.push(address);
+    return HttpResponse.json(investorTx(address, true));
+  }),
+  http.delete(api("/executor/fund/investors/:address"), ({ params }) => {
+    const address = String(params.address);
+    db.investors = db.investors.filter((a) => a.toLowerCase() !== address.toLowerCase());
+    return HttpResponse.json(investorTx(address, false));
   }),
   http.post(api("/executor/fund/active"), async ({ request }) => {
     const { vault } = (await request.json()) as { vault: string };
