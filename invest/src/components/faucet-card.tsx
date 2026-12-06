@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
+import { useBalance } from "wagmi";
 import { watchAsset } from "wagmi/actions";
 import { deployments, isDeployed, usdc, USE_MOCKS } from "@/config/chain";
 import { useNextDripAt, useUsdcBalance } from "@/hooks/queries";
@@ -46,8 +47,26 @@ function AddToken() {
   );
 }
 
+const HBAR_FAUCET = "https://portal.hedera.com/faucet";
+
+// A fresh EVM address isn't a Hedera account until it receives HBAR, and gas is paid in HBAR, so claims fail with "Missing or invalid parameters".
+function NoGas({ address }: { address: string }) {
+  return (
+    <div className="space-y-2 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm">
+      <p className="font-medium text-warning">This wallet has no test HBAR for gas.</p>
+      <p className="text-muted-foreground">
+        Get free testnet HBAR at{" "}
+        <a href={HBAR_FAUCET} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">portal.hedera.com/faucet</a>{" "}
+        for <span className="num break-all text-foreground">{address}</span>, then claim here.
+      </p>
+    </div>
+  );
+}
+
 function Claim({ address }: { address: `0x${string}` }) {
   const now = useNow();
+  const hbar = useBalance({ address, query: { refetchInterval: 10_000 } });
+  const noGas = !USE_MOCKS && hbar.data?.value === 0n;
   const tx = useTxFlow();
   const balance = useUsdcBalance(address);
   const next = useNextDripAt(address);
@@ -70,11 +89,12 @@ function Claim({ address }: { address: `0x${string}` }) {
       <button
         type="button"
         className={CTA}
-        disabled={locked || busy || !isDeployed}
+        disabled={locked || busy || !isDeployed || noGas}
         onClick={() => tx.run([{ label: "Claim hUSDC", send: () => simulateAndWrite(deployments.faucet, faucetAbi, "drip") }])}
       >
         {busy ? "Claiming…" : locked ? `Claim again in ${formatCountdown(wait)}` : "Claim 10,000 hUSDC"}
       </button>
+      {noGas && <NoGas address={address} />}
       {!isDeployed && !USE_MOCKS && <p className="text-sm text-muted-foreground">The faucet contract isn&apos;t configured on this site yet.</p>}
       <TxStatus state={tx.state} successText="10,000 hUSDC sent to your wallet." onDismiss={tx.reset} />
       <AddToken />
