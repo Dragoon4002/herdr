@@ -15,7 +15,7 @@ type assetArgs struct {
 }
 
 type historyArgs struct {
-	Asset string `json:"asset"`
+	Asset string `json:"asset" jsonschema:"asset symbol; stocks use their h-token, e.g. hNVDA"`
 	TF    string `json:"tf,omitempty" jsonschema:"timeframe, default 1h"`
 	From  string `json:"from,omitempty" jsonschema:"RFC3339 start"`
 	To    string `json:"to,omitempty" jsonschema:"RFC3339 end"`
