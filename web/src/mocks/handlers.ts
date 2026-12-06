@@ -272,7 +272,7 @@ export const handlers = [
   http.get(api("/marketdata/price"), ({ request }) => {
     const asset = new URL(request.url).searchParams.get("asset") ?? "HBAR";
     if (!(asset in F.PRICES)) return err(404, "unknown_asset", `No price for ${asset}`);
-    return HttpResponse.json({ asset, venue: "best", px: String(F.PRICES[asset]), ts: new Date().toISOString(), source: "chainlink", stale: asset === "TSLA" });
+    return HttpResponse.json({ asset, venue: "best", px: String(F.PRICES[asset]), ts: new Date().toISOString(), source: "chainlink", stale: asset === "TSLA", ...(F.STOCK_SYMBOLS.includes(asset) && { market_open: false }) });
   }),
   http.get(api("/marketdata/history"), ({ request }) => {
     const p = new URL(request.url).searchParams;
@@ -294,10 +294,6 @@ export const handlers = [
   http.get(api("/marketdata/news"), ({ request }) => {
     const asset = new URL(request.url).searchParams.get("asset");
     return HttpResponse.json({ items: asset ? F.NEWS.filter((n) => n.tickers.includes(asset)) : F.NEWS });
-  }),
-  http.get(api("/marketdata/equity"), ({ request }) => {
-    const ticker = new URL(request.url).searchParams.get("ticker") ?? "NVDA";
-    return HttpResponse.json({ ticker, px: String(F.PRICES[ticker] ?? 0), market_open: false, fundamentals: { pe: 52.4, market_cap: "4.49T", eps_ttm: 3.52 } });
   }),
   http.get(api("/marketdata/stream"), ({ request }) => {
     const channels = new URL(request.url).searchParams.get("channels") ?? "";

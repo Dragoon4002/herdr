@@ -13,7 +13,6 @@ import type {
   Backtest,
   DecisionSummary,
   Decision,
-  Equity,
   Forecast,
   ForecastSettings,
   ForecastTest,
@@ -117,14 +116,6 @@ export function useNews(asset?: string) {
   return useQuery({
     queryKey: ["news", asset],
     queryFn: ({ signal }) => api<{ items: NewsItem[] }>("marketdata", `/news${qs({ asset })}`, { signal }).then((r) => r.items),
-  });
-}
-
-export function useEquity(ticker: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["equity", ticker],
-    enabled,
-    queryFn: ({ signal }) => api<Equity>("marketdata", `/equity${qs({ ticker })}`, { signal }),
   });
 }
 

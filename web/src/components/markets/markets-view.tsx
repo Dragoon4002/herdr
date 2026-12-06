@@ -9,7 +9,7 @@ import { AssetMark } from "@/components/herd/signals";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStored } from "@/hooks/use-stored";
 import { useTicks, type LiveTick } from "@/hooks/use-ticks";
-import { useEquity, usePrice, useTokens } from "@/lib/api/queries";
+import { usePrice, useTokens } from "@/lib/api/queries";
 import type { SodaxToken } from "@/lib/api/types";
 import { DEFAULT_WATCHLIST, PREF } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
@@ -22,9 +22,9 @@ const TABS = [
   { id: "stables", label: "Stables", kinds: ["stable"] },
 ] as const;
 
-function MarketHoursNote() {
-  const spy = useEquity("SPY", true);
-  if (!spy.data || spy.data.market_open) return null;
+function MarketHoursNote({ stock }: { stock: string }) {
+  const price = usePrice(stock);
+  if (price.data?.market_open !== false) return null;
   return (
     <p className="mb-3 flex items-start gap-2 rounded-lg border border-brass/40 bg-brass/5 px-3 py-2 text-sm">
       <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-brass" />
@@ -105,6 +105,7 @@ function MarketRows({ tokens, watchlist, onToggle }: RowsProps) {
 
 export function MarketsView() {
   const tokens = useTokens();
+  const firstStock = tokens.data?.find((x) => x.kind === "stock")?.symbol;
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("crypto");
   const [watchlist, setWatchlist] = useStored(PREF.watchlist, DEFAULT_WATCHLIST);
   const notice = useStocksNotice();
@@ -128,7 +129,7 @@ export function MarketsView() {
         </TabsList>
         {TABS.map((t) => (
           <TabsContent key={t.id} value={t.id}>
-            {t.id === "stocks" && <MarketHoursNote />}
+            {t.id === "stocks" && firstStock && <MarketHoursNote stock={firstStock} />}
             <QueryState query={tokens} label="markets" skeleton={<SkeletonRows rows={6} />}>
               {(list) => {
                 const rows = list.filter((x) => (t.kinds as readonly string[]).includes(x.kind));

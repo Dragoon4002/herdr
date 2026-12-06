@@ -23,6 +23,7 @@ export interface Price {
   ts: string;
   source: string;
   stale: boolean;
+  market_open?: boolean;
 }
 
 export interface History {
@@ -47,13 +48,6 @@ export interface NewsItem {
   title: string;
   url: string;
   tickers: string[];
-}
-
-export interface Equity {
-  ticker: string;
-  px: string;
-  market_open: boolean;
-  fundamentals: Record<string, string | number>;
 }
 
 export interface SodaxToken {

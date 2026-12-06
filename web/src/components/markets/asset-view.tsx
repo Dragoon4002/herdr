@@ -9,7 +9,7 @@ import { AssetMark, SafeLink, VerdictPill } from "@/components/herd/signals";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTicks } from "@/hooks/use-ticks";
 import { ApiError } from "@/lib/api/client";
-import { useDecisions, useEquity, useForecast, useFunding, useHistory, useNews, usePrice, useTokens } from "@/lib/api/queries";
+import { useDecisions, useForecast, useFunding, useHistory, useNews, usePrice, useTokens } from "@/lib/api/queries";
 import type { Forecast } from "@/lib/api/types";
 import { formatPct, formatPrice, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -102,25 +102,18 @@ function Derivatives({ asset }: { asset: string }) {
   );
 }
 
-function Fundamentals({ ticker }: { ticker: string }) {
-  const equity = useEquity(ticker, true);
+function MarketHours({ ticker }: { ticker: string }) {
+  const price = usePrice(ticker);
   return (
     <Panel title="Stock">
-      <QueryState query={equity} label="fundamentals">
-        {(e) => (
-          <div className="space-y-3 text-sm">
-            <p className={cn("flex items-center gap-2", e.market_open ? "text-bull" : "text-brass")}>
+      <QueryState query={price} label="market hours">
+        {(p) => (
+          <div className="space-y-2 text-sm">
+            <p className={cn("flex items-center gap-2", p.market_open ? "text-bull" : "text-brass")}>
               <Clock aria-hidden className="size-4" />
-              {e.market_open ? "US market open" : "US market closed: expect a gap at the open"}
+              {p.market_open ? "US market open" : "US market closed: expect a gap at the open"}
             </p>
-            <dl className="grid grid-cols-3 gap-2">
-              {Object.entries(e.fundamentals).map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-raised p-2">
-                  <dt className="text-xs text-muted-foreground uppercase">{k.replaceAll("_", " ")}</dt>
-                  <dd className="num font-medium">{v}</dd>
-                </div>
-              ))}
-            </dl>
+            <p className="text-muted-foreground">Tokenized {ticker} trades on Hedera around the clock; its oracle price follows the US session.</p>
           </div>
         )}
       </QueryState>
@@ -221,7 +214,7 @@ export function AssetView({ asset }: { asset: string }) {
         </Panel>
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
-        {isStock ? <Fundamentals ticker={asset} /> : <Derivatives asset={asset} />}
+        {isStock ? <MarketHours ticker={asset} /> : <Derivatives asset={asset} />}
         <News asset={asset} />
         <PastCalls asset={asset} />
       </div>
