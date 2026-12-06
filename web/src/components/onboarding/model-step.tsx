@@ -25,7 +25,7 @@ export interface Preset {
 }
 
 export const PRESETS: Preset[] = [
-  { id: "groq", name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", model: "qwen/qwen3-32b", extra: '{"reasoning_format":"hidden"}', concurrency: 3, needsKey: true },
+  { id: "groq", name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", model: "qwen/qwen3.8-27b", extra: '{"reasoning_format":"hidden"}', concurrency: 3, needsKey: true },
   { id: "openai", name: "OpenAI", type: "openai", base_url: "https://api.openai.com/v1", model: "gpt-5-mini", extra: "", concurrency: 4, needsKey: true },
   { id: "openrouter", name: "OpenRouter", type: "openai", base_url: "https://openrouter.ai/api/v1", model: "qwen/qwen3-235b-a22b", extra: "", concurrency: 4, needsKey: true },
   { id: "anthropic", name: "Anthropic", type: "anthropic", base_url: "https://api.anthropic.com", model: "claude-sonnet-4-5", extra: "", concurrency: 4, needsKey: true },

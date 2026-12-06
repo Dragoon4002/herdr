@@ -7,7 +7,7 @@ import (
 
 const (
 	GROQ_BASE_URL    = "https://api.groq.com/openai/v1"
-	GROQ_MODEL       = "qwen/qwen3-32b"
+	GROQ_MODEL       = "qwen/qwen3.8-27b"
 	GROQ_CONCURRENCY = 3
 )
 

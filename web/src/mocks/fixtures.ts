@@ -349,7 +349,7 @@ export const LLM_CONNECTIONS: LlmConnection[] = [
   { id: 2, name: "Ollama", type: "openai", base_url: "http://ollama:11434/v1", extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: true },
 ];
 
-export const LLM_ROLES: LlmRoleBinding[] = [{ role: "default", connection_id: 1, model: "qwen/qwen3-32b" }];
+export const LLM_ROLES: LlmRoleBinding[] = [{ role: "default", connection_id: 1, model: "qwen/qwen3.8-27b" }];
 
 export const AGENT_TOKENS: AgentToken[] = [
   { id: "tok_1", name: "Laptop Claude Code", client: "claude-code", scopes: ["read", "analyze", "intent"], created_at: ago(50), last_used_at: ago(0.5) },

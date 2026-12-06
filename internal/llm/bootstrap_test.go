@@ -18,7 +18,7 @@ func TestBootstrapGroqOnceOnFreshInstall(t *testing.T) {
 	llmtest.AssertNoPlaintext(t, pool, "gsk_env")
 	b, err := s.Resolve(ctx, DEFAULT_ROLE)
 	c := b.Conn
-	if err != nil || b.Model != GROQ_MODEL || c.Name != "Groq" || c.Type != TypeOpenAI || c.BaseURL != GROQ_BASE_URL ||
+	if err != nil || b.Model != "qwen/qwen3.8-27b" || c.Name != "Groq" || c.Type != TypeOpenAI || c.BaseURL != GROQ_BASE_URL ||
 		c.APIKey != "gsk_env" || c.ExtraParams["reasoning_format"] != "hidden" || c.MaxConcurrency != 3 || c.Budget() != DEFAULT_DAILY_BUDGET {
 		t.Fatalf("binding %+v err %v", b, err)
 	}

@@ -15,7 +15,7 @@ describe("ModelsSection", () => {
     const { user } = renderWithClient(<ModelsSection />);
     await user.click(await screen.findByRole("button", { name: "Add a connection" }));
     expect(screen.getByLabelText("Base URL")).toHaveValue("https://api.groq.com/openai/v1");
-    expect(screen.getByLabelText("Model")).toHaveValue("qwen/qwen3-32b");
+    expect(screen.getByLabelText("Model")).toHaveValue("qwen/qwen3.8-27b");
     await user.type(screen.getByLabelText("API key"), "gsk_test");
     await user.click(screen.getByRole("button", { name: "Connect" }));
     await vi.waitFor(() =>
@@ -30,8 +30,8 @@ describe("ModelsSection", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Test tool calls and JSON" }));
     await user.click(await screen.findByRole("button", { name: "Use these models" }));
-    await vi.waitFor(() => expect(db.roles.find((r) => r.role === "default")?.model).toBe("qwen/qwen3-32b"));
-    expect(db.roles.find((r) => r.role === "quick")?.model).toBe("qwen/qwen3-32b");
+    await vi.waitFor(() => expect(db.roles.find((r) => r.role === "default")?.model).toBe("qwen/qwen3.8-27b"));
+    expect(db.roles.find((r) => r.role === "quick")?.model).toBe("qwen/qwen3.8-27b");
   });
 
   it("shows the reason when the model fails the probe", async () => {
