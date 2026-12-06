@@ -8,7 +8,7 @@ import { formatAmount, formatSharePrice, formatSignedPercent, formatUsd, formatU
 import { parseUaid } from "@/lib/hcs";
 import type { Fund } from "@/lib/reads";
 import { cn } from "@/lib/utils";
-import { Detail, ExternalLink, FundIcon, Panel, Stat } from "@/components/fund-bits";
+import { agentName, Detail, ExternalLink, Panel, Stat } from "@/components/fund-bits";
 import { Sparkline } from "@/components/ui/sparkline";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -16,7 +16,6 @@ export function FundTitle({ fund }: { fund: Fund }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        <FundIcon seed={1} className="size-9" />
         <h1 id="fund-name" className="min-w-0 truncate text-3xl font-light tracking-[-0.03em]">
           {fund.name} <span className="text-muted-foreground">{fund.symbol}</span>
         </h1>
@@ -68,7 +67,7 @@ export function KeyStats({ fund }: { fund: Fund }) {
 }
 
 export function Identity({ fund }: { fund: Fund }) {
-  const { data: profile, isPending } = useAgentProfile(fund.uaid || undefined);
+  const { data: profile } = useAgentProfile(fund.uaid || undefined);
   const { accountId } = parseUaid(fund.uaid);
   return (
     <Panel title="AI identity" id="identity">
@@ -78,7 +77,7 @@ export function Identity({ fund }: { fund: Fund }) {
         <div className="pb-4">
           <p className="flex flex-wrap items-center gap-2">
             <Bot className="size-4 text-primary" aria-hidden="true" />
-            {profile?.displayName ?? (isPending ? "Loading…" : "AI agent")}
+            {agentName(fund.name)}
             {profile?.model && <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground">{profile.model}</span>}
           </p>
           <p className="mt-1.5 truncate font-mono text-xs text-muted-foreground" title={fund.uaid}>{fund.uaid}</p>

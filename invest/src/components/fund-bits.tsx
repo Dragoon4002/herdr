@@ -82,11 +82,8 @@ export function TokenLogo({ symbol, size = 20, className }: { symbol: string; si
   );
 }
 
-const ICON_GRADIENTS = ["from-primary to-positive", "from-positive to-chart-3", "from-warning to-primary", "from-chart-2 to-chart-4"];
-
-export function FundIcon({ seed, className }: { seed: number; className?: string }) {
-  return <span aria-hidden="true" className={cn("block size-8 shrink-0 rounded-full bg-gradient-to-br", ICON_GRADIENTS[seed % ICON_GRADIENTS.length], className)} />;
-}
+// One executor account memo points at its newest fund's profile, so the name comes from the fund itself.
+export const agentName = (fundName: string) => (/^herdr\b/i.test(fundName) ? `${fundName} AI` : `Herdr ${fundName} AI`);
 
 export function Panel({ title, action, children, className, id }: { title: string; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (

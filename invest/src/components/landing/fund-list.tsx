@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { useQueries } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { isDeployed, USE_MOCKS } from "@/config/chain";
-import { useAgentProfile, useFund, useFundAddresses } from "@/hooks/queries";
+import { useFund, useFundAddresses } from "@/hooks/queries";
 import { formatSharePrice, formatSignedPercent, formatUsdE8, shortAddress, sinceInception as sinceInceptionOf, usdFromE8 } from "@/lib/format";
 import { fetchFund, type Fund } from "@/lib/reads";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AiBadge, AllocationBar, allocation, FundIcon, TokenLogo } from "@/components/fund-bits";
+import { agentName, AiBadge, AllocationBar, allocation, TokenLogo } from "@/components/fund-bits";
 import { ErrorNote } from "@/components/states";
 
 const COLS = 6;
@@ -20,7 +20,6 @@ const sinceInception = (f: Fund) => sinceInceptionOf(f.sharePriceUsd);
 function FundRow({ address, rank }: { address: Address; rank: number }) {
   const router = useRouter();
   const { data: fund, isPending, error, refetch } = useFund(address);
-  const { data: profile } = useAgentProfile(fund?.uaid);
   if (isPending) return <RowSkeleton />;
   if (error || !fund) {
     return <tr><td colSpan={COLS} className="px-6 py-3"><ErrorNote what={`Fund ${shortAddress(address)}`} onRetry={() => refetch()} /></td></tr>;
@@ -32,7 +31,6 @@ function FundRow({ address, rank }: { address: Address; rank: number }) {
     <tr tabIndex={0} onClick={go} onKeyDown={(e) => e.key === "Enter" && go()} className="h-16 cursor-pointer transition-colors hover:bg-secondary/40 focus-visible:bg-secondary/40 [&>td]:px-4">
       <td className="pl-6">
         <div className="flex items-center gap-3">
-          <FundIcon seed={rank} className="size-[26px]" />
           <div className="min-w-0">
             <div className="max-w-[16rem] truncate text-[15px]" title={fund.name}>{fund.name}</div>
             <div className="text-xs text-muted-foreground">
@@ -52,7 +50,7 @@ function FundRow({ address, rank }: { address: Address; rank: number }) {
           <p className="mt-1.5 truncate text-[11px] text-muted-foreground">Awaiting first deposit</p>
         )}
       </td>
-      <td><AiBadge uaid={fund.uaid} name={profile?.displayName} /></td>
+      <td><AiBadge uaid={fund.uaid} name={fund.uaid ? agentName(fund.name) : undefined} /></td>
       <td className="num text-right">{formatUsdE8(fund.navUsd, { compact: true })}</td>
       <td className="num text-right">{formatSharePrice(fund.sharePriceUsd)}</td>
       <td className={cn("num pr-6 text-right", perf >= 0 ? "text-positive" : "text-destructive")}>{formatSignedPercent(perf)}</td>
@@ -106,7 +104,6 @@ function Highlights({ addresses, loading }: { addresses: Address[]; loading: boo
             {fund ? (
               <Link href={fundHref(fund.address)} className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <FundIcon seed={addresses.indexOf(fund.address) + 1} className="size-[26px]" />
                   <span className="truncate text-[22px] font-light leading-none tracking-tight">{fund.name}</span>
                 </span>
                 <span className={cn("num text-[22px] font-light", tone)}>{value(fund)}</span>
