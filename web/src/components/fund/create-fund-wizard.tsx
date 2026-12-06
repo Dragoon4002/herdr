@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateFund, useHTokens } from "@/lib/api/queries";
 import type { HToken } from "@/lib/api/types";
+import { AssetMark } from "@/components/herd/signals";
 import { cn } from "@/lib/utils";
 
 const GROUPS = [
@@ -51,6 +52,7 @@ function AssetPicker({ tokens, selected, onToggle }: { tokens: HToken[]; selecte
                     )}
                   >
                     <Check aria-hidden className={cn("size-3.5 text-brass", !on && "invisible")} />
+                    <AssetMark symbol={t.symbol} size="xs" />
                     {t.symbol}
                   </button>
                 );

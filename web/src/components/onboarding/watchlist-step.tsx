@@ -9,6 +9,7 @@ import { useStored } from "@/hooks/use-stored";
 import { useTokens } from "@/lib/api/queries";
 import type { SodaxToken } from "@/lib/api/types";
 import { DEFAULT_WATCHLIST, PREF } from "@/lib/prefs";
+import { AssetMark } from "@/components/herd/signals";
 import { cn } from "@/lib/utils";
 import { StepFrame } from "./step-frame";
 
@@ -30,6 +31,7 @@ function Chip({ token, on, onToggle }: { token: SodaxToken; on: boolean; onToggl
       )}
     >
       {on && <Check aria-hidden className="size-3.5" />}
+      <AssetMark symbol={token.symbol} kind={token.kind} size="xs" />
       <span className="">{token.symbol}</span>
       <span className="text-muted-foreground">{token.name}</span>
     </button>

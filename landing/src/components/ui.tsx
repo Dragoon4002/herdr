@@ -27,6 +27,27 @@ export function Logo() {
   );
 }
 
+const TOKEN_LOGOS: Record<string, string> = {
+  hUSDC: "usdc.svg", hHBAR: "hbar.svg", hBTC: "btc.svg", hETH: "eth.svg", hSOL: "sol.svg",
+  hNVDA: "nvda.png", hAAPL: "aapl.png", hTSLA: "tsla.png", hMSFT: "msft.png", hGOOGL: "googl.png", hAMZN: "amzn.svg",
+  hSP500: "sp500.png", hNDX: "ndx.png",
+};
+
+export function TokenLogo({ symbol, size = 20 }: { symbol: string; size?: number }) {
+  const logo = TOKEN_LOGOS[symbol];
+  if (!logo) return null;
+  return (
+    <img
+      src={`/tokens/${logo}`}
+      alt=""
+      width={size}
+      height={size}
+      className="shrink-0 rounded-full bg-white object-contain"
+      style={{ width: size, height: size, padding: logo.endsWith(".png") ? size * 0.14 : 0 }}
+    />
+  );
+}
+
 export function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
   return (
     <Reveal className="mb-12 max-w-2xl">

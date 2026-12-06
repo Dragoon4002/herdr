@@ -1,6 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, ExternalLink, Minus } from "lucide-react";
 import type { Mode, VerdictRating } from "@/lib/api/types";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { bareSymbol } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type Tone = "bull" | "bear" | "neutral";
@@ -105,19 +106,38 @@ const KIND_RING: Record<string, string> = {
   index: "ring-amber-400/60 text-amber-400",
 };
 
-export function AssetMark({ symbol, kind = "crypto", size = "md" }: { symbol: string; kind?: string; size?: "sm" | "md" | "lg" }) {
+const TOKEN_LOGOS: Record<string, string> = {
+  USDC: "usdc.svg", HBAR: "hbar.svg", BTC: "btc.svg", ETH: "eth.svg", SOL: "sol.svg",
+  NVDA: "nvda.png", AAPL: "aapl.png", TSLA: "tsla.png", MSFT: "msft.png", GOOGL: "googl.png", AMZN: "amzn.svg",
+  SP500: "sp500.png", NDX: "ndx.png", SPY: "sp500.png", QQQ: "ndx.png",
+};
+
+// Stock PNGs are edge-to-edge marks; inset them so the round frame doesn't clip.
+const PNG_INSET = 0.14;
+const MARK_SIZE = { xs: 16, sm: 24, md: 32, lg: 44 } as const;
+
+export function AssetMark({ symbol, kind = "crypto", size = "md" }: { symbol: string; kind?: string; size?: keyof typeof MARK_SIZE }) {
+  const logo = TOKEN_LOGOS[bareSymbol(symbol)];
+  const sizeClass = cn(size === "xs" && "size-4 text-[0.55rem]", size === "sm" && "size-6 text-[0.7rem]", size === "md" && "size-8 text-[0.58rem] tracking-tight", size === "lg" && "size-11 text-sm");
+  if (logo) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- static export serves logos as-is
+      <img
+        src={`/tokens/${logo}`}
+        alt=""
+        width={MARK_SIZE[size]}
+        height={MARK_SIZE[size]}
+        className={cn("shrink-0 rounded-full bg-white object-contain ring-1 ring-border", sizeClass)}
+        style={{ padding: logo.endsWith(".png") ? MARK_SIZE[size] * PNG_INSET : 0 }}
+      />
+    );
+  }
   return (
     <span
       aria-hidden
-      className={cn(
-        "inline-grid shrink-0 place-items-center rounded-full bg-raised font-heading ring-1",
-        KIND_RING[kind] ?? KIND_RING.crypto,
-        size === "sm" && "size-6 text-[0.7rem]",
-        size === "md" && "size-8 text-[0.58rem] tracking-tight",
-        size === "lg" && "size-11 text-sm",
-      )}
+      className={cn("inline-grid shrink-0 place-items-center rounded-full bg-raised font-heading ring-1", KIND_RING[kind] ?? KIND_RING.crypto, sizeClass)}
     >
-      {size === "sm" ? symbol[0] : symbol.slice(0, 4)}
+      {size === "sm" || size === "xs" ? symbol[0] : symbol.slice(0, 4)}
     </span>
   );
 }

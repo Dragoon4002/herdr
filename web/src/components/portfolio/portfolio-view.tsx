@@ -48,6 +48,7 @@ export function Allocation({ data }: { data: Holding[] }) {
         {data.map((h, i) => (
           <li key={h.asset} className="flex items-center gap-2">
             <span aria-hidden className="size-2.5 rounded-sm" style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} />
+            <AssetMark symbol={h.asset.split(" ")[0]} size="xs" />
             <span className="flex-1">{h.asset}</span>
             <span className="num text-muted-foreground">{((h.value / total) * 100).toFixed(1)}%</span>
           </li>

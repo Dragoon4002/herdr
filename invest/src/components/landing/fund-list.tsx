@@ -10,7 +10,7 @@ import { formatSharePrice, formatSignedPercent, formatUsdE8, shortAddress, since
 import { fetchFund, type Fund } from "@/lib/reads";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AiBadge, AllocationBar, allocation, FundIcon } from "@/components/fund-bits";
+import { AiBadge, AllocationBar, allocation, FundIcon, TokenLogo } from "@/components/fund-bits";
 import { ErrorNote } from "@/components/states";
 
 const COLS = 6;
@@ -44,7 +44,13 @@ function FundRow({ address, rank }: { address: Address; rank: number }) {
       </td>
       <td className="w-48">
         <AllocationBar slices={slices} className="h-1.5" />
-        <p className="mt-1.5 truncate text-[11px] text-muted-foreground">{slices.length ? slices.slice(0, 3).map((s) => s.symbol).join(" · ") : "Awaiting first deposit"}</p>
+        {slices.length ? (
+          <ul className="mt-1.5 flex items-center gap-2 overflow-hidden text-[11px] text-muted-foreground">
+            {slices.slice(0, 3).map((s) => <li key={s.symbol} className="flex shrink-0 items-center gap-1"><TokenLogo symbol={s.symbol} size={14} />{s.symbol}</li>)}
+          </ul>
+        ) : (
+          <p className="mt-1.5 truncate text-[11px] text-muted-foreground">Awaiting first deposit</p>
+        )}
       </td>
       <td><AiBadge uaid={fund.uaid} name={profile?.displayName} /></td>
       <td className="num text-right">{formatUsdE8(fund.navUsd, { compact: true })}</td>

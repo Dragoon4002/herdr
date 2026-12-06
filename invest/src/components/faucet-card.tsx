@@ -11,6 +11,7 @@ import { formatAmount, formatCountdown } from "@/lib/format";
 import { humanizeError, isBusy } from "@/lib/tx";
 import { wagmiConfig } from "@/lib/wagmi";
 import { simulateAndWrite } from "@/lib/writes";
+import { TokenLogo } from "@/components/fund-bits";
 import { TxStatus } from "@/components/tx-status";
 import { ConnectWalletButton } from "@/components/wallet-button";
 
@@ -57,7 +58,7 @@ function Claim({ address }: { address: `0x${string}` }) {
     <div className="space-y-5">
       <dl className="flex items-start">
         <div className="flex flex-1 flex-col-reverse">
-          <dt className="mt-1 text-sm text-muted-foreground">Your hUSDC</dt>
+          <dt className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><TokenLogo symbol="hUSDC" size={16} />Your hUSDC</dt>
           <dd className="num text-3xl font-light tracking-tight">{balance.data === undefined ? "…" : formatAmount(balance.data, usdc.decimals, 2)}</dd>
         </div>
         <div className="mx-6 h-14 w-px self-center bg-border" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { links } from "@/lib/links";
-import { Reveal, SectionHead } from "./ui";
+import { Reveal, SectionHead, TokenLogo } from "./ui";
 
 const pillars = [
   { tag: "HCS", title: "Decision log", desc: "Each fund has its own Hedera Consensus Service topic. Every proposal, debate and verdict is timestamped and ordered by consensus." },
@@ -37,7 +37,8 @@ export default function Hedera() {
           <div className="relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
             <div className="animate-marquee flex w-max gap-3">
               {[...assets, ...assets].map((a, i) => (
-                <span key={`${a}-${i}`} className="shrink-0 rounded-full border border-input px-4 py-2 font-mono text-sm text-foreground/80">
+                <span key={`${a}-${i}`} className="flex shrink-0 items-center gap-2 rounded-full border border-input py-2 pl-2 pr-4 font-mono text-sm text-foreground/80">
+                  <TokenLogo symbol={a} />
                   {a}
                 </span>
               ))}

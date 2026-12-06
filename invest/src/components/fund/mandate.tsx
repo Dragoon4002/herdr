@@ -1,7 +1,7 @@
 import type { Fund } from "@/lib/reads";
 import { usdc } from "@/config/chain";
 import { formatAmount, formatPercent } from "@/lib/format";
-import { Panel } from "@/components/fund-bits";
+import { Panel, TokenLogo } from "@/components/fund-bits";
 
 export function Mandate({ fund }: { fund: Fund }) {
   return (
@@ -21,7 +21,7 @@ export function Mandate({ fund }: { fund: Fund }) {
           <dd className="mt-2 flex flex-wrap gap-1.5">
             {fund.allowedAssets.length === 0
               ? <span className="text-muted-foreground">None listed</span>
-              : fund.allowedAssets.map((a) => <span key={a.address} className="rounded-md bg-muted px-2 py-0.5 font-medium">{a.symbol}</span>)}
+              : fund.allowedAssets.map((a) => <span key={a.address} className="inline-flex items-center gap-1.5 rounded-md bg-muted py-0.5 pl-1 pr-2 font-medium"><TokenLogo symbol={a.symbol} size={16} />{a.symbol}</span>)}
           </dd>
         </div>
       </dl>

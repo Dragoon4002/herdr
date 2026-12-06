@@ -6,7 +6,7 @@ import { ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { committeeReveal, FULL } from "@/components/motion/timelines";
-import { VERDICT_TONE } from "@/components/herd/signals";
+import { AssetMark, VERDICT_TONE } from "@/components/herd/signals";
 import type { Legend, Verdict, VerdictRating } from "@/lib/api/types";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -134,7 +134,9 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
       <div className="p-4 @md:p-6">
         <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
           <div data-reveal="rating" className="min-w-0">
-            <p className="text-sm text-muted-foreground">Committee verdict on {verdict.asset}</p>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <AssetMark symbol={verdict.asset} size="xs" /> Committee verdict on {verdict.asset}
+            </p>
             <p className={cn("mt-1 font-heading text-4xl font-light tracking-tight break-words @md:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
           </div>
           <dl className="grid grid-cols-2 overflow-hidden rounded-lg border text-sm @lg:w-72" data-reveal="rating">

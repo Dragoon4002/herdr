@@ -3,7 +3,7 @@
 import { deployments, hashscan } from "@/config/chain";
 import { usePriceLog } from "@/hooks/queries";
 import { formatUsd, timeAgo } from "@/lib/format";
-import { ExternalLink, Panel } from "@/components/fund-bits";
+import { ExternalLink, Panel, TokenLogo } from "@/components/fund-bits";
 import { EmptyNote, ErrorNote } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -31,7 +31,7 @@ export function PriceLog() {
             const stale = Date.now() / 1000 - p.ts > STALE_AFTER_S;
             return (
               <li key={symbol} className="rounded-2xl border border-border bg-secondary/40 px-3.5 py-3">
-                <p className="text-sm text-muted-foreground">{symbol}</p>
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><TokenLogo symbol={symbol} size={16} />{symbol}</p>
                 <p className="num text-lg font-light">{formatUsd(p.price)}</p>
                 <p className={`num text-xs ${stale ? "text-warning" : "text-muted-foreground"}`}>{timeAgo(p.ts)}{stale && ", stale"}</p>
               </li>

@@ -1,6 +1,6 @@
 import type { Fund } from "@/lib/reads";
 import { formatAmount, formatPercent, formatUsd } from "@/lib/format";
-import { AllocationBar, allocation, Panel } from "@/components/fund-bits";
+import { AllocationBar, allocation, Panel, TokenLogo } from "@/components/fund-bits";
 import { EmptyNote } from "@/components/states";
 
 export function Holdings({ fund }: { fund: Fund }) {
@@ -31,6 +31,7 @@ export function Holdings({ fund }: { fund: Fund }) {
                       <th scope="row" className="py-3 pl-5 text-left font-medium sm:pl-6">
                         <span className="flex items-center gap-2.5">
                           <span className="size-2.5 shrink-0 rounded-sm" style={{ background: s.color }} aria-hidden="true" />
+                          <TokenLogo symbol={s.symbol} />
                           {s.symbol}
                           <span className="text-xs font-normal capitalize text-muted-foreground">{h.kind}</span>
                         </span>

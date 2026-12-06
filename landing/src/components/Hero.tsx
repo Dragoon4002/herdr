@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "motion/react";
 import { links } from "@/lib/links";
-import { Button } from "./ui";
+import { Button, TokenLogo } from "./ui";
 
 const ease = [0.25, 0.1, 0.25, 1] as const;
 const ticker = ["hNVDA", "hAAPL", "hTSLA", "hBTC", "hETH", "hSOL", "hHBAR", "hSP500"];
@@ -47,8 +47,11 @@ export default function Hero() {
             Run the desk
           </Button>
         </div>
-        <p className="mt-14 font-mono text-xs tracking-wide text-muted-foreground/70">
-          {ticker.join("  ·  ")} <span className="text-muted-foreground/50">priced from Hyperliquid</span>
+        <p className="mt-14 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-mono text-xs tracking-wide text-muted-foreground/70">
+          {ticker.map((t) => (
+            <span key={t} className="flex items-center gap-1.5"><TokenLogo symbol={t} size={14} />{t}</span>
+          ))}
+          <span className="text-muted-foreground/50">priced from Hyperliquid</span>
         </p>
       </motion.div>
     </section>

@@ -56,6 +56,32 @@ export function ExternalLink({ href, children, className }: { href: string; chil
   );
 }
 
+const TOKEN_LOGOS: Record<string, string> = {
+  USDC: "usdc.svg", HBAR: "hbar.svg", BTC: "btc.svg", ETH: "eth.svg", SOL: "sol.svg",
+  NVDA: "nvda.png", AAPL: "aapl.png", TSLA: "tsla.png", MSFT: "msft.png", GOOGL: "googl.png", AMZN: "amzn.svg",
+  SP500: "sp500.png", NDX: "ndx.png",
+};
+
+// Stock PNGs are edge-to-edge marks; inset them so the round frame doesn't clip.
+const PNG_INSET = 0.14;
+
+export function TokenLogo({ symbol, size = 20, className }: { symbol: string; size?: number; className?: string }) {
+  const base = symbol.replace(/^h(?=[A-Z])/, "");
+  const logo = TOKEN_LOGOS[base];
+  const frame = cn("inline-block shrink-0 rounded-full", className);
+  if (!logo) {
+    return (
+      <span aria-hidden="true" className={cn(frame, "grid place-items-center bg-secondary text-[10px] font-medium text-muted-foreground")} style={{ width: size, height: size }}>
+        {base.slice(0, 2)}
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- static export serves logos as-is
+    <img src={`/tokens/${logo}`} alt="" width={size} height={size} className={cn(frame, "bg-white object-contain ring-1 ring-border")} style={{ width: size, height: size, padding: logo.endsWith(".png") ? size * PNG_INSET : 0 }} />
+  );
+}
+
 const ICON_GRADIENTS = ["from-primary to-positive", "from-positive to-chart-3", "from-warning to-primary", "from-chart-2 to-chart-4"];
 
 export function FundIcon({ seed, className }: { seed: number; className?: string }) {

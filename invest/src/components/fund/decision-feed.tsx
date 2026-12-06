@@ -7,7 +7,7 @@ import { useDecisionFeed } from "@/hooks/queries";
 import { formatPercent, shortHash, timeAgo } from "@/lib/format";
 import { verdictTone, type DecisionMsg, type SettleMsg, type TimelineItem, type TradeMsg } from "@/lib/hcs";
 import { cn } from "@/lib/utils";
-import { ExternalLink, Panel } from "@/components/fund-bits";
+import { ExternalLink, Panel, TokenLogo } from "@/components/fund-bits";
 import { EmptyNote, ErrorNote } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -25,7 +25,7 @@ function TradeLine({ trade }: { trade: TradeMsg }) {
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
       <span className="num flex items-center gap-1.5 font-medium">
-        {trade.amountIn} {trade.in} <ArrowRight className="size-3.5 text-muted-foreground" aria-label="for" /> {trade.amountOut} {trade.out}
+        <TokenLogo symbol={trade.in} size={16} /> {trade.amountIn} {trade.in} <ArrowRight className="size-3.5 text-muted-foreground" aria-label="for" /> <TokenLogo symbol={trade.out} size={16} /> {trade.amountOut} {trade.out}
       </span>
       <ExternalLink href={hashscan.tx(trade.tx)} className="ml-auto font-mono text-xs text-muted-foreground">{shortHash(trade.tx)}</ExternalLink>
     </div>
@@ -37,7 +37,7 @@ function DecisionCard({ d, trade }: { d: DecisionMsg; trade?: TradeMsg }) {
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Verdict verdict={d.verdict} />
-        <span className="text-base">{d.asset}</span>
+        <span className="flex items-center gap-1.5 text-base"><TokenLogo symbol={d.asset} />{d.asset}</span>
         <span className="num text-sm text-muted-foreground">{formatPercent(d.conf, 0)} confidence</span>
         {d.pUp !== undefined && <span className="num text-sm text-muted-foreground">P(up) {formatPercent(d.pUp, 0)}</span>}
       </div>
