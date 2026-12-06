@@ -18,6 +18,8 @@ type ForecastRequest struct {
 	Paths       int      `json:"paths,omitempty"`
 	Temperature float64  `json:"temperature,omitempty"`
 	TopP        float64  `json:"top_p,omitempty"`
+	// Fresh skips the precomputed forecast, which a replay must not see because it describes the present.
+	Fresh bool `json:"-"`
 }
 
 type ForecastResult struct {
@@ -45,6 +47,9 @@ func NewForecast(base, token string) *Forecast {
 
 // Run serves the precomputed forecast when fresh and only then pays for an on-demand POST.
 func (f *Forecast) Run(ctx context.Context, req ForecastRequest) (ForecastResult, error) {
+	if req.Fresh {
+		return f.Generate(ctx, req)
+	}
 	latest, err := f.Latest(ctx, req.Asset, req.TF)
 	if err == nil && !latest.Stale {
 		return latest, nil

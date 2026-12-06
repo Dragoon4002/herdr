@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
 	"strconv"
 	"sync"
@@ -22,7 +23,8 @@ const (
 
 	DEFAULT_P_UP_THRESHOLD = 0.70
 	FORECAST_HORIZON       = 24
-	PROMPT_CANDLES         = 72
+	PROMPT_CANDLES         = 24
+	PROMPT_NEWS            = 8
 	CACHE_TTL              = 6 * time.Hour
 
 	SOURCE_COMMITTEE = "committee"
@@ -73,7 +75,9 @@ type Pipeline struct {
 	Decisions DecisionWriter
 	Committee CommitteeFunc
 	Memory    MemoryProvider
-	Publish   Publisher
+	// Fund is the executor's vault view; nil or failing keeps the pre-fund sizing.
+	Fund    FundReader
+	Publish Publisher
 	// Notify carries committee progress; it must publish notify-only (depth > 0) events.
 	Notify    Publisher
 	Threshold float64
@@ -91,7 +95,11 @@ type Request struct {
 	Fresh bool `json:"-"`
 	// CauseEventID lets the executor stamp downstream events depth>0; zero for chat.
 	CauseEventID int64 `json:"cause_event_id,omitempty"`
+	// AsOf replays the committee on history up to that instant; acting then uses today's price.
+	AsOf time.Time `json:"as_of,omitzero"`
 }
+
+func (r Request) replay() bool { return !r.AsOf.IsZero() }
 
 type Outcome struct {
 	DecisionID int64              `json:"decision_id"`
@@ -103,11 +111,13 @@ type Outcome struct {
 	Action     *svc.Action        `json:"action,omitempty"`
 	Proposal   *svc.ProposeResult `json:"proposal,omitempty"`
 	Committee  *committee.Result  `json:"committee,omitempty"`
+	Replay     bool               `json:"replay,omitempty"`
 }
 
 func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
-	req.Kind = orDefault(req.Kind, KindCrypto)
-	snap, err := p.snapshot(ctx, req.Asset, req.Kind)
+	req.Kind = kindOf(req.Asset, req.Kind)
+	req.SkipFilter = req.SkipFilter || req.replay()
+	snap, err := p.snapshot(ctx, req.Asset, req.Kind, req.AsOf)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -156,74 +166,121 @@ func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outc
 	if fc.pUp != nil && !req.SkipFilter && *fc.pUp < p.threshold() {
 		return p.skip(ctx, req, snap, fc.raw, fc.pUp)
 	}
-	in := p.input(ctx, snap, fc.raw)
-	id, res, err := p.runCommittee(ctx, req, snap, in)
+	fund := p.fundState(ctx)
+	in := p.input(ctx, snap, fc.raw, fund)
+	ref, res, err := p.runCommittee(ctx, req, snap, in)
 	if err != nil {
 		return Outcome{}, err
 	}
 	res.Verdict = guardBlindSell(res.Verdict, in.Portfolio)
-	action := p.stampedAction(ctx, fc, res.Verdict, snap)
-	if err := p.record(ctx, id, committeeDecision(req, snap, fc.raw, res, action), res.Verdict); err != nil {
+	px := p.pricing(ctx, req, snap)
+	action := p.stampedAction(ctx, fc, res.Verdict, snap, fund, px)
+	if err := p.record(ctx, ref, committeeDecision(req, snap, fc.raw, res, action, px), res.Verdict, fc.pUp); err != nil {
 		return Outcome{}, err
 	}
-	out := Outcome{DecisionID: id, Asset: req.Asset, Verdict: res.Verdict, PUp: fc.pUp, Action: action, Committee: &res}
-	if action != nil && req.Act {
-		action.CauseEventID = req.CauseEventID
-		p.propose(ctx, &out)
-	}
+	out := Outcome{DecisionID: ref.id, Asset: req.Asset, Verdict: res.Verdict, PUp: fc.pUp, Action: action, Committee: &res, Replay: req.replay()}
+	p.act(ctx, req, &out)
 	return out, nil
 }
 
-func (p *Pipeline) stampedAction(ctx context.Context, fc forecastInfo, v committee.Verdict, snap Snapshot) *svc.Action {
-	action := p.actionFor(ctx, v, snap, firstNonEmpty(fc.fallbackStop, v.Stop, snap.atrStop()))
-	if action != nil {
-		fc.stamp(action)
+func (p *Pipeline) act(ctx context.Context, req Request, out *Outcome) {
+	if out.Action == nil || !req.Act {
+		return
 	}
+	out.Action.CauseEventID = req.CauseEventID
+	p.propose(ctx, out)
+}
+
+// pricing is the fill price plus the factor that moves the PM's stop/target onto it; a replay acts at today's price or not at all.
+type pricing struct{ px, scale, asOf float64 }
+
+func (p *Pipeline) pricing(ctx context.Context, req Request, snap Snapshot) pricing {
+	last := snap.lastClose()
+	if !req.replay() {
+		return pricing{px: last, scale: 1, asOf: last}
+	}
+	if !req.Act {
+		return pricing{asOf: last}
+	}
+	now := p.livePrice(ctx, snap.Asset)
+	return pricing{px: now, scale: now / last, asOf: last}
+}
+
+func (p *Pipeline) stampedAction(ctx context.Context, fc forecastInfo, v committee.Verdict, snap Snapshot, fund fundState, px pricing) *svc.Action {
+	action := p.actionFor(ctx, v, snap, fund, px.px)
+	if action == nil {
+		return nil
+	}
+	action.Stop = rescale(firstNonEmpty(fc.fallbackStop, v.Stop, snap.atrStop()), px.scale)
+	action.Target = rescale(v.Target, px.scale)
+	fc.stamp(action)
 	return action
 }
 
-func (p *Pipeline) record(ctx context.Context, id int64, d Decision, v committee.Verdict) error {
-	d.ID = id
+func rescale(level string, scale float64) string {
+	if level == "" || scale == 1 {
+		return level
+	}
+	return strconv.FormatFloat(parseFloat(level)*scale, 'g', 8, 64)
+}
+
+// runRef names one committee run in progress events; replays carry their label on every event.
+type runRef struct {
+	id    int64
+	asset string
+	asOf  time.Time
+}
+
+func (p *Pipeline) record(ctx context.Context, ref runRef, d Decision, v committee.Verdict, pUp *float64) error {
+	d.ID = ref.id
 	if _, err := p.Decisions.SaveDecision(ctx, d); err != nil {
 		return err
 	}
-	p.step(ctx, id, d.Asset, committee.Step{Stage: STAGE_VERDICT, Status: committee.STEP_DONE, Summary: verdictLine(v)})
+	p.step(ctx, ref, committee.Step{Stage: STAGE_VERDICT, Status: committee.STEP_DONE, Summary: firstNonEmpty(v.Summary, verdictLine(v))},
+		map[string]any{"verdict": v.Verdict, "confidence": v.Confidence, "p_up": pUp, "line": verdictLine(v)})
 	return nil
 }
 
 // runCommittee reserves the decision first so every progress step can point at it.
-func (p *Pipeline) runCommittee(ctx context.Context, req Request, snap Snapshot, in committee.Input) (int64, committee.Result, error) {
+func (p *Pipeline) runCommittee(ctx context.Context, req Request, snap Snapshot, in committee.Input) (runRef, committee.Result, error) {
+	ref := runRef{asset: req.Asset, asOf: req.AsOf}
 	id, err := p.Decisions.SaveDecision(ctx, Decision{Trigger: triggerOf(req), Source: req.Source, Asset: req.Asset, InputsHash: snap.hash()})
 	if err != nil {
-		return 0, committee.Result{}, err
+		return ref, committee.Result{}, err
 	}
-	p.step(ctx, id, req.Asset, committee.Step{Stage: STAGE_START, Status: committee.STEP_STARTED})
-	in.Progress = func(s committee.Step) { p.step(ctx, id, req.Asset, s) }
+	ref.id = id
+	p.step(ctx, ref, committee.Step{Stage: STAGE_START, Status: committee.STEP_STARTED}, nil)
+	in.Progress = func(s committee.Step) { p.step(ctx, ref, s, nil) }
 	res, err := p.Committee(ctx, in)
 	if err != nil {
-		p.fail(ctx, id, req.Asset, err)
-		return 0, committee.Result{}, err
+		p.fail(ctx, ref, err)
+		return ref, committee.Result{}, err
 	}
-	return id, res, nil
+	return ref, res, nil
 }
 
 // fail outlives a timed-out run so the reserved decision never stays "running".
-func (p *Pipeline) fail(ctx context.Context, id int64, asset string, cause error) {
+func (p *Pipeline) fail(ctx context.Context, ref runRef, cause error) {
 	ctx = context.WithoutCancel(ctx)
-	failed := Decision{ID: id, Verdict: VERDICT_FAILED, Reports: map[string]any{"reason": cause.Error()}}
+	failed := Decision{ID: ref.id, Verdict: VERDICT_FAILED, Reports: map[string]any{"reason": cause.Error()}}
 	if _, err := p.Decisions.SaveDecision(ctx, failed); err != nil {
-		slog.Warn("orchestrator: mark decision failed", "id", id, "err", err)
+		slog.Warn("orchestrator: mark decision failed", "id", ref.id, "err", err)
 	}
-	p.step(ctx, id, asset, committee.Step{Stage: STAGE_FAILED, Status: committee.STEP_DONE, Summary: cause.Error()})
+	p.step(ctx, ref, committee.Step{Stage: STAGE_FAILED, Status: committee.STEP_DONE, Summary: cause.Error()}, nil)
 }
 
-func (p *Pipeline) step(ctx context.Context, id int64, asset string, s committee.Step) {
+func (p *Pipeline) step(ctx context.Context, ref runRef, s committee.Step, extra map[string]any) {
 	if p.Notify == nil {
 		return
 	}
-	p.Notify(ctx, events.CommitteeProgress, map[string]any{
-		"decision_id": id, "asset": asset, "stage": s.Stage, "agent": s.Agent, "round": s.Round, "status": s.Status, "summary": s.Summary,
-	})
+	payload := map[string]any{
+		"decision_id": ref.id, "asset": ref.asset, "stage": s.Stage, "agent": s.Agent, "round": s.Round, "status": s.Status, "summary": s.Summary,
+	}
+	if !ref.asOf.IsZero() {
+		payload["replay"], payload["as_of"] = true, ref.asOf.UTC().Format(time.RFC3339)
+	}
+	maps.Copy(payload, extra)
+	p.Notify(ctx, events.CommitteeProgress, payload)
 }
 
 func verdictLine(v committee.Verdict) string {
@@ -232,7 +289,7 @@ func verdictLine(v committee.Verdict) string {
 
 // forecast returns a 2xATR stop when Kronos is down, which also disables the p_up filter.
 func (p *Pipeline) forecast(ctx context.Context, snap Snapshot) forecastInfo {
-	res, err := p.Forecast.Run(ctx, svc.ForecastRequest{Asset: snap.Asset, TF: SNAPSHOT_TF, Candles: snap.Candles, Horizon: FORECAST_HORIZON})
+	res, err := p.Forecast.Run(ctx, svc.ForecastRequest{Asset: snap.Asset, TF: SNAPSHOT_TF, Candles: snap.Candles, Horizon: FORECAST_HORIZON, Fresh: snap.AsOf != nil})
 	if errors.Is(err, ErrForecastOff) {
 		return forecastInfo{fallbackStop: snap.atrStop(), off: true}
 	}
@@ -254,17 +311,38 @@ func (p *Pipeline) skip(ctx context.Context, req Request, snap Snapshot, forecas
 	return Outcome{DecisionID: id, Asset: req.Asset, PUp: pUp, Skipped: true, Verdict: committee.Verdict{Verdict: VERDICT_SKIPPED}}, nil
 }
 
-func (p *Pipeline) input(ctx context.Context, snap Snapshot, forecast string) committee.Input {
-	in := committee.Input{Asset: snap.Asset, Kind: snap.Kind, Snapshot: snap.promptJSON(), Forecast: forecast}
+func (p *Pipeline) input(ctx context.Context, snap Snapshot, forecast string, fund fundState) committee.Input {
+	in := committee.Input{Asset: snap.Asset, Kind: snap.Kind, Snapshot: snap.promptJSON(), Forecast: forecast, Analysts: analystsFor(snap)}
 	if p.Memory != nil {
 		in.Memory = p.Memory.DecisionContext(ctx, snap.Asset)
 		in.Profile = p.Memory.Profile(ctx)
+	}
+	if fund.ok {
+		in.Portfolio = fundContext(fund.fund, snap.Asset)
+		return in
 	}
 	in.Portfolio = PORTFOLIO_UNAVAILABLE
 	if raw, err := p.Executor.Call(ctx, svc.ToolPortfolio, map[string]any{}); err == nil {
 		in.Portfolio = string(raw)
 	}
 	return in
+}
+
+// analystsFor skips analysts whose data is absent, which saves tokens and avoids "insufficient data" filler on camera.
+func analystsFor(s Snapshot) []string {
+	names := []string{"technical", "news"}
+	if hasRows(s.Pools, "pools") {
+		names = append(names, "onchain")
+	}
+	if hasRows(s.Funding, "rows") {
+		names = append(names, "derivatives")
+	}
+	return names
+}
+
+func hasRows(raw json.RawMessage, key string) bool {
+	var body map[string][]json.RawMessage
+	return json.Unmarshal(raw, &body) == nil && len(body[key]) > 0
 }
 
 // guardBlindSell refuses to size a sell against positions we could not read.
@@ -299,26 +377,45 @@ func (p *Pipeline) threshold() float64 {
 func (s Snapshot) promptJSON() string {
 	trimmed := s
 	trimmed.Candles = s.Candles[max(0, len(s.Candles)-PROMPT_CANDLES):]
-	raw, _ := json.Marshal(trimmed)
+	trimmed.News = s.News[:min(len(s.News), PROMPT_NEWS)]
+	raw, _ := json.Marshal(struct {
+		Snapshot
+		Stats marketStats `json:"stats"`
+	}{trimmed, statsOf(s.Candles)})
 	return string(raw)
 }
 
-func committeeDecision(req Request, snap Snapshot, forecast string, res committee.Result, action *svc.Action) Decision {
+func committeeDecision(req Request, snap Snapshot, forecast string, res committee.Result, action *svc.Action, px pricing) Decision {
+	reports := map[string]any{
+		"analysts": res.Reports, "legends": res.Legends, "trader": res.Trader, "risk_team": res.Risk,
+		"forecast": json.RawMessage(orDefault(forecast, "null")), "pm": res.Verdict,
+	}
+	if req.replay() {
+		reports["replay"] = replayReport(req, px)
+	}
 	return Decision{
 		Trigger: triggerOf(req), Source: req.Source, Asset: req.Asset, InputsHash: snap.hash(), Verdict: res.Verdict.Verdict,
-		Reports: map[string]any{
-			"analysts": res.Reports, "legends": res.Legends, "trader": res.Trader, "risk_team": res.Risk,
-			"forecast": json.RawMessage(orDefault(forecast, "null")), "pm": res.Verdict,
-		},
-		Debate: res.Debate, Action: action,
+		Reports: reports, Debate: res.Debate, Action: action,
 	}
+}
+
+func replayReport(req Request, px pricing) map[string]any {
+	report := map[string]any{"as_of": req.AsOf.UTC().Format(time.RFC3339), "act": req.Act, "price_as_of": px.asOf, "priced_at": "historical"}
+	if req.Act {
+		report["priced_at"], report["price_now"] = "current", px.px
+	}
+	return report
 }
 
 func triggerOf(req Request) json.RawMessage {
 	if len(req.Trigger) > 0 {
 		return req.Trigger
 	}
-	raw, _ := json.Marshal(map[string]any{"source": req.Source, "asset": req.Asset})
+	trigger := map[string]any{"source": req.Source, "asset": req.Asset}
+	if req.replay() {
+		trigger["mode"], trigger["as_of"], trigger["act"] = "replay", req.AsOf.UTC().Format(time.RFC3339), req.Act
+	}
+	raw, _ := json.Marshal(trigger)
 	return raw
 }
 

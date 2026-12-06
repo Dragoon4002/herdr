@@ -9,7 +9,7 @@ Analyst reports:
 - Derivatives: {report_derivatives?}
 
 Legends panel votes (JSON, may be empty):
-{legend_druckenmiller?} {legend_buffett?} {legend_munger?} {legend_graham?} {legend_lynch?}
+{legend_druckenmiller?} {legend_buffett?} {legend_lynch?} {legend_munger?} {legend_graham?}
 
 Past decisions and lessons on similar setups:
 {memory?}
@@ -17,4 +17,4 @@ Past decisions and lessons on similar setups:
 The bull's latest argument:
 {bull_case?}
 
-Write your rebuttal in max 180 words. Attack the weakest evidence, name the concrete downside scenario and its trigger level, and say what would change your mind.
+Start with one headline line: the biggest risk with a number. Then max 120 words: attack the weakest evidence, name the concrete downside scenario and its trigger level, and say what would change your mind. Remember this is investors' money.

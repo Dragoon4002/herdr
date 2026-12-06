@@ -13,9 +13,10 @@ import (
 )
 
 var (
-	ANALYSTS       = []string{"technical", "news", "onchain", "derivatives"}
-	RISK_TEAM      = []string{"aggressive", "neutral", "conservative"}
-	STOCK_LEGENDS  = []string{"buffett", "munger", "graham", "lynch", "druckenmiller"}
+	ANALYSTS  = []string{"technical", "news", "onchain", "derivatives"}
+	RISK_TEAM = []string{"aggressive", "neutral", "conservative"}
+	// Fundamentals are not served, so the stock panel keeps the lenses that also read price, news and macro.
+	STOCK_LEGENDS  = []string{"buffett", "lynch", "druckenmiller"}
 	CRYPTO_LEGENDS = []string{"druckenmiller"}
 )
 
@@ -30,8 +31,9 @@ var verdictSchema = &genai.Schema{
 		"rationale":    {Type: genai.TypeString},
 		"bull_summary": {Type: genai.TypeString},
 		"bear_summary": {Type: genai.TypeString},
+		"summary":      {Type: genai.TypeString, Description: "Investor-facing, 2-3 plain sentences, max 280 characters"},
 	},
-	Required: []string{"verdict", "confidence", "stop", "target", "size_usd", "rationale", "bull_summary", "bear_summary"},
+	Required: []string{"verdict", "confidence", "stop", "target", "size_usd", "rationale", "bull_summary", "bear_summary", "summary"},
 }
 
 var legendSchema = &genai.Schema{
@@ -81,14 +83,14 @@ func (b *builder) keep(a agent.Agent, err error) agent.Agent {
 	return a
 }
 
-func build(m Models, rounds int, kind string, started llmagent.BeforeModelCallback) (agent.Agent, error) {
+func build(m Models, rounds int, in Input, started llmagent.BeforeModelCallback) (agent.Agent, error) {
 	b := &builder{started: started}
 
 	research := []agent.Agent{}
-	for _, name := range ANALYSTS {
+	for _, name := range in.analysts() {
 		research = append(research, b.llm(name, name, reportKey(name), m.Quick, nil))
 	}
-	for _, name := range legendsFor(kind) {
+	for _, name := range legendsFor(in.Kind) {
 		research = append(research, b.llm("legend_"+name, "legend_"+name, legendKey(name), m.Quick, legendSchema))
 	}
 	risk := []agent.Agent{}

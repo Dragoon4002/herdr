@@ -157,6 +157,7 @@ type triggerRequest struct {
 	Kind       string `json:"kind"`
 	SkipFilter bool   `json:"skip_filter"`
 	Act        bool   `json:"act"`
+	AsOf       string `json:"as_of"`
 }
 
 // trigger replays one stored event through the wake path, or (humans only) runs the committee on an asset.
@@ -188,11 +189,31 @@ func (s *Server) triggerAsset(w http.ResponseWriter, r *http.Request, req trigge
 		writeError(w, http.StatusBadRequest, "invalid_kind", "kind must be crypto or stock")
 		return
 	}
-	pipelineReq := Request{Asset: req.Asset, Kind: req.Kind, Source: SOURCE_USER, SkipFilter: req.SkipFilter, Act: req.Act, Fresh: true}
+	asOf, err := parseAsOf(req.AsOf)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_as_of", err.Error())
+		return
+	}
+	pipelineReq := Request{Asset: req.Asset, Kind: req.Kind, Source: SOURCE_USER, SkipFilter: req.SkipFilter, Act: req.Act, Fresh: true, AsOf: asOf}
 	run := func(ctx context.Context) error { _, err := s.Pipeline.Run(ctx, pipelineReq); return err }
 	if s.runAsync(w, r, req.Asset, run) {
-		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "asset": req.Asset})
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "asset": req.Asset, "replay": !asOf.IsZero()})
 	}
+}
+
+// parseAsOf accepts an RFC 3339 instant in the past; empty means a live run.
+func parseAsOf(raw string) (time.Time, error) {
+	if raw == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return time.Time{}, errors.New("as_of must be RFC 3339, e.g. 2026-11-21T06:00:00Z")
+	}
+	if !t.Before(time.Now()) {
+		return time.Time{}, errors.New("as_of must be in the past")
+	}
+	return t.UTC(), nil
 }
 
 // runAsync holds the asset's gate slot for the whole run without blocking the caller.

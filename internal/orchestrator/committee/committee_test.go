@@ -1,7 +1,10 @@
 package committee
 
 import (
+	"strings"
 	"testing"
+
+	"google.golang.org/adk/model"
 
 	"github.com/snehendu098/herdr/internal/llm/llmtest"
 )
@@ -46,7 +49,7 @@ func TestStockCommitteeConsultsAllLegends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Legends) != 5 {
+	if len(res.Legends) != len(STOCK_LEGENDS) {
 		t.Fatalf("legends %+v", res.Legends)
 	}
 }
@@ -71,4 +74,55 @@ func TestDebateRoundsClampToOneThroughThree(t *testing.T) {
 			t.Fatalf("rounds %d ran %d bull turns, want %d", asked, got, want)
 		}
 	}
+}
+
+func TestVerdictCarriesInvestorSummary(t *testing.T) {
+	res, err := Run(t.Context(), Models{Quick: llmtest.New(""), Deep: llmtest.New("Buy")}, 1, input(KindCrypto))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict.Summary == "" || len([]rune(res.Verdict.Summary)) > 280 {
+		t.Fatalf("summary %q", res.Verdict.Summary)
+	}
+}
+
+func TestFundContextReachesTraderRiskAndPM(t *testing.T) {
+	deep := llmtest.New("Hold")
+	in := input(KindCrypto)
+	in.Portfolio = "You manage investors' money. Holdings: hUSDC $8,000.00 (80.0%), hBTC 0.02 = $2,000.00 (20.0%)."
+	if _, err := Run(t.Context(), Models{Quick: llmtest.New(""), Deep: deep}, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, req := range deep.Requests() {
+		if text := instruction(req); strings.Contains(text, "hBTC 0.02 = $2,000.00 (20.0%)") {
+			seen[strings.SplitN(text, "\n", 2)[0]] = true
+		}
+	}
+	for _, title := range []string{"# Trader", "# Portfolio manager", "# Conservative risk analyst", "# Neutral risk analyst", "# Aggressive risk analyst"} {
+		if !seen[title] {
+			t.Errorf("%s did not see fund holdings; saw %v", title, seen)
+		}
+	}
+}
+
+func TestAnalystsLimitedToInput(t *testing.T) {
+	quick := llmtest.New("")
+	in := input(KindCrypto)
+	in.Analysts = []string{"technical", "news"}
+	res, err := Run(t.Context(), Models{Quick: quick, Deep: llmtest.New("Hold")}, 1, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Reports) != 2 || quick.Count("Onchain flow analyst") != 0 {
+		t.Fatalf("reports %+v", res.Reports)
+	}
+}
+
+func instruction(req *model.LLMRequest) string {
+	var b strings.Builder
+	for _, p := range req.Config.SystemInstruction.Parts {
+		b.WriteString(p.Text)
+	}
+	return b.String()
 }

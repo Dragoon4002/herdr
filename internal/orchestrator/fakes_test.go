@@ -16,6 +16,7 @@ import (
 type fakeMarket struct {
 	candles []svc.Candle
 	news    []svc.NewsItem
+	lastTo  time.Time
 }
 
 func newFakeMarket() *fakeMarket {
@@ -29,7 +30,10 @@ func newFakeMarket() *fakeMarket {
 	return &fakeMarket{candles: candles, news: []svc.NewsItem{{ID: "n1", Title: "HBAR news"}}}
 }
 
-func (m *fakeMarket) History(context.Context, string, string, time.Time, time.Time) ([]svc.Candle, error) {
+func (m *fakeMarket) lastClose() float64 { return parseFloat(m.candles[len(m.candles)-1].C) }
+
+func (m *fakeMarket) History(_ context.Context, _, _ string, _, to time.Time) ([]svc.Candle, error) {
+	m.lastTo = to
 	return m.candles, nil
 }
 
@@ -45,11 +49,15 @@ func (m *fakeMarket) Raw(_ context.Context, path string, _ url.Values) (json.Raw
 }
 
 type fakeForecast struct {
-	pUp float64
-	err error
+	pUp  float64
+	err  error
+	seen *[]svc.ForecastRequest
 }
 
-func (f fakeForecast) Run(context.Context, svc.ForecastRequest) (svc.ForecastResult, error) {
+func (f fakeForecast) Run(_ context.Context, req svc.ForecastRequest) (svc.ForecastResult, error) {
+	if f.seen != nil {
+		*f.seen = append(*f.seen, req)
+	}
 	return svc.ForecastResult{PUp: f.pUp, Regime: "up"}, f.err
 }
 
@@ -124,6 +132,8 @@ func (r *recorder) publish(_ context.Context, eventType string, payload map[stri
 type fakeCommittee struct {
 	mu      sync.Mutex
 	verdict string
+	size    string
+	summary string
 	runs    int
 	inputs  []committee.Input
 	err     error
@@ -133,6 +143,7 @@ func (c *fakeCommittee) run(_ context.Context, in committee.Input) (committee.Re
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.runs++
+	c.summary = "We added a small position after a sharp sell-off; downside is capped by a stop below support."
 	c.inputs = append(c.inputs, in)
 	if in.Progress != nil {
 		in.Progress(committee.Step{Stage: committee.STAGE_ANALYSTS, Agent: "technical", Status: committee.STEP_DONE, Summary: "uptrend"})
@@ -140,5 +151,5 @@ func (c *fakeCommittee) run(_ context.Context, in committee.Input) (committee.Re
 	if c.err != nil {
 		return committee.Result{}, c.err
 	}
-	return committee.Result{Verdict: committee.Verdict{Verdict: c.verdict, Confidence: 70, Stop: "0.08", Target: "0.12", SizeUSD: "20"}}, nil
+	return committee.Result{Verdict: committee.Verdict{Verdict: c.verdict, Confidence: 70, Stop: "0.08", Target: "0.12", SizeUSD: orDefault(c.size, "20"), Summary: c.summary}}, nil
 }
