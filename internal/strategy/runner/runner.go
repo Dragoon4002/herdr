@@ -164,7 +164,9 @@ func (r *Runner) Run(ctx context.Context, rdb *redis.Client) error {
 	if err := r.Reload(ctx); err != nil {
 		return err
 	}
-	go r.reloadLoop(ctx)
+	reloadCtx, stopReload := context.WithCancel(ctx)
+	defer stopReload()
+	go r.reloadLoop(reloadCtx)
 	sub := redisx.SubscribeTicks(ctx, rdb, "*", "*")
 	defer sub.Close()
 	for {
