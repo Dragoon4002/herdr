@@ -221,6 +221,8 @@ func writeQuoteError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "pair_unsupported", err.Error())
 	case errors.Is(err, sodax.ErrNoPath):
 		writeError(w, http.StatusUnprocessableEntity, "no_path", err.Error())
+	case errors.Is(err, sodax.ErrBadRequest):
+		writeError(w, http.StatusUnprocessableEntity, "quote_rejected", err.Error())
 	case errors.Is(err, sodax.ErrRateLimited):
 		writeError(w, http.StatusTooManyRequests, "rate_limited", err.Error())
 	default:

@@ -46,6 +46,9 @@ func TestSodaxEndpoints(t *testing.T) {
 	if code := getBody(t, mux, "/quote?venue=sodax&in=ETH&out=USDC&amount=1", &bad); code != http.StatusUnprocessableEntity || bad.Error.Code != "no_path" {
 		t.Fatalf("no path %d %+v", code, bad)
 	}
+	if code := getBody(t, mux, "/quote?venue=sodax&in=bnUSD&out=USDC&amount=1", &bad); code != http.StatusUnprocessableEntity || bad.Error.Code != "quote_rejected" {
+		t.Fatalf("too low %d %+v", code, bad)
+	}
 }
 
 func TestStockMarketHours(t *testing.T) {
