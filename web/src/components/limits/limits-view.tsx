@@ -49,7 +49,7 @@ function LimitRow({ name, value, pending }: { name: string; value: string; pendi
       <form onSubmit={submit} className="flex items-center gap-2">
         <Input id={inputId} inputMode="decimal" className="num h-9 w-28 text-right" value={draft} onChange={(e) => setDraft(e.target.value)} />
         <span className="w-4 text-sm text-muted-foreground">{meta.unit === "p" ? "" : meta.unit}</span>
-        <Button type="submit" variant={loosening ? "outline" : "default"} className="h-9 w-28" disabled={!dirty || change.isPending}>
+        <Button type="submit" variant={!dirty ? "ghost" : loosening ? "outline" : "default"} className="h-9 w-28" disabled={!dirty || change.isPending}>
           {!dirty ? "Saved" : loosening ? "Request" : "Tighten"}
         </Button>
       </form>

@@ -1,6 +1,10 @@
 :3000 {
+	encode zstd gzip
+
 	handle_path /api/orchestrator/* {
-		reverse_proxy orchestrator:8081
+		reverse_proxy orchestrator:8081 {
+			flush_interval -1
+		}
 	}
 	handle_path /api/marketdata/* {
 		reverse_proxy marketdata:8082 {
@@ -13,7 +17,27 @@
 	handle_path /api/executor/* {
 		reverse_proxy executor:8084
 	}
+	handle_path /api/forecast/* {
+		reverse_proxy forecast:8090
+	}
+
+	# Static export of web/: ids that were not prerendered get the "_" shell, which reads the id from the URL.
+	root * /srv
+	header /_next/static/* Cache-Control "public, max-age=31536000, immutable"
+	handle /decisions/* {
+		try_files {path} {path}.html /decisions/_.html
+		file_server
+	}
+	handle /markets/* {
+		try_files {path} {path}.html /markets/_.html
+		file_server
+	}
 	handle {
-		respond "dashboard not built yet" 503
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server
 	}
 }

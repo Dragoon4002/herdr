@@ -56,10 +56,9 @@ services:
     environment: { <<: *go-env, PORT: "8084" }
 
   caddy:
-    image: caddy:2-alpine
+    build: { context: .., dockerfile: deploy/web.Dockerfile, args: { NEXT_PUBLIC_API_MOCKS: "${HERDR_WEB_MOCKS:-0}" } }
     restart: unless-stopped
     ports: ["3000:3000"]
-    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro]
     depends_on: [orchestrator, marketdata, strategy, executor]
 
   ollama:
