@@ -10,7 +10,6 @@ import (
 	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/executor/exectest"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
-	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/redisx"
 )
@@ -77,7 +76,7 @@ func TestLimitFillsWhenTickCrosses(t *testing.T) {
 	_ = ledger.SeedPaper(ctx, pool, trade.USD("100"))
 	buy := place(t, pool, trade.Action{Type: trade.LimitPlace, Venue: trade.VenueSaucerSwap, AssetIn: "USDC", AssetOut: "HBAR",
 		Amount: "10000000", Decimals: 6, Price: "0.20", Source: "user"})
-	m := Matcher{DB: pool, Tokens: tokens.SaucerSwap()}
+	m := Matcher{DB: pool}
 
 	if n, err := m.OnTick(ctx, redisx.Tick{Asset: "HBAR", Px: "0.21"}); err != nil || n != 0 {
 		t.Fatalf("filled above limit: %d %v", n, err)

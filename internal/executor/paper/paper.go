@@ -40,8 +40,7 @@ func FillMarket(ctx context.Context, db policy.TxStarter, order ledger.Order, qt
 }
 
 type Matcher struct {
-	DB     *pgxpool.Pool
-	Tokens tokens.Registry
+	DB *pgxpool.Pool
 }
 
 func (m Matcher) Run(ctx context.Context, client *redis.Client) error {
@@ -108,7 +107,11 @@ func crosses(o ledger.Order, asset, px string) bool {
 
 // Fills at the limit price, never better, so paper never beats what the book would give.
 func (m Matcher) fillLimit(ctx context.Context, o ledger.Order) error {
-	out, ok := m.Tokens[o.AssetOut]
+	reg, err := tokens.Load(ctx, m.DB)
+	if err != nil {
+		return err
+	}
+	out, ok := reg[o.AssetOut]
 	if !ok {
 		return fmt.Errorf("paper: unknown token %s", o.AssetOut)
 	}
