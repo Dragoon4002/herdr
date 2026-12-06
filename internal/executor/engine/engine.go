@@ -158,7 +158,7 @@ func (e *Engine) checkDuplicate(ctx context.Context, a trade.Action, approved bo
 	}
 	var dup bool
 	err := e.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM exec.orders
-			WHERE decision_id = $1 AND status NOT IN ('denied', 'moved'))
+			WHERE decision_id = $1 AND status NOT IN ('denied', 'moved', 'failed'))
 		OR (NOT $2 AND EXISTS (SELECT 1 FROM exec.approvals WHERE decision_id = $1 AND status = 'pending'))`,
 		*a.DecisionID, approved).Scan(&dup)
 	if err == nil && dup {
