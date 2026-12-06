@@ -13,6 +13,7 @@ import (
 	"google.golang.org/adk/session"
 
 	"github.com/snehendu098/herdr/internal/llm"
+	"github.com/snehendu098/herdr/internal/redisx"
 )
 
 type Server struct {
@@ -26,6 +27,9 @@ type Server struct {
 	Waker    *Waker
 	Forecast *ForecastRouter
 	Market   MarketData
+	// CommitteeCap bounds how many committee runs external agents may start per day.
+	CommitteeCap redisx.RateLimiter
+	gate         runGate
 }
 
 func (s *Server) Register(mux *http.ServeMux) {
@@ -151,12 +155,33 @@ func (s *Server) trigger(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	done, err := s.admit(r, parsePayload(e.Payload).Asset)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	go func(ctx context.Context) {
+		defer done()
+		ctx, cancel := context.WithTimeout(ctx, TRIGGER_TIMEOUT)
+		defer cancel()
 		if err := s.Waker.Handle(ctx, e); err != nil {
 			slog.Warn("trigger: handle", "event", e.ID, "err", err)
 		}
 	}(context.WithoutCancel(r.Context()))
 	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "event_id": e.ID})
+}
+
+func (s *Server) admit(r *http.Request, asset string) (func(), error) {
+	if _, isAgent := r.Context().Value(agentClientKey).(string); isAgent {
+		allowed, err := s.CommitteeCap.Allow(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, ErrCommitteeCap
+		}
+	}
+	return s.gate.start(asset)
 }
 
 func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {

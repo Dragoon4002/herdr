@@ -12,6 +12,7 @@ import (
 	"github.com/snehendu098/herdr/internal/orchestrator/committee"
 	"github.com/snehendu098/herdr/internal/orchestrator/svc"
 	"github.com/snehendu098/herdr/internal/orchestrator/tools"
+	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/service"
 )
 
@@ -57,7 +58,8 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 		Pipeline: pipeline, Memory: memory, Sessions: sessions, Limits: DEFAULT_TURN_LIMITS,
 		Compile: compiler(gw, strategy),
 	}
-	server := &Server{Auth: NewAuth(deps.Redis, passphrase), Store: store, Executor: executor, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
+	committeeCap := redisx.RateLimiter{Client: deps.Redis, Provider: AGENT_COMMITTEE_RL_KEY, Limit: AGENT_COMMITTEE_PER_DAY, Window: 24 * time.Hour}
+	server := &Server{Auth: NewAuth(deps.Redis, passphrase), CommitteeCap: committeeCap, Store: store, Executor: executor, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
 	server.Register(mux)
 	go consumeForever(ctx, func(ctx context.Context) error { return waker.Consume(ctx, deps.DB) })
 	return nil

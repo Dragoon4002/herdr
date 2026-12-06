@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -162,5 +163,26 @@ func TestLLMLessModeRoutesToInbox(t *testing.T) {
 	}
 	if len(r.reqs) != 0 || len(inbox.ids) != 1 {
 		t.Fatalf("reqs %v inbox %v", r.reqs, inbox.ids)
+	}
+}
+
+func TestRunGateOnePerAssetTwoTotal(t *testing.T) {
+	var g runGate
+	doneHBAR, err := g.start("HBAR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.start("HBAR"); !errors.Is(err, ErrAssetRunning) {
+		t.Fatalf("dup asset err %v", err)
+	}
+	if _, err := g.start("NVDA"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.start("ETH"); !errors.Is(err, ErrGateFull) {
+		t.Fatalf("third run err %v", err)
+	}
+	doneHBAR()
+	if _, err := g.start("ETH"); err != nil {
+		t.Fatalf("slot not released: %v", err)
 	}
 }

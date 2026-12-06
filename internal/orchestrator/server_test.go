@@ -10,13 +10,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/argon2"
 	"google.golang.org/adk/model"
 
+	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/llm"
 	"github.com/snehendu098/herdr/internal/llm/llmtest"
 	"github.com/snehendu098/herdr/internal/orchestrator/svc"
+	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/redisx/redistest"
 )
 
@@ -37,9 +41,11 @@ func newAPI(t *testing.T) *api {
 	sessions := NewSessions(pool)
 	runner := &fakeRunner{verdict: "Buy"}
 	exec := &fakeExec{}
+	rdb := redistest.Start(t)
 	s := &Server{
-		Auth:  NewAuth(redistest.Start(t), testPassphrase),
-		Store: store, Executor: exec, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
+		Auth:         NewAuth(rdb, testPassphrase),
+		CommitteeCap: redisx.RateLimiter{Client: rdb, Provider: AGENT_COMMITTEE_RL_KEY, Limit: 2, Window: time.Hour},
+		Store:        store, Executor: exec, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
 		Waker:    NewWaker(runner, store, func(context.Context) bool { return false }),
 		Forecast: NewForecastRouter(pool, llm.NewPassphraseCipher("pw"), "http://forecast.invalid", ""),
 		Chat: &Chat{
@@ -299,5 +305,36 @@ func TestExecuteDecisionNeedsHumanAndRunsOnce(t *testing.T) {
 	}
 	if len(a.exec.proposed) != 1 || a.exec.proposed[0].Source != SOURCE_USER || a.exec.proposed[0].DecisionID != id {
 		t.Fatalf("proposed %+v", a.exec.proposed)
+	}
+}
+
+func TestAgentTriggersCountAgainstDailyCommitteeCap(t *testing.T) {
+	a := newAPI(t)
+	var id int64
+	err := pgx.BeginFunc(t.Context(), a.server.Store.pool, func(tx pgx.Tx) error {
+		var err error
+		id, err = events.Publish(t.Context(), tx, events.Draft{Source: "test", Type: events.MonitorFired, Severity: events.Info, Payload: map[string]any{"asset": "HBAR"}})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := a.server.Store.CreateToken(t.Context(), "bot", "bot", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := PRINCIPAL_AGENT + jsonNum(float64(tok.ID))
+	body := map[string]any{"event_id": id}
+	statuses := []int{}
+	for range 3 {
+		status, _, _ := a.do("POST", "/trigger", agent, body)
+		statuses = append(statuses, status)
+		time.Sleep(50 * time.Millisecond)
+	}
+	if statuses[2] != http.StatusTooManyRequests {
+		t.Fatalf("statuses %v", statuses)
+	}
+	if status, _, _ := a.do("POST", "/trigger", PRINCIPAL_HUMAN, body); status != http.StatusAccepted {
+		t.Fatalf("human trigger capped: %d", status)
 	}
 }
