@@ -19,7 +19,7 @@ export const PROVIDERS = [
   { id: "ollama", name: "Ollama on this machine", base_url: "http://ollama:11434/v1", needsKey: false },
 ];
 
-function ConnectForm({ onConnected }: { onConnected: (c: LlmConnection) => void }) {
+export function ConnectForm({ onConnected }: { onConnected: (c: LlmConnection) => void }) {
   const add = useAddLlmConnection();
   const [providerId, setProviderId] = useState(PROVIDERS[1].id);
   const provider = PROVIDERS.find((p) => p.id === providerId)!;
@@ -88,7 +88,7 @@ function TestLine({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
-function RolePicker({ connection, onSaved }: { connection: LlmConnection; onSaved: () => void }) {
+export function RolePicker({ connection, onSaved }: { connection: LlmConnection; onSaved: () => void }) {
   const test = useTestLlmConnection();
   const save = useSaveLlmRoles();
   const [deep, setDeep] = useState(connection.models[0]);

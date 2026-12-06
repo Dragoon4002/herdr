@@ -20,7 +20,9 @@ function redirectToLogin(err: unknown) {
   const { pathname } = window.location;
   if (NO_LOGIN_ROUTES.some((r) => pathname.startsWith(r))) return;
   sessionStorage.setItem(RETURN_TO_KEY, pathname);
-  window.location.assign("/login");
+  // Hard navigation drops every cached query that belonged to the expired session.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.href = "/login";
 }
 
 function makeClient() {
