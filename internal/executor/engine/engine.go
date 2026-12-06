@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -94,33 +93,21 @@ func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (Pro
 		return ProposeResult{}, err
 	}
 	risk := riskgate.Evaluate(snap.input)
-	cause, err := e.cause(ctx, a)
+	lin, err := policy.LineageOf(ctx, e.DB, a)
 	if err != nil {
 		return ProposeResult{}, err
 	}
 	defer e.auditAsync(a, snap.mode, risk)
 	switch {
 	case !risk.Passed:
-		return e.deny(ctx, a, snap, risk, cause)
+		return e.deny(ctx, a, snap, risk, lin)
 	case risk.NeedsApproval:
-		return e.requestApproval(ctx, a, snap, risk, cause)
+		return e.requestApproval(ctx, a, snap, risk, lin)
 	}
-	return e.execute(ctx, a, snap, risk, cause)
+	return e.execute(ctx, a, snap, risk, lin)
 }
 
-func (e *Engine) cause(ctx context.Context, a trade.Action) (*events.Event, error) {
-	if a.CauseEventID == nil {
-		return nil, nil
-	}
-	ev := events.Event{ID: *a.CauseEventID}
-	err := e.DB.QueryRow(ctx, `SELECT depth FROM shared.events WHERE id = $1`, ev.ID).Scan(&ev.Depth)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("%w: unknown cause_event_id %d", trade.ErrInvalidAction, ev.ID)
-	}
-	return &ev, err
-}
-
-func (e *Engine) deny(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, cause *events.Event) (ProposeResult, error) {
+func (e *Engine) deny(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, lin policy.Lineage) (ProposeResult, error) {
 	var order ledger.Order
 	err := pgx.BeginFunc(ctx, e.DB, func(tx pgx.Tx) error {
 		var err error
@@ -130,29 +117,26 @@ func (e *Engine) deny(ctx context.Context, a trade.Action, snap snapshot, risk r
 		if risk.FailedCheck != riskgate.DrawdownKill {
 			return nil
 		}
-		return e.killSwitch(ctx, tx, snap, risk, cause)
+		return e.killSwitch(ctx, tx, snap, risk, lin)
 	})
 	return ProposeResult{Result: ResultDenied, OrderID: &order.ID, Risk: risk}, err
 }
 
-func (e *Engine) killSwitch(ctx context.Context, tx pgx.Tx, snap snapshot, risk riskgate.Result, cause *events.Event) error {
+func (e *Engine) killSwitch(ctx context.Context, tx pgx.Tx, snap snapshot, risk riskgate.Result, lin policy.Lineage) error {
 	if err := policy.SetPausedTx(ctx, tx, true, "risk_gate"); err != nil {
 		return err
 	}
 	draft := events.Draft{Source: policy.SOURCE, Type: events.RiskBreach, Severity: events.Critical, Payload: map[string]any{
 		"check": risk.FailedCheck, "reason": risk.Reason, "mode": snap.mode, "action": "paused"}}
-	if cause != nil {
-		draft = draft.CausedBy(*cause)
-	}
-	_, err := events.Publish(ctx, tx, draft)
+	_, err := events.Publish(ctx, tx, lin.Apply(draft))
 	return err
 }
 
-func (e *Engine) requestApproval(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, cause *events.Event) (ProposeResult, error) {
+func (e *Engine) requestApproval(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, lin policy.Lineage) (ProposeResult, error) {
 	var approval approvals.Approval
 	err := pgx.BeginFunc(ctx, e.DB, func(tx pgx.Tx) error {
 		var err error
-		approval, err = approvals.Create(ctx, tx, a, e.Now().Add(snap.limits.ApprovalTTL), cause)
+		approval, err = approvals.Create(ctx, tx, a, e.Now().Add(snap.limits.ApprovalTTL), lin)
 		return err
 	})
 	return ProposeResult{Result: ResultPendingApproval, ApprovalID: &approval.ID, Risk: risk}, err

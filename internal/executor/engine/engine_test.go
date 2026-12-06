@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/snehendu098/herdr/internal/events"
@@ -167,5 +169,83 @@ func TestBalancesBySymbol(t *testing.T) {
 	got := balancesBySymbol(150_000_000, held, tokens.SaucerSwap())
 	if got["HBAR"].String() != "1.5" || got["USDC"].String() != "5" || len(got) != 2 {
 		t.Fatalf("balances %v", got)
+	}
+}
+
+func depths(t *testing.T, pool *pgxpool.Pool, typ string) []int {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT depth FROM shared.events WHERE type=$1 ORDER BY id`, typ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestEventDepthFollowsSource(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	if _, err := e.Propose(ctx, buy("1000000")); err != nil {
+		t.Fatal(err)
+	}
+	human := buy("1000000")
+	human.Source = "user"
+	if _, err := e.Propose(ctx, human); err != nil {
+		t.Fatal(err)
+	}
+	if got := depths(t, pool, events.OrderFilled); !slices.Equal(got, []int{1, 0}) {
+		t.Fatalf("order.filled depths %v", got)
+	}
+}
+
+func TestCauseEventChainsDepth(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	var parent int64
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		parent, err = events.Publish(ctx, tx, events.Draft{Source: "strategy", Type: events.MonitorFired})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = policy.RecordEquity(ctx, pool, trade.Paper, trade.USD("20000"))
+	a := buy("1000000")
+	a.CauseEventID = &parent
+	if res, err := e.Propose(ctx, a); err != nil || res.Risk.FailedCheck != riskgate.DrawdownKill {
+		t.Fatalf("propose %+v %v", res, err)
+	}
+	var depth int
+	var cause *int64
+	_ = pool.QueryRow(ctx, `SELECT depth, cause_id FROM shared.events WHERE type=$1`, events.RiskBreach).Scan(&depth, &cause)
+	if depth != 1 || cause == nil || *cause != parent {
+		t.Fatalf("risk.breach depth %d cause %v", depth, cause)
+	}
+	missing := int64(999999)
+	a.CauseEventID = &missing
+	if _, err := e.Propose(ctx, a); !errors.Is(err, trade.ErrInvalidAction) {
+		t.Fatalf("unknown cause err %v", err)
+	}
+}
+
+func TestApprovalEventsAreAIDepth(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	if _, err := policy.Propose(ctx, pool, map[string]string{policy.ApprovalAboveUSD: "0.5"}, "agent:x"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.Propose(ctx, buy("1000000"))
+	if err != nil || res.ApprovalID == nil {
+		t.Fatalf("propose %+v %v", res, err)
+	}
+	if _, _, err := e.DecideApproval(ctx, *res.ApprovalID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := append(depths(t, pool, events.ApprovalPending), depths(t, pool, events.ApprovalTimeout)...); !slices.Equal(got, []int{1, 1}) {
+		t.Fatalf("approval depths %v", got)
 	}
 }

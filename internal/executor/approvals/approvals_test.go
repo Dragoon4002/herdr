@@ -11,6 +11,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/executor/exectest"
+	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 )
 
@@ -24,7 +25,7 @@ func create(t *testing.T, pool *pgxpool.Pool, ttl time.Duration) Approval {
 	var got Approval
 	err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 		var err error
-		got, err = Create(context.Background(), tx, a, now.Add(ttl), nil)
+		got, err = Create(context.Background(), tx, a, now.Add(ttl), policy.SourceLineage(a.Source))
 		return err
 	})
 	if err != nil {

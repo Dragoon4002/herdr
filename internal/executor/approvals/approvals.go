@@ -38,13 +38,13 @@ type Approval struct {
 	CreatedAt  time.Time    `json:"created_at"`
 }
 
-func Create(ctx context.Context, tx pgx.Tx, a trade.Action, expiresAt time.Time, cause *events.Event) (Approval, error) {
+func Create(ctx context.Context, tx pgx.Tx, a trade.Action, expiresAt time.Time, lin policy.Lineage) (Approval, error) {
 	approval, err := scan(tx.QueryRow(ctx, `INSERT INTO exec.approvals (action, decision_id, status, expires_at)
 		VALUES ($1, $2, 'pending', $3) RETURNING `+columns, a, a.DecisionID, expiresAt))
 	if err != nil {
 		return Approval{}, fmt.Errorf("approvals: create: %w", err)
 	}
-	return approval, publish(ctx, tx, events.ApprovalPending, approval, "", cause)
+	return approval, publish(ctx, tx, events.ApprovalPending, approval, "", lin)
 }
 
 func List(ctx context.Context, q policy.DBTX, status string) ([]Approval, error) {
@@ -95,7 +95,11 @@ func settle(ctx context.Context, tx pgx.Tx, approval *Approval, status string) e
 	if status == StatusApproved {
 		return nil
 	}
-	return publish(ctx, tx, events.ApprovalTimeout, *approval, status, nil)
+	lin, err := policy.LineageOf(ctx, tx, approval.Action)
+	if err != nil {
+		return err
+	}
+	return publish(ctx, tx, events.ApprovalTimeout, *approval, status, lin)
 }
 
 func ExpireDue(ctx context.Context, db policy.TxStarter, now time.Time) (int, error) {
@@ -136,13 +140,10 @@ func RunExpiry(ctx context.Context, db policy.TxStarter) {
 	}
 }
 
-func publish(ctx context.Context, tx pgx.Tx, typ string, a Approval, reason string, cause *events.Event) error {
+func publish(ctx context.Context, tx pgx.Tx, typ string, a Approval, reason string, lin policy.Lineage) error {
 	draft := events.Draft{Source: policy.SOURCE, Type: typ, Severity: events.Warn, Payload: map[string]any{
 		"approval_id": a.ID, "action": a.Action, "decision_id": a.DecisionID, "expires_at": a.ExpiresAt, "reason": reason}}
-	if cause != nil {
-		draft = draft.CausedBy(*cause)
-	}
-	_, err := events.Publish(ctx, tx, draft)
+	_, err := events.Publish(ctx, tx, lin.Apply(draft))
 	return err
 }
 

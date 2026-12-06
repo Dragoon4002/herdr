@@ -122,20 +122,17 @@ func SetVenueRef(ctx context.Context, q policy.DBTX, id int64, ref string) error
 	return nil
 }
 
-func Fail(ctx context.Context, tx pgx.Tx, order Order, reason string, cause *events.Event) error {
+func Fail(ctx context.Context, tx pgx.Tx, order Order, reason string, lin policy.Lineage) error {
 	if err := SetStatus(ctx, tx, order.ID, StatusFailed); err != nil {
 		return err
 	}
 	return publish(ctx, tx, events.OrderFailed, events.Warn, map[string]any{
-		"order_id": order.ID, "mode": order.Mode, "venue": order.Venue, "reason": reason}, cause)
+		"order_id": order.ID, "mode": order.Mode, "venue": order.Venue, "reason": reason}, lin)
 }
 
-func publish(ctx context.Context, tx pgx.Tx, typ, severity string, payload any, cause *events.Event) error {
+func publish(ctx context.Context, tx pgx.Tx, typ, severity string, payload any, lin policy.Lineage) error {
 	draft := events.Draft{Source: policy.SOURCE, Type: typ, Severity: severity, Payload: payload}
-	if cause != nil {
-		draft = draft.CausedBy(*cause)
-	}
-	_, err := events.Publish(ctx, tx, draft)
+	_, err := events.Publish(ctx, tx, lin.Apply(draft))
 	return err
 }
 

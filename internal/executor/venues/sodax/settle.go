@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/snehendu098/herdr/internal/executor/ledger"
+	"github.com/snehendu098/herdr/internal/executor/policy"
 	sodaxapi "github.com/snehendu098/herdr/internal/sodax"
 )
 
@@ -57,7 +58,9 @@ func (v *Venue) solved(ctx context.Context, p Pending, status sodaxapi.TxStatus)
 	}
 	// The status API reports no fill amount; the firm quote is the best record until the mirror balance reconciles it.
 	fill := ledger.Fill{QtyOut: p.QuotedOut, Price: p.PriceOut, TxID: p.SrcTxHash}
-	return pgx.BeginFunc(ctx, v.DB, func(tx pgx.Tx) error { return ledger.ApplyFill(ctx, tx, p.Order, fill, nil) })
+	return pgx.BeginFunc(ctx, v.DB, func(tx pgx.Tx) error {
+		return ledger.ApplyFill(ctx, tx, p.Order, fill, policy.SourceLineage(p.Order.Source))
+	})
 }
 
 func (v *Venue) failed(ctx context.Context, p Pending, state, reason string, alreadyCancelled bool) error {
@@ -67,7 +70,9 @@ func (v *Venue) failed(ctx context.Context, p Pending, state, reason string, alr
 			reason = fmt.Sprintf("%s; cancel failed: %v", reason, err)
 		}
 	}
-	return pgx.BeginFunc(ctx, v.DB, func(tx pgx.Tx) error { return ledger.Fail(ctx, tx, p.Order, reason, nil) })
+	return pgx.BeginFunc(ctx, v.DB, func(tx pgx.Tx) error {
+		return ledger.Fail(ctx, tx, p.Order, reason, policy.SourceLineage(p.Order.Source))
+	})
 }
 
 func (v *Venue) cancel(ctx context.Context, p Pending) error {

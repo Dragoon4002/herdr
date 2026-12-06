@@ -137,8 +137,9 @@ func cancelStale(ctx context.Context, tx pgx.Tx, order *ledger.Order, reason str
 }
 
 func publishStale(ctx context.Context, tx pgx.Tx, order ledger.Order, reason string) error {
-	_, err := events.Publish(ctx, tx, events.Draft{Source: policy.SOURCE, Type: events.OrderStale, Severity: events.Warn,
-		Payload: map[string]any{"order_id": order.ID, "mode": order.Mode, "price": order.Price, "status": order.Status, "reason": reason}})
+	draft := events.Draft{Source: policy.SOURCE, Type: events.OrderStale, Severity: events.Warn,
+		Payload: map[string]any{"order_id": order.ID, "mode": order.Mode, "price": order.Price, "status": order.Status, "reason": reason}}
+	_, err := events.Publish(ctx, tx, policy.SourceLineage(order.Source).Apply(draft))
 	return err
 }
 

@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/tokens"
@@ -29,14 +28,14 @@ func SimulateOut(amountIn money.Amount, pxIn, pxOut *big.Rat, decimalsOut uint8,
 }
 
 // A paper overdraft fails the order instead of erroring: the ledger stays consistent and the agent is told.
-func FillMarket(ctx context.Context, db policy.TxStarter, order ledger.Order, qtyOut money.Amount, pxOut string, cause *events.Event) error {
+func FillMarket(ctx context.Context, db policy.TxStarter, order ledger.Order, qtyOut money.Amount, pxOut string, lin policy.Lineage) error {
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return ledger.ApplyFill(ctx, tx, order, ledger.Fill{QtyOut: qtyOut, Price: pxOut, Fee: money.FromUnits(new(big.Int), qtyOut.Decimals())}, cause)
+		return ledger.ApplyFill(ctx, tx, order, ledger.Fill{QtyOut: qtyOut, Price: pxOut, Fee: money.FromUnits(new(big.Int), qtyOut.Decimals())}, lin)
 	})
 	if !errors.Is(err, ledger.ErrInsufficient) {
 		return err
 	}
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return ledger.Fail(ctx, tx, order, err.Error(), cause) })
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return ledger.Fail(ctx, tx, order, err.Error(), lin) })
 }
 
 type Matcher struct {
@@ -121,5 +120,5 @@ func (m Matcher) fillLimit(ctx context.Context, o ledger.Order) error {
 		pxIn, pxOut = limit, big.NewRat(1, 1)
 	}
 	qty := SimulateOut(o.Action().AmountIn(), pxIn, pxOut, out.Decimals, FEE_BPS)
-	return FillMarket(ctx, m.DB, o, qty, pxOut.FloatString(8), nil)
+	return FillMarket(ctx, m.DB, o, qty, pxOut.FloatString(8), policy.SourceLineage(o.Source))
 }

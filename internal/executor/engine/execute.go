@@ -7,9 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/paper"
+	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/riskgate"
 	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/executor/trade"
@@ -18,7 +18,7 @@ import (
 
 const PRICE_DIGITS = 8
 
-func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, cause *events.Event) (ProposeResult, error) {
+func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, lin policy.Lineage) (ProposeResult, error) {
 	if snap.mode == trade.Live && e.Live == nil {
 		return ProposeResult{}, ErrLiveUnavailable
 	}
@@ -37,7 +37,7 @@ func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, ris
 	}
 	pxOut := priceString(snap.prices.get(a.AssetOut).Px)
 	if snap.mode == trade.Paper {
-		return result, e.fillPaper(ctx, order, snap, pxOut, cause)
+		return result, e.fillPaper(ctx, order, snap, pxOut, lin)
 	}
 	return result, e.executeLive(ctx, order, snap, pxOut)
 }
@@ -57,12 +57,12 @@ func (e *Engine) createOrder(ctx context.Context, a trade.Action, mode trade.Mod
 }
 
 // Paper prefers the real mainnet quote (fees + impact included); prices are only the fallback.
-func (e *Engine) fillPaper(ctx context.Context, order ledger.Order, snap snapshot, pxOut string, cause *events.Event) error {
+func (e *Engine) fillPaper(ctx context.Context, order ledger.Order, snap snapshot, pxOut string, lin policy.Lineage) error {
 	qty, err := e.paperQty(ctx, order, snap)
 	if err != nil {
 		return err
 	}
-	return paper.FillMarket(ctx, e.DB, order, qty, pxOut, cause)
+	return paper.FillMarket(ctx, e.DB, order, qty, pxOut, lin)
 }
 
 func (e *Engine) paperQty(ctx context.Context, order ledger.Order, snap snapshot) (money.Amount, error) {
@@ -92,7 +92,7 @@ func (e *Engine) executeLive(ctx context.Context, order ledger.Order, snap snaps
 		if lockErr != nil || current.Status != ledger.StatusSubmitted {
 			return lockErr
 		}
-		return ledger.Fail(ctx, tx, order, err.Error(), nil)
+		return ledger.Fail(ctx, tx, order, err.Error(), policy.SourceLineage(order.Source))
 	})
 	return fmt.Errorf("engine: live %s order %d: %w", order.Venue, order.ID, joinErr(err, failErr))
 }

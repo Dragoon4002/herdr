@@ -14,6 +14,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/executor/audit"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
+	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/executor/venues/saucerswapv2"
@@ -162,7 +163,9 @@ func (l *Live) swapSaucer(ctx context.Context, order ledger.Order, reg tokens.Re
 		return err
 	}
 	fill := ledger.Fill{QtyOut: money.FromUnits(res.AmountOut, reg[order.AssetOut].Decimals), Price: pxOut, TxID: res.TxHash}
-	return pgx.BeginFunc(ctx, l.DB, func(tx pgx.Tx) error { return ledger.ApplyFill(ctx, tx, order, fill, nil) })
+	return pgx.BeginFunc(ctx, l.DB, func(tx pgx.Tx) error {
+		return ledger.ApplyFill(ctx, tx, order, fill, policy.SourceLineage(order.Source))
+	})
 }
 
 // SODAX settles asynchronously: submit now, poll in the background until solved, failed or timed out.

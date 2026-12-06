@@ -12,6 +12,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/executor/exectest"
+	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 )
 
@@ -60,7 +61,7 @@ func TestFillMovesPositionsAndPublishes(t *testing.T) {
 	})
 	qty, _ := trade.Units("4000000000", 8)
 	inTx(t, pool, func(tx pgx.Tx) error {
-		return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: "0.25"}, nil)
+		return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: "0.25"}, policy.Lineage{})
 	})
 	h, _ := Holdings(ctx, pool, trade.Paper)
 	if h["USDC"].String() != "9990" || h["HBAR"].String() != "40" {
@@ -74,7 +75,7 @@ func TestFillMovesPositionsAndPublishes(t *testing.T) {
 		t.Fatal("events missing")
 	}
 	inTx(t, pool, func(tx pgx.Tx) error {
-		return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: "0.25"}, nil)
+		return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: "0.25"}, policy.Lineage{})
 	})
 	if h2, _ := Holdings(ctx, pool, trade.Paper); h2["HBAR"].String() != "40" {
 		t.Fatal("double fill applied")
@@ -93,7 +94,7 @@ func TestPaperOverdraftRejected(t *testing.T) {
 	})
 	qty, _ := trade.Units("4000000000", 8)
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: "0.25"}, nil)
+		return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: "0.25"}, policy.Lineage{})
 	})
 	if !errors.Is(err, ErrInsufficient) {
 		t.Fatalf("err %v", err)
@@ -112,7 +113,9 @@ func TestAverageCostAndEquity(t *testing.T) {
 			return err
 		})
 		qty, _ := trade.Units(fill.qty, 8)
-		inTx(t, pool, func(tx pgx.Tx) error { return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: fill.px}, nil) })
+		inTx(t, pool, func(tx pgx.Tx) error {
+			return ApplyFill(ctx, tx, order, Fill{QtyOut: qty, Price: fill.px}, policy.Lineage{})
+		})
 	}
 	positions, _ := Positions(ctx, pool, trade.Paper)
 	var hbar Position

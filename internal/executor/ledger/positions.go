@@ -57,7 +57,7 @@ func SeedPaper(ctx context.Context, q policy.DBTX, balance money.Amount) error {
 }
 
 // Idempotent per order: a fill for an order that is already filled is ignored.
-func ApplyFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, cause *events.Event) error {
+func ApplyFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, lin policy.Lineage) error {
 	locked, err := LockOrder(ctx, tx, order.ID)
 	if err != nil || locked.Status == StatusFilled {
 		return err
@@ -74,7 +74,7 @@ func ApplyFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, cause *ev
 	if err := SetStatus(ctx, tx, order.ID, StatusFilled); err != nil {
 		return err
 	}
-	return publishFill(ctx, tx, order, fill, cause)
+	return publishFill(ctx, tx, order, fill, lin)
 }
 
 // Live balances are owned by the chain, so the ledger clamps instead of refusing.
@@ -118,17 +118,17 @@ func insertFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill) error {
 	return nil
 }
 
-func publishFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, cause *events.Event) error {
+func publishFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, lin policy.Lineage) error {
 	err := publish(ctx, tx, events.OrderFilled, events.Info, map[string]any{
 		"order_id": order.ID, "mode": order.Mode, "venue": order.Venue, "asset_in": order.AssetIn,
 		"asset_out": order.AssetOut, "amount_in": order.Amount, "qty_out": fill.QtyOut.Units().String(),
 		"decimals_out": fill.QtyOut.Decimals(), "price": fill.Price, "tx_id": fill.TxID, "decision_id": order.DecisionID,
-	}, cause)
+	}, lin)
 	if err != nil {
 		return err
 	}
 	return publish(ctx, tx, events.PositionChanged, events.Info, map[string]any{
-		"mode": order.Mode, "assets": []string{order.AssetIn, order.AssetOut}, "order_id": order.ID}, cause)
+		"mode": order.Mode, "assets": []string{order.AssetIn, order.AssetOut}, "order_id": order.ID}, lin)
 }
 
 func Positions(ctx context.Context, q policy.DBTX, mode trade.Mode) ([]Position, error) {

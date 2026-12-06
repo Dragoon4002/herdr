@@ -10,6 +10,7 @@ import (
 	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/executor/exectest"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
+	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/redisx"
 )
@@ -45,7 +46,7 @@ func TestMarketFill(t *testing.T) {
 	order := place(t, pool, trade.Action{Type: trade.Swap, Venue: trade.VenueSaucerSwap, AssetIn: "USDC", AssetOut: "HBAR",
 		Amount: "10000000", Decimals: 6, Source: "user"})
 	qty, _ := trade.Units("3988000000", 8)
-	if err := FillMarket(ctx, pool, order, qty, "0.25", nil); err != nil {
+	if err := FillMarket(ctx, pool, order, qty, "0.25", policy.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	h, _ := ledger.Holdings(ctx, pool, trade.Paper)
@@ -61,7 +62,7 @@ func TestMarketFillOverdraftFailsOrder(t *testing.T) {
 	order := place(t, pool, trade.Action{Type: trade.Swap, Venue: trade.VenueSaucerSwap, AssetIn: "USDC", AssetOut: "HBAR",
 		Amount: "10000000", Decimals: 6, Source: "user"})
 	qty, _ := trade.Units("1", 8)
-	if err := FillMarket(ctx, pool, order, qty, "0.25", nil); err != nil {
+	if err := FillMarket(ctx, pool, order, qty, "0.25", policy.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := ledger.GetOrder(ctx, pool, order.ID)
