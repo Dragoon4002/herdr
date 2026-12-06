@@ -24,6 +24,12 @@ const CHART_HEIGHT = 380;
 const toTime = (iso: string) => (Date.parse(iso) / 1000) as UTCTimestamp;
 const asSeries = (points: ConePoint[]) => points.map((p) => ({ time: p.time as UTCTimestamp, value: p.value }));
 
+// Sub-dollar assets like HBAR need more decimals, or every axis label rounds to the same "0.05".
+function priceFormat(px: number) {
+  const precision = px < 1 ? 5 : px < 100 ? 3 : 2;
+  return { type: "price" as const, precision, minMove: 10 ** -precision };
+}
+
 function focus(c: IChartApi | null, bars: number, ahead: number) {
   c?.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars - VISIBLE_BARS), to: bars + ahead + RIGHT_PAD_BARS });
 }
@@ -70,6 +76,8 @@ export default function PriceChart({ candles, forecast, livePx, label }: PriceCh
 
   useEffect(() => {
     candleSeries.current?.setData(candles.map((k) => ({ time: toTime(k.ts), open: +k.o, high: +k.h, low: +k.l, close: +k.c })));
+    const fmt = priceFormat(Number(candles.at(-1)?.c ?? 1));
+    [candleSeries.current, ...coneSeries.current].forEach((s) => s?.applyOptions({ priceFormat: fmt }));
     focus(chart.current, candles.length, 0);
   }, [candles]);
 

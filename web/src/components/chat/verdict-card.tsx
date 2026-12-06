@@ -103,8 +103,8 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
   const stats: [string, string, string?][] = [
     ["Confidence", score(verdict.confidence)],
     ["Kronos p(up)", pct(verdict.p_up)],
-    ...(verdict.stop ? [["Stop", formatPrice(verdict.stop), "text-bear"] as [string, string, string]] : []),
-    ...(verdict.target ? [["Target", formatPrice(verdict.target), "text-bull"] as [string, string, string]] : []),
+    ...(Number(verdict.stop) > 0 ? [["Stop", formatPrice(verdict.stop), "text-bear"] as [string, string, string]] : []),
+    ...(Number(verdict.target) > 0 ? [["Target", formatPrice(verdict.target), "text-bull"] as [string, string, string]] : []),
   ];
   const cases = (
     [
