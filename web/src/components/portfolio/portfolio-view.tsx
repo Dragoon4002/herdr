@@ -6,7 +6,7 @@ import { Ticker } from "@/components/motion/ticker";
 import { PageHeader, Panel } from "@/components/herd/panel";
 import { EmptyBlock, QueryState } from "@/components/herd/query-state";
 import { AssetMark, Delta, ModeBadge } from "@/components/herd/signals";
-import { LivePrice } from "@/components/markets/live-price";
+import { Flash, LivePrice } from "@/components/markets/live-price";
 import { useTicks } from "@/hooks/use-ticks";
 import { usePortfolio, useTokens } from "@/lib/api/queries";
 import type { Portfolio } from "@/lib/api/types";
@@ -100,7 +100,9 @@ function Positions({ portfolio }: { portfolio: Portfolio }) {
                 <td className="py-2.5 text-right">
                   <LivePrice tick={ticks[p.asset]} fallback={p.px} />
                 </td>
-                <td className="num py-2.5 text-right">{formatUsd(qty * px)}</td>
+                <td className="py-2.5 text-right">
+                  <Flash value={qty * px}>{formatUsd(qty * px)}</Flash>
+                </td>
                 <td className="px-4 py-2.5 text-right">
                   <Delta value={pnl}>
                     {formatUsd(pnl)} <span className="text-xs opacity-80">{formatPct((pnl / cost) * 100, 1)}</span>

@@ -13,6 +13,7 @@ import { ModeBadge } from "@/components/herd/signals";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useLiveEvents } from "@/hooks/use-live-events";
+import { useLiveTicks } from "@/hooks/use-live-ticks";
 import { useMode } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 import { EventFeed } from "./event-feed";
@@ -78,6 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const mode = useMode();
   const live = useLiveEvents();
+  useLiveTicks();
 
   return (
     <>

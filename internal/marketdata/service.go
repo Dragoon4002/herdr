@@ -33,6 +33,7 @@ type serviceConfig struct {
 	stocks      []string
 	binance     Binance
 	hyperliquid Hyperliquid
+	hyperWS     string
 	saucerSwap  *SaucerSwap
 	sodax       SodaxSource
 	sodaxLimit  int
@@ -58,6 +59,7 @@ func loadConfig(env *config.Env, store *settings.Store) serviceConfig {
 		stocks:      strings.Split(env.String("STOCK_ASSETS", "NVDA,AAPL,TSLA,SPY"), ","),
 		binance:     loadBinance(env, client),
 		hyperliquid: Hyperliquid{URL: env.String("HYPERLIQUID_API_URL", "https://api.hyperliquid.xyz"), HTTP: client},
+		hyperWS:     env.String("HYPERLIQUID_WS_URL", HYPERLIQUID_WS_URL),
 		saucerSwap:  loadSaucerSwap(env, client, rpcURL),
 		sodax:       SodaxSource{BaseURL: env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL), HTTP: client, Key: sodaxKey},
 		sodaxLimit:  env.Int("SODAX_RATE_LIMIT_PER_SEC", DEFAULT_SODAX_LIMIT),
@@ -117,7 +119,11 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 }
 
 func startHTokenWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
-	feed := HTokenFeed{Hyperliquid: cfg.hyperliquid, Tokens: cfg.deployments.Tokens}
+	stream := &HTokenStream{URL: cfg.hyperWS, Tokens: cfg.deployments.Tokens, Publish: func(ctx context.Context, tick redisx.Tick) error {
+		return redisx.PublishTick(ctx, deps.Redis, tick)
+	}}
+	go stream.Run(ctx)
+	feed := HTokenFeed{Hyperliquid: cfg.hyperliquid, Tokens: cfg.deployments.Tokens, Live: stream.Live}
 	symbols := cfg.deployments.Symbols()
 	go pollTicks(ctx, deps.Redis, feed, symbols, CEX_TICK_INTERVAL)
 	go runEvery(ctx, HTOKEN_CANDLE_INTERVAL, func(ctx context.Context) error {

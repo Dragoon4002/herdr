@@ -120,9 +120,14 @@ func findHToken(tokens []HToken, symbol string) (HToken, bool) {
 type HTokenFeed struct {
 	Hyperliquid Hyperliquid
 	Tokens      []HToken
+	Live        func() bool
 }
 
 func (h HTokenFeed) Ticks(ctx context.Context, _ []string) ([]redisx.Tick, error) {
+	// While the WebSocket streams, REST would only spend rate limit on older prices; hUSDC still needs its fixed tick.
+	if h.Live != nil && h.Live() {
+		return hTokenTicks(h.Tokens, nil, time.Now().UTC()), nil
+	}
 	quotes, err := h.Hyperliquid.quotes(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("hyperliquid htokens: %w", err)

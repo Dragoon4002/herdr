@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/herd/panel";
 import { EmptyBlock, QueryState, SkeletonRows } from "@/components/herd/query-state";
 import { AssetMark } from "@/components/herd/signals";
+import { Flash } from "@/components/markets/live-price";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHTokens } from "@/lib/api/queries";
 import type { HToken } from "@/lib/api/types";
@@ -47,7 +48,8 @@ function MarketRows({ tokens }: { tokens: HToken[] }) {
               <td className="hidden py-4 font-mono text-xs text-muted-foreground md:table-cell">{shortId(t.address)}</td>
               <td className="num px-4 py-4 text-right">
                 <span className="inline-flex items-center gap-1.5">
-                  {t.stale && <span className="rounded bg-brass/15 px-1.5 text-xs text-brass">stale</span>}${formatPrice(t.price)}
+                  {t.stale && <span className="rounded bg-brass/15 px-1.5 text-xs text-brass">stale</span>}
+                  <Flash value={Number(t.price)}>${formatPrice(t.price)}</Flash>
                 </span>
               </td>
             </tr>
@@ -64,7 +66,7 @@ export function MarketsView() {
     <>
       <PageHeader
         title="Markets"
-        description="The h-tokens your fund can hold on Hedera testnet. Prices follow Hyperliquid, including its xyz stock and index perps, and refresh every 15 seconds."
+        description="The h-tokens your fund can hold on Hedera testnet. Prices follow Hyperliquid, including its xyz stock and index perps, and update live."
       />
       <Tabs defaultValue="crypto">
         <TabsList className="mb-4">
