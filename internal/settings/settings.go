@@ -19,6 +19,7 @@ import (
 const (
 	HEDERA_RPC_KEY     = "hedera_rpc_url"
 	SODAX_KEY          = "sodax_api_key"
+	EMBED_KEY          = "embed_api_key"
 	DEFAULT_HEDERA_RPC = "https://mainnet.hashio.io/api"
 	HEDERA_MAINNET_ID  = "0x127"
 
@@ -82,11 +83,19 @@ func (s *Store) HederaRPC(ctx context.Context) (Value, error) {
 }
 
 func (s *Store) SODAXKey(ctx context.Context) (Value, error) {
-	value, ok, err := s.Secret(ctx, SODAX_KEY)
+	return s.secretOrEnv(ctx, SODAX_KEY, "SODAX_API")
+}
+
+func (s *Store) EmbedKey(ctx context.Context) (Value, error) {
+	return s.secretOrEnv(ctx, EMBED_KEY, "EMBED_API_KEY")
+}
+
+func (s *Store) secretOrEnv(ctx context.Context, name, envKey string) (Value, error) {
+	value, ok, err := s.Secret(ctx, name)
 	if ok {
 		return Value{value, SOURCE_USER}, nil
 	}
-	if fromEnv := s.Env.String("SODAX_API", ""); fromEnv != "" {
+	if fromEnv := s.Env.String(envKey, ""); fromEnv != "" {
 		return Value{fromEnv, SOURCE_ENV}, err
 	}
 	return Value{"", SOURCE_DEFAULT}, err

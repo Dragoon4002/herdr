@@ -8,6 +8,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/llm"
 	"github.com/snehendu098/herdr/internal/orchestrator/svc"
+	"github.com/snehendu098/herdr/internal/settings"
 )
 
 type connectionInput struct {
@@ -94,6 +95,33 @@ func (s *Server) testConnection(w http.ResponseWriter, r *http.Request) {
 	result := s.Gateway.Probe(r.Context(), llm.Binding{Conn: conn, Model: req.Model})
 	_ = s.LLM.SaveTest(r.Context(), id, result)
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) embedding(w http.ResponseWriter, r *http.Request) {
+	key, err := s.Settings.EmbedKey(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"api_key_set": key.Value != "", "source": key.Source})
+}
+
+func (s *Server) setEmbedding(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		APIKey string `json:"api_key"`
+	}
+	if !decodeBody(w, r, &in) {
+		return
+	}
+	if in.APIKey == "" {
+		writeError(w, http.StatusBadRequest, "api_key_required", "api_key is required")
+		return
+	}
+	if err := s.Settings.SetSecret(r.Context(), settings.EMBED_KEY, in.APIKey); err != nil {
+		writeErr(w, err)
+		return
+	}
+	s.embedding(w, r)
 }
 
 func (s *Server) roles(w http.ResponseWriter, r *http.Request) {

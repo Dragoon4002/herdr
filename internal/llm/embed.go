@@ -14,20 +14,34 @@ var errNoEmbedding = errors.New("llm: embeddings response empty")
 type Embedder struct {
 	client openai.Client
 	model  string
+	key    func(context.Context) (string, error)
 }
 
-func NewEmbedder(baseURL, apiKey, model string) *Embedder {
-	opts := []option.RequestOption{option.WithBaseURL(baseURL), option.WithAPIKey(apiKey), option.WithMaxRetries(MAX_RETRIES)}
-	if apiKey == "" {
-		opts = append(opts, option.WithHeaderDel("authorization"))
+// key is read per call so a key rotated in the vault applies without restart.
+func NewEmbedder(baseURL, model string, key func(context.Context) (string, error)) *Embedder {
+	client := openai.NewClient(option.WithBaseURL(baseURL), option.WithMaxRetries(MAX_RETRIES))
+	return &Embedder{client: client, model: model, key: key}
+}
+
+func (e *Embedder) auth(ctx context.Context) (option.RequestOption, error) {
+	key, err := e.key(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return &Embedder{client: openai.NewClient(opts...), model: model}
+	if key == "" {
+		return option.WithHeaderDel("authorization"), nil
+	}
+	return option.WithAPIKey(key), nil
 }
 
 func (e *Embedder) Embed(ctx context.Context, text string) ([]float32, error) {
+	auth, err := e.auth(ctx)
+	if err != nil {
+		return nil, err
+	}
 	res, err := e.client.Embeddings.New(ctx, openai.EmbeddingNewParams{
 		Model: e.model, Input: openai.EmbeddingNewParamsInputUnion{OfString: openai.String(text)},
-	})
+	}, auth)
 	if err != nil {
 		return nil, err
 	}

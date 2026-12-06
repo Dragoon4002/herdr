@@ -14,6 +14,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/llm"
 	"github.com/snehendu098/herdr/internal/redisx"
+	"github.com/snehendu098/herdr/internal/settings"
 )
 
 type Server struct {
@@ -21,6 +22,7 @@ type Server struct {
 	Store    *Store
 	Executor Executor
 	LLM      *llm.Store
+	Settings *settings.Store
 	Gateway  *llm.Gateway
 	Chat     *Chat
 	Sessions *Sessions
@@ -52,6 +54,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	routes.HandleFunc("POST /llm/connections", humanOnly(s.createConnection))
 	routes.HandleFunc("DELETE /llm/connections/{id}", humanOnly(s.deleteConnection))
 	routes.HandleFunc("POST /llm/connections/{id}/test", humanOnly(s.testConnection))
+	routes.HandleFunc("GET /llm/embedding", humanOnly(s.embedding))
+	routes.HandleFunc("PUT /llm/embedding", humanOnly(s.setEmbedding))
 	routes.HandleFunc("GET /llm/roles", humanOnly(s.roles))
 	routes.HandleFunc("POST /llm/roles", humanOnly(s.setRole))
 	routes.HandleFunc("GET /agent-tokens", humanOnly(s.tokens))

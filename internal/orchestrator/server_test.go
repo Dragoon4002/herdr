@@ -44,7 +44,7 @@ func newAPI(t *testing.T) *api {
 	s := &Server{
 		Auth:         NewAuth(rdb, pool),
 		CommitteeCap: redisx.RateLimiter{Client: rdb, Provider: AGENT_COMMITTEE_RL_KEY, Limit: 2, Window: time.Hour},
-		Store:        store, Executor: exec, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
+		Store:        store, Executor: exec, LLM: llmStore, Settings: secrets, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
 		Waker:    NewWaker(runner, store, func(context.Context) bool { return false }),
 		Forecast: NewForecastRouter(pool, secrets, "http://forecast.invalid", ""),
 		Chat: &Chat{
@@ -139,6 +139,24 @@ func TestLLMConnectionsNeverLeakKeys(t *testing.T) {
 	status, out, _ = a.do("GET", "/llm/usage?day=2026-12-06", PRINCIPAL_HUMAN, nil)
 	if status != 200 || out["rows"] == nil {
 		t.Fatalf("usage %d %v", status, out)
+	}
+}
+
+func TestEmbedKeyGoesToVaultHumanOnly(t *testing.T) {
+	a := newAPI(t)
+	if status, out, _ := a.do("GET", "/llm/embedding", PRINCIPAL_HUMAN, nil); status != 200 || out["api_key_set"] != false {
+		t.Fatalf("get before %d %v", status, out)
+	}
+	status, out, body := a.do("PUT", "/llm/embedding", PRINCIPAL_HUMAN, map[string]any{"api_key": "emb_secret"})
+	if status != 200 || out["api_key_set"] != true || out["source"] != "user" || strings.Contains(body, "emb_secret") {
+		t.Fatalf("put %d %s", status, body)
+	}
+	llmtest.AssertNoPlaintext(t, a.server.Store.pool, "emb_secret")
+	if got, _ := a.server.Settings.EmbedKey(t.Context()); got.Value != "emb_secret" {
+		t.Fatalf("vault holds %q", got.Value)
+	}
+	if status, out, _ := a.do("PUT", "/llm/embedding", "", map[string]any{"api_key": "x"}); status != http.StatusForbidden {
+		t.Fatalf("internal caller set embed key: %d %v", status, out)
 	}
 }
 
