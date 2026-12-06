@@ -64,6 +64,10 @@ services:
       CACHE_SIZE: "256"
       SEED: ${FORECAST_SEED:-}
       FORECAST_API_TOKEN: ${FORECAST_API_TOKEN:-}
+      WATCHLIST: ${FORECAST_WATCHLIST:-HBAR,BTC,ETH}
+      FORECAST_TF: ${FORECAST_TF:-1h}
+      MARKET_DATA_URL: http://marketdata:8082
+      REFRESH_INTERVAL: ${FORECAST_REFRESH_INTERVAL:-60}
     healthcheck: &forecast-health
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
       interval: 10s

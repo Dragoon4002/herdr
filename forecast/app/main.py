@@ -1,5 +1,6 @@
 import logging
 import secrets
+import threading
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 
 from app.config import settings
 from app.models import ConfigUpdate, ForecastConfig, ForecastRequest, apply_defaults
+from app.precompute import Precomputer
 from app.predictor import ForecastService, KronosSampler
 
 log = logging.getLogger("uvicorn.error")
@@ -40,14 +42,31 @@ def initial_config() -> ForecastConfig:
     )
 
 
+def start_precompute(app: FastAPI, stop: threading.Event) -> Precomputer:
+    worker = Precomputer(app.state.service, lambda: app.state.config, settings.market_data_url)
+    thread = threading.Thread(
+        target=worker.run, args=(stop, settings.refresh_interval), name="precompute", daemon=True
+    )
+    thread.start()
+    return worker
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.service = load_service()
+    stop = threading.Event()
+    if app.state.service:
+        app.state.precomputer = start_precompute(app, stop)
     yield
+    stop.set()
 
 
 def get_service(request: Request) -> Any:
     return getattr(request.app.state, "service", None)
+
+
+def get_precomputer(request: Request) -> Precomputer | None:
+    return getattr(request.app.state, "precomputer", None)
 
 
 def get_config(request: Request) -> ForecastConfig:
@@ -111,6 +130,19 @@ def forecast(req: ForecastRequest, service: Service, config: Config) -> Any:
     except Exception as exc:
         log.exception("forecast failed for %s %s", req.asset, req.tf)
         raise ApiError(503, "forecast_unavailable", "inference failed") from exc
+
+
+@protected.get("/forecast/latest")
+def latest_forecast(
+    asset: str,
+    config: Config,
+    precomputer: Annotated[Precomputer | None, Depends(get_precomputer)],
+    tf: str | None = None,
+) -> dict[str, Any]:
+    entry = precomputer.latest(asset, tf or config.tf) if precomputer else None
+    if entry is None:
+        raise ApiError(404, "not_ready", f"no precomputed forecast for {asset} yet")
+    return entry
 
 
 @protected.get("/config")
