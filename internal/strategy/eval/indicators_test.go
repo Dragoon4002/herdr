@@ -52,6 +52,13 @@ func TestRSI(t *testing.T) {
 	assertTail(t, got, []float64{70.46, 66.25, 66.48, 69.35, 66.29})
 }
 
+func TestRSIFlatSeriesIsNeutral(t *testing.T) {
+	got := RSI([]float64{5, 5, 5, 5}, 3)
+	if got[3] != 50 {
+		t.Fatalf("got %v", got)
+	}
+}
+
 func TestRSIAllGainsIs100(t *testing.T) {
 	got := RSI([]float64{1, 2, 3, 4}, 3)
 	if got[3] != 100 {

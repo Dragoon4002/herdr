@@ -2,7 +2,10 @@ package eval
 
 import "math"
 
-const RSI_MAX = 100
+const (
+	RSI_MAX     = 100
+	RSI_NEUTRAL = 50
+)
 
 func nanSeries(n int) []float64 {
 	out := make([]float64, n)
@@ -80,12 +83,20 @@ func RSI(closes []float64, n int) []float64 {
 		if math.IsNaN(avgGain[i]) {
 			continue
 		}
-		out[i] = RSI_MAX
-		if avgLoss[i] > 0 {
-			out[i] = RSI_MAX - RSI_MAX/(1+avgGain[i]/avgLoss[i])
-		}
+		out[i] = rsiValue(avgGain[i], avgLoss[i])
 	}
 	return out
+}
+
+// A flat window has no gains and no losses: neutral, not overbought.
+func rsiValue(avgGain, avgLoss float64) float64 {
+	switch {
+	case avgLoss > 0:
+		return RSI_MAX - RSI_MAX/(1+avgGain/avgLoss)
+	case avgGain > 0:
+		return RSI_MAX
+	}
+	return RSI_NEUTRAL
 }
 
 func ATR(high, low, closes []float64, n int) []float64 {
