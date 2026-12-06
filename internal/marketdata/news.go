@@ -3,6 +3,8 @@ package marketdata
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -20,6 +22,7 @@ const (
 	NEWS_LIMIT         = 100
 	DEFAULT_NEWS_SINCE = 24 * time.Hour
 	MIN_NAME_KEYWORD   = 4
+	MAX_FEED_BYTES     = 5 << 20
 	EDGAR_8K_FEED      = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&count=100&output=atom"
 )
 
@@ -65,6 +68,10 @@ func (n *News) syncFeed(ctx context.Context, feedURL string, keywords map[string
 	source := feedSource(feedURL)
 	batch := &pgx.Batch{}
 	for _, item := range feed.Items {
+		if item.Link == "" {
+			slog.Warn("marketdata: news item without link skipped", "feed", source, "title", item.Title)
+			continue
+		}
 		// Body is third-party text: stored for search, never treated as instructions downstream.
 		batch.Queue(`INSERT INTO market.news (source, ts, title, url, tickers, body)
 			VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (url) DO NOTHING`,
@@ -88,7 +95,8 @@ func (n *News) fetch(ctx context.Context, feedURL string) (*gofeed.Feed, error) 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("status %d", resp.StatusCode)
 	}
-	return gofeed.NewParser().Parse(resp.Body)
+	// A truncated feed fails to parse, which is the point: oversized feeds are rejected.
+	return gofeed.NewParser().Parse(io.LimitReader(resp.Body, MAX_FEED_BYTES))
 }
 
 func feedSource(feedURL string) string {

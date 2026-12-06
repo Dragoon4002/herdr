@@ -3,6 +3,8 @@ package marketdata
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"slices"
 	"testing"
 )
@@ -41,5 +43,16 @@ func TestNewsSyncAndEndpoint(t *testing.T) {
 	getBody(t, mux, "/news?asset=NVDA&since=2026-01-01T00:00:00Z", &nvda)
 	if len(nvda.Items) != 1 || nvda.Items[0].Source != "127.0.0.1" || nvda.Items[0].ID == 0 {
 		t.Fatalf("nvda %+v", nvda)
+	}
+}
+
+func TestNewsRejectsOversizedFeeds(t *testing.T) {
+	huge := `<?xml version="1.0"?><rss version="2.0"><channel><title>x</title><item><title>big</title><link>https://x/1</link><description>` +
+		strings.Repeat("a", MAX_FEED_BYTES+1) + `</description></item></channel></rss>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(huge)) }))
+	t.Cleanup(srv.Close)
+	news := &News{Feeds: []string{srv.URL}, UserAgent: "test", HTTP: srv.Client()}
+	if _, err := news.fetch(context.Background(), srv.URL); err == nil {
+		t.Fatal("want error for feed over the size cap")
 	}
 }
