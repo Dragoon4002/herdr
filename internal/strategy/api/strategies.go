@@ -5,18 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/snehendu098/herdr/internal/strategy/backtest"
 	"github.com/snehendu098/herdr/internal/strategy/spec"
 	"github.com/snehendu098/herdr/internal/strategy/strategies"
 )
 
-const (
-	PAPER_TIMEOUT = 30 * time.Second
-	MAX_NAME_LEN  = 100
-	DAY           = 24 * time.Hour
-)
+const MAX_NAME_LEN = 100
 
 type strategyInput struct {
 	Name   string          `json:"name,omitempty"`
@@ -25,16 +20,9 @@ type strategyInput struct {
 	Source string          `json:"source,omitempty"`
 }
 
-type paperStats struct {
-	Days           int     `json:"days"`
-	Trades         int     `json:"trades"`
-	MaxDrawdownPct float64 `json:"max_drawdown_pct"`
-	PnL            float64 `json:"pnl"`
-}
-
 type strategyView struct {
 	strategies.Record
-	Paper *paperStats `json:"paper"`
+	Paper paperStats `json:"paper"`
 }
 
 func (h *handler) parseStrategy(ctx context.Context, in strategyInput) (backtest.Strategy, []spec.FieldError, error) {
@@ -125,19 +113,6 @@ func (h *handler) getStrategy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, strategyView{Record: rec, Paper: h.paper(r.Context(), rec)})
-}
-
-// Paper stats replay the strategy's signals through the SimExecutor since it was created.
-func (h *handler) paper(ctx context.Context, rec strategies.Record) *paperStats {
-	ctx, cancel := context.WithTimeout(ctx, PAPER_TIMEOUT)
-	defer cancel()
-	stats := &paperStats{Days: int(time.Since(rec.CreatedAt) / DAY)}
-	rep, err := h.Engine.Run(ctx, rec.Strategy, rec.CreatedAt, time.Now())
-	if err != nil {
-		return stats
-	}
-	stats.Trades, stats.MaxDrawdownPct, stats.PnL = rep.Trades, rep.MaxDrawdownPct, rep.PnLPct
-	return stats
 }
 
 func (h *handler) stopStrategy(w http.ResponseWriter, r *http.Request) {

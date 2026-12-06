@@ -27,13 +27,15 @@ type handler struct {
 	Deps
 	strategies strategies.Store
 	monitors   monitor.Store
+	paperCache *paperCache
 }
 
 func Register(mux *http.ServeMux, d Deps) {
 	if d.Reload == nil {
 		d.Reload = func(context.Context) {}
 	}
-	h := &handler{Deps: d, strategies: strategies.Store{DB: d.DB}, monitors: monitor.Store{DB: d.DB}}
+	h := &handler{Deps: d, strategies: strategies.Store{DB: d.DB}, monitors: monitor.Store{DB: d.DB},
+		paperCache: &paperCache{stats: map[int64]paperStats{}}}
 	mux.HandleFunc("POST /strategies", h.createStrategy)
 	mux.HandleFunc("GET /strategies", h.listStrategies)
 	mux.HandleFunc("GET /strategies/{id}", h.getStrategy)

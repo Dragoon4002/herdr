@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,7 +44,9 @@ type testServer struct {
 	ctx context.Context
 }
 
-func newServer(t *testing.T) *testServer {
+func newServer(t *testing.T) *testServer { return newServerWith(t, history{}) }
+
+func newServerWith(t *testing.T, hist backtest.HistoryFetcher) *testServer {
 	t.Helper()
 	ctx := context.Background()
 	pool, err := db.Connect(ctx, dbtest.StartPostgres(t))
@@ -53,7 +57,7 @@ func newServer(t *testing.T) *testServer {
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	engine := backtest.Engine{History: history{}, InitialEquity: 1000}
+	engine := backtest.Engine{History: hist, InitialEquity: 1000}
 	mux := http.NewServeMux()
 	Register(mux, Deps{DB: pool, Catalog: catalog{}, Engine: engine,
 		Backtests: backtest.NewService(ctx, pool, engine), Scheduler: schedule.New(pool, nil)})
@@ -126,6 +130,49 @@ func TestStrategyLifecycle(t *testing.T) {
 	}
 	if code := s.call("GET", "/strategies/999", "", nil); code != 404 {
 		t.Fatalf("missing: %d", code)
+	}
+}
+
+type countingHistory struct {
+	calls atomic.Int32
+	err   error
+}
+
+func (c *countingHistory) History(ctx context.Context, asset, tf string, from, to time.Time) ([]eval.Candle, error) {
+	c.calls.Add(1)
+	if c.err != nil {
+		return nil, c.err
+	}
+	return history{}.History(ctx, asset, tf, from, to)
+}
+
+type paperView struct {
+	Paper struct {
+		Trades int
+		Error  string
+	}
+}
+
+func TestPaperStatsAreCached(t *testing.T) {
+	hist := &countingHistory{}
+	s := newServerWith(t, hist)
+	var created struct{ ID int64 }
+	s.call("POST", "/strategies", `{"name":"sma","kind":"spec","spec":`+specBody+`}`, &created)
+	var first, second paperView
+	s.call("GET", "/strategies/"+itoa(created.ID), "", &first)
+	s.call("GET", "/strategies/"+itoa(created.ID), "", &second)
+	if hist.calls.Load() != 1 || first.Paper.Trades == 0 || second.Paper.Trades != first.Paper.Trades {
+		t.Fatalf("calls %d first %+v second %+v", hist.calls.Load(), first, second)
+	}
+}
+
+func TestPaperStatsReportErrors(t *testing.T) {
+	s := newServerWith(t, &countingHistory{err: errors.New("market data down")})
+	var created struct{ ID int64 }
+	s.call("POST", "/strategies", `{"name":"sma","kind":"spec","spec":`+specBody+`}`, &created)
+	var got paperView
+	if s.call("GET", "/strategies/"+itoa(created.ID), "", &got); !strings.Contains(got.Paper.Error, "market data down") {
+		t.Fatalf("paper %+v", got.Paper)
 	}
 }
 
