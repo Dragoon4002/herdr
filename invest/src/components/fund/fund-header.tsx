@@ -3,7 +3,8 @@
 import { Bot, Pause } from "lucide-react";
 import { hashscan } from "@/config/chain";
 import { useAgentProfile, useDecisionFeed } from "@/hooks/queries";
-import { formatAmount, formatSharePrice, formatSignedPercent, formatUsdE8, shortAddress, sinceInception, usdFromE8 } from "@/lib/format";
+import { useLiveFund } from "@/hooks/use-hyperliquid-mids";
+import { formatAmount, formatSharePrice, formatSignedPercent, formatUsd, formatUsdE8, shortAddress, sinceInception, usdFromE8 } from "@/lib/format";
 import { parseUaid } from "@/lib/hcs";
 import type { Fund } from "@/lib/reads";
 import { cn } from "@/lib/utils";
@@ -53,10 +54,11 @@ export function PriceCard({ fund }: { fund: Fund }) {
 }
 
 export function KeyStats({ fund }: { fund: Fund }) {
+  const live = useLiveFund(fund);
   return (
     <section aria-label="Key figures" className="rounded-[32px] bg-primary/[0.06] p-6">
       <dl className="grid grid-cols-2 gap-6 md:grid-cols-4">
-        <Stat label="Net asset value" value={formatUsdE8(fund.navUsd, { compact: true })} note="valued at oracle prices" />
+        <Stat label="Net asset value" value={live.live ? formatUsd(live.navUsd) : formatUsdE8(fund.navUsd, { compact: true })} note={live.live ? "live prices" : "connecting…"} />
         <Stat label="Shares outstanding" value={formatAmount(fund.totalSupply, 18, 0)} />
         <Stat label="Queued redemptions" value={formatAmount(fund.pending.redeemShares, 18, 2)} note="shares" />
         <Stat label="Waiting to settle" value={fund.pending.investors.toString()} note="investors" />

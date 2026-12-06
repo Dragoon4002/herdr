@@ -1,13 +1,17 @@
+"use client";
+
 import type { Fund } from "@/lib/reads";
+import { useLiveFund } from "@/hooks/use-hyperliquid-mids";
 import { formatAmount, formatPercent, formatUsd } from "@/lib/format";
 import { AllocationBar, allocation, Panel, TokenLogo } from "@/components/fund-bits";
 import { EmptyNote } from "@/components/states";
 
 export function Holdings({ fund }: { fund: Fund }) {
-  const slices = allocation(fund.holdings);
-  const bySymbol = new Map(fund.holdings.map((h) => [h.symbol, h]));
+  const { holdings, live } = useLiveFund(fund);
+  const slices = allocation(holdings);
+  const bySymbol = new Map(holdings.map((h) => [h.symbol, h]));
   return (
-    <Panel title="Holdings" id="holdings" action={<span className="text-sm text-muted-foreground">Valued at oracle prices</span>}>
+    <Panel title="Holdings" id="holdings" action={<span className="text-sm text-muted-foreground">{live ? "Live prices" : "Connecting to live prices…"}</span>}>
       {slices.length === 0 ? (
         <EmptyNote title="Nothing held yet">The vault fills after the first settlement turns pending deposits into shares.</EmptyNote>
       ) : (

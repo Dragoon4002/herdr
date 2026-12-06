@@ -52,21 +52,6 @@ export function buildTimeline(messages: MirrorMessage[]): TimelineItem[] {
   return items;
 }
 
-export type LatestPrice = { price: number; ts: number; tx?: string };
-
-// Newest message wins per symbol; input is mirror order (newest first).
-export function latestPrices(messages: MirrorMessage[]): Record<string, LatestPrice> {
-  const out: Record<string, LatestPrice> = {};
-  for (const m of messages) {
-    const msg = decodeMessage(m.message);
-    if (msg?.t !== "px") continue;
-    for (const [symbol, px] of Object.entries(msg.px)) {
-      if (!(symbol in out)) out[symbol] = { price: Number(px), ts: msg.ts, tx: msg.tx };
-    }
-  }
-  return out;
-}
-
 export type Uaid = { raw: string; uid?: string; registry?: string; nativeId?: string; accountId?: string };
 
 export function parseUaid(raw: string): Uaid {

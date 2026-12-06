@@ -11,7 +11,6 @@ import { FundTitle, Identity, KeyStats, PriceCard } from "./fund-header";
 import { Holdings } from "./holdings";
 import { LiveMarks } from "./live-marks";
 import { DecisionFeed } from "./decision-feed";
-import { PriceLog } from "./price-log";
 import { Mandate } from "./mandate";
 import { InvestPanel } from "./invest-panel";
 
@@ -72,10 +71,7 @@ export function FundView() {
           <Holdings fund={fund} />
           <LiveMarks fund={fund} />
           <DecisionFeed topic={fund.decisionsTopic} />
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Mandate fund={fund} />
-            <PriceLog />
-          </div>
+          <Mandate fund={fund} />
           <Identity fund={fund} />
         </section>
         <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start" aria-label="Invest">
