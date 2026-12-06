@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3108",
-    "build": "next build",
+    "build": "cd ../docs && bun install --frozen-lockfile && bun run build && mkdir -p ../landing/public/docs && cp -r build/. ../landing/public/docs && cd ../landing && next build",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

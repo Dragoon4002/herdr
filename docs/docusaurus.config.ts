@@ -12,7 +12,7 @@ const config: Config = {
   },
 
   url: 'https://herdr.finance',
-  baseUrl: '/',
+  baseUrl: '/docs/',
 
   organizationName: 'snehendu098',
   projectName: 'herdr',
