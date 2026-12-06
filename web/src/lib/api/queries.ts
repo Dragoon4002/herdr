@@ -1,14 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { toFund, toFundSummaries, toHTokens, toSettle } from "./normalize";
 import { toDecision } from "@/lib/decision";
 import { toOrder } from "@/lib/orders";
 import { api, ApiError } from "./client";
 import type {
   CreateFundInput,
   Fund,
-  FundSummary,
-  HToken,
   TelegramState,
   ExecuteResult,
   AuthStatus,
@@ -355,7 +354,7 @@ export function useFund() {
   return useQuery({
     queryKey: keys.fund,
     queryFn: ({ signal }) =>
-      api<Fund>("executor", "/fund", { signal }).catch((err: unknown) => {
+      api<Record<string, unknown>>("executor", "/fund", { signal }).then(toFund).catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) return null;
         throw err;
       }),
@@ -364,15 +363,15 @@ export function useFund() {
 }
 
 export function useFunds() {
-  return useQuery({ queryKey: [...keys.fund, "list"], queryFn: ({ signal }) => api<FundSummary[]>("executor", "/funds", { signal }) });
+  return useQuery({ queryKey: [...keys.fund, "list"], queryFn: ({ signal }) => api<unknown>("executor", "/funds", { signal }).then(toFundSummaries) });
 }
 
 export function useHTokens() {
-  return useQuery({ queryKey: ["htokens"], queryFn: ({ signal }) => api<HToken[]>("marketdata", "/htokens", { signal }), refetchInterval: POLL_SLOW });
+  return useQuery({ queryKey: ["htokens"], queryFn: ({ signal }) => api<unknown>("marketdata", "/htokens", { signal }).then(toHTokens), refetchInterval: POLL_SLOW });
 }
 
-export const useCreateFund = () => useInvalidating((body: CreateFundInput) => api<Fund>("executor", "/fund", { body }), [keys.fund, keys.events]);
-export const useSettleFund = () => useInvalidating(() => api<{ tx: string }>("executor", "/fund/settle", { body: {} }), [keys.fund, keys.events]);
+export const useCreateFund = () => useInvalidating((body: CreateFundInput) => api<Record<string, unknown>>("executor", "/fund", { body }).then(toFund), [keys.fund, keys.events]);
+export const useSettleFund = () => useInvalidating(() => api<Record<string, unknown>>("executor", "/fund/settle", { body: {} }).then(toSettle), [keys.fund, keys.events]);
 export const useSetActiveFund = () => useInvalidating((vault: string) => api<unknown>("executor", "/fund/active", { body: { vault } }), [keys.fund]);
 
 export const useSaveNetworkSettings = () =>
