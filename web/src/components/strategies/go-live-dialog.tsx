@@ -49,20 +49,25 @@ export function GoLiveDialog({ trigger, stats = [] }: GoLiveDialogProps) {
   const [typed, setTyped] = useState("");
   const matches = typed === CONFIRM_PHRASE;
 
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    setTyped("");
+    goLive.reset();
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!matches) return;
     goLive.mutate(typed, {
       onSuccess: () => {
         toast.warning("Live trading is on. Real orders now go to Hedera mainnet.");
-        setOpen(false);
-        setTyped("");
+        toggle(false);
       },
     });
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={toggle}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit} className="space-y-5">
@@ -92,7 +97,7 @@ export function GoLiveDialog({ trigger, stats = [] }: GoLiveDialogProps) {
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => toggle(false)}>
               Stay in paper
             </Button>
             <Button type="submit" disabled={!matches || goLive.isPending} className="bg-bear text-[#2a0a0e] hover:bg-bear/90">

@@ -43,4 +43,14 @@ describe("Go live", () => {
     await user.click(confirm);
     await vi.waitFor(() => expect(db.mode.current).toBe("live"));
   });
+
+  it("asks for the phrase again after the dialog is closed", async () => {
+    const { user } = renderWithClient(<StrategiesView />);
+    await user.click((await screen.findAllByRole("button", { name: "Go live" }))[0]);
+    await user.type(screen.getByLabelText(/to confirm/), "GO LIVE");
+    await user.click(screen.getByRole("button", { name: "Stay in paper" }));
+    await user.click(screen.getAllByRole("button", { name: "Go live" })[0]);
+    expect(screen.getByLabelText(/to confirm/)).toHaveValue("");
+    expect(screen.getAllByRole("button", { name: "Go live" }).at(-1)).toBeDisabled();
+  });
 });
