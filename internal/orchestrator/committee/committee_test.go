@@ -57,3 +57,15 @@ func TestDebateRoundsDefault(t *testing.T) {
 		t.Fatalf("bull calls %d", deep.Count("Bull researcher"))
 	}
 }
+
+func TestDebateRoundsClampToOneThroughThree(t *testing.T) {
+	for asked, want := range map[int]int{50: MAX_DEBATE_ROUNDS, 1: 1} {
+		deep := llmtest.New("Hold")
+		if _, err := Run(t.Context(), Models{Quick: llmtest.New(""), Deep: deep}, asked, input(KindCrypto)); err != nil {
+			t.Fatal(err)
+		}
+		if got := deep.Count("Bull researcher"); got != want {
+			t.Fatalf("rounds %d ran %d bull turns, want %d", asked, got, want)
+		}
+	}
+}

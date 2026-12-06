@@ -18,6 +18,7 @@ const (
 	KindStock  = "stock"
 
 	DEFAULT_DEBATE_ROUNDS = 2
+	MAX_DEBATE_ROUNDS     = 3
 	APP_NAME              = "herdr-committee"
 	USER_ID               = "committee"
 
@@ -79,6 +80,7 @@ func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 	if rounds <= 0 {
 		rounds = DEFAULT_DEBATE_ROUNDS
 	}
+	rounds = min(rounds, MAX_DEBATE_ROUNDS)
 	root, err := build(m, rounds, in.Kind)
 	if err != nil {
 		return Result{}, fmt.Errorf("committee: build: %w", err)
