@@ -42,14 +42,14 @@ type hero struct {
 	deep     *llmtest.Model
 }
 
-// newHero wires the real paper executor behind MCP to the real pipeline; only market data, forecast and the LLM are scripted.
+// newHero wires the real paper executor (SaucerSwap path; h-token fills need the on-chain vault) behind MCP to the real pipeline; only market data, forecast and the LLM are scripted.
 func newHero(t *testing.T, verdict string) *hero {
 	t.Helper()
 	store, pool := setupDB(t)
 	if err := ledger.SeedPaper(t.Context(), pool, trade.USD("10000")); err != nil {
 		t.Fatal(err)
 	}
-	eng := &engine.Engine{DB: pool, Prices: heroPrices{"HBAR": "0.093"}, Now: time.Now}
+	eng := &engine.Engine{DB: pool, Prices: heroPrices{"SAUCE": "0.093"}, Now: time.Now}
 	core := execapi.Core{Engine: eng}
 	srv := httptest.NewServer(core.MCPHandler(HERO_MCP_TOKEN))
 	exec := svc.NewExecutorHTTP(srv.URL+"/mcp", HERO_MCP_TOKEN)
@@ -99,7 +99,7 @@ func (h *hero) filled(t *testing.T) []events.Event {
 
 func TestHeroPaperFlowCommitteeToFill(t *testing.T) {
 	h := newHero(t, "Buy")
-	wake := h.publish(t, events.MonitorFired, map[string]any{"asset": "HBAR", "monitor_id": 1})
+	wake := h.publish(t, events.MonitorFired, map[string]any{"asset": "SAUCE", "monitor_id": 1})
 	if err := h.waker.Handle(t.Context(), wake); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestHeroPaperFlowCommitteeToFill(t *testing.T) {
 		t.Fatalf("fills %+v", fills)
 	}
 	holdings, _ := ledger.Holdings(t.Context(), h.pool, trade.Paper)
-	if holdings["HBAR"].Units().Sign() <= 0 {
+	if holdings["SAUCE"].Units().Sign() <= 0 {
 		t.Fatalf("no paper HBAR position: %v", holdings)
 	}
 	runs := h.deep.Count("Portfolio manager")
@@ -134,7 +134,7 @@ func TestExhaustedBudgetFailsClosedWithoutTrading(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.pipeline.Committee = committeeRunner(llm.New(llmStore, llmStore, llm.EventNotifier(h.pool)), committee.DEFAULT_DEBATE_ROUNDS)
-	wake := h.publish(t, events.MonitorFired, map[string]any{"asset": "HBAR", "monitor_id": 1})
+	wake := h.publish(t, events.MonitorFired, map[string]any{"asset": "SAUCE", "monitor_id": 1})
 	if err := h.waker.Handle(t.Context(), wake); err != nil {
 		t.Fatal(err)
 	}

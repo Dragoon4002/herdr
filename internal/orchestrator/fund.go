@@ -39,9 +39,9 @@ func isHToken(asset string) bool {
 	return ok
 }
 
-// Stocks only have h-token feeds, so a bare ticker like NVDA would find no candles; crypto tickers keep their Binance feeds.
+// The fund only trades its own h-token pools, so a bare ticker (ETH, NVDA) runs on its h-token rather than falling back to SaucerSwap.
 func fundAsset(asset string) string {
-	if H_TOKEN_KINDS[HTOKEN_PREFIX+asset] == KindStock {
+	if isHToken(HTOKEN_PREFIX + asset) {
 		return HTOKEN_PREFIX + asset
 	}
 	return asset
