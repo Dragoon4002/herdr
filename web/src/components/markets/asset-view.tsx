@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { LiveCommittee } from "@/components/committee/live-committee";
 import { Panel } from "@/components/herd/panel";
+import { SMALL_TRADE_HINT } from "@/components/trade/risk-checks";
 import { EmptyBlock, ErrorBlock, QueryState } from "@/components/herd/query-state";
 import { AssetMark, SafeLink, VerdictPill } from "@/components/herd/signals";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -116,6 +117,7 @@ function MarketHours({ ticker }: { ticker: string }) {
               {p.market_open ? "US stock market open: tokenized stocks are trading" : MARKET_CLOSED_TEXT}
             </p>
             <p className="text-muted-foreground">The risk gate blocks {ticker} trades while the market is closed, in paper and live.</p>
+            <p className="text-muted-foreground">{SMALL_TRADE_HINT}</p>
           </div>
         )}
       </QueryState>
