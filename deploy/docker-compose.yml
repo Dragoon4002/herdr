@@ -9,9 +9,12 @@ x-go-service: &go-service
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
     keygen: { condition: service_completed_successfully }
-  volumes: [herdr-keys:/run/herdr:ro]
+  volumes: [herdr-keys:/run/herdr:ro, ../contracts/deployments:/deployments:ro]
 
 x-go-env: &go-env
+  HERDR_NETWORK: ${HERDR_NETWORK:-testnet}
+  HERDR_DEPLOYMENTS: /deployments/testnet.json
+  HEDERA_MIRROR_URL: ${HEDERA_MIRROR_URL:-https://testnet.mirrornode.hedera.com}
   DATABASE_URL: postgres://herdr:${POSTGRES_PASSWORD:-herdr}@postgres:5432/herdr?sslmode=disable
   REDIS_URL: redis://redis:6379/0
 
@@ -55,6 +58,7 @@ services:
       FORECAST_API_TOKEN: ${FORECAST_API_TOKEN:-}
       STRATEGY_URL: http://strategy:8083
       EXECUTOR_MCP_URL: http://executor:8085/mcp
+      EXECUTOR_URL: http://executor:8084
       DEBATE_ROUNDS: ${DEBATE_ROUNDS:-2}
       FORECAST_P_UP_THRESHOLD: ${FORECAST_P_UP_THRESHOLD:-0.70}
       EMBED_BASE_URL: ${EMBED_BASE_URL:-}
@@ -89,7 +93,7 @@ services:
       PYSANDBOX_IMAGE: herdr-pysandbox
       PYSANDBOX_TIMEOUT: 60s
     # Host docker socket lets strategy spawn sibling sandbox containers; this is root-equivalent on the host.
-    volumes: [herdr-keys:/run/herdr:ro, /var/run/docker.sock:/var/run/docker.sock]
+    volumes: [herdr-keys:/run/herdr:ro, ../contracts/deployments:/deployments:ro, /var/run/docker.sock:/var/run/docker.sock]
 
   # Build-only: `up --build` produces the herdr-pysandbox image, then the container exits immediately.
   pysandbox:
@@ -106,7 +110,7 @@ services:
       PORT: "8084"
       MCP_PORT: "8085"
       MARKET_DATA_URL: http://marketdata:8082
-      MIRROR_NODE_URL: ${MIRROR_NODE_URL:-https://mainnet.mirrornode.hedera.com}
+      MIRROR_NODE_URL: ${MIRROR_NODE_URL:-https://testnet.mirrornode.hedera.com}
       SODAX_BASE_URL: ${SODAX_BASE_URL:-https://api.sodax.com}
       EXECUTOR_MCP_TOKEN: ${EXECUTOR_MCP_TOKEN:-}
       PAPER_BALANCE_USD: ${PAPER_BALANCE_USD:-10000}
