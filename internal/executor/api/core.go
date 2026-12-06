@@ -11,13 +11,17 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/executor/wallet"
+	"github.com/snehendu098/herdr/internal/settings"
+	"github.com/snehendu098/herdr/internal/sodax"
 )
 
 // Core holds the operations shared by HTTP and MCP so both surfaces stay payload-identical.
 type Core struct {
-	Engine *engine.Engine
-	Wallet *wallet.Wallet
-	Live   *engine.Live
+	Engine    *engine.Engine
+	Wallet    *wallet.Wallet
+	Live      *engine.Live
+	Settings  *settings.Store
+	SodaxBase *sodax.Client
 }
 
 type LimitsView struct {

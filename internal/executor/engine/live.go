@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -32,20 +33,50 @@ var ErrNoAccount = errors.New("engine: wallet has no Hedera account yet (fund th
 type Live struct {
 	Wallet        *wallet.Wallet
 	Mirror        hedera.Mirror
-	EVM           hedera.Backend
-	Sodax         *sodaxapi.Client
+	SodaxBase     *sodaxapi.Client
 	DB            *pgxpool.Pool
 	Background    context.Context
 	SettleTimeout time.Duration
+	// Read per use so settings changes apply without restart.
+	RPCURL   func(context.Context) (string, error)
+	SODAXKey func(context.Context) (string, error)
 
 	mu       sync.Mutex
 	native   *hedera.Native
+	evm      *ethclient.Client
+	evmURL   string
 	settling sync.Map
 }
 
+func (l *Live) backend(ctx context.Context) (hedera.Backend, error) {
+	url, err := l.RPCURL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.evm != nil && url == l.evmURL {
+		return l.evm, nil
+	}
+	evm, err := hedera.Dial(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if l.evm != nil {
+		l.evm.Close()
+	}
+	l.evm, l.evmURL = evm, url
+	return evm, nil
+}
+
+func (l *Live) sodax(ctx context.Context) (*sodaxapi.Client, error) {
+	key, err := l.SODAXKey(ctx)
+	return &sodaxapi.Client{BaseURL: l.SodaxBase.BaseURL, APIKey: key, HTTP: l.SodaxBase.HTTP}, err
+}
+
 func (l *Live) Ready(ctx context.Context) error {
-	if l.EVM == nil {
-		return fmt.Errorf("%w: no JSON-RPC backend", ErrLiveUnavailable)
+	if _, err := l.backend(ctx); err != nil {
+		return fmt.Errorf("%w: %v", ErrLiveUnavailable, err)
 	}
 	if !l.Wallet.Unlocked() {
 		return fmt.Errorf("%w: %v", ErrLiveUnavailable, wallet.ErrLocked)
@@ -158,8 +189,11 @@ func (l *Live) Execute(ctx context.Context, order ledger.Order, slippageBps int6
 }
 
 func (l *Live) swapSaucer(ctx context.Context, order ledger.Order, reg tokens.Registry, slippageBps int64, pxOut string) error {
-	venue := saucerswapv2.New(l.EVM, l.Wallet, reg, l)
-	res, err := venue.Swap(ctx, order.AssetIn, order.AssetOut, order.Action().AmountIn().Units(), slippageBps)
+	evm, err := l.backend(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := saucerswapv2.New(evm, l.Wallet, reg, l).Swap(ctx, order.AssetIn, order.AssetOut, order.Action().AmountIn().Units(), slippageBps)
 	if err != nil {
 		return err
 	}
@@ -175,7 +209,10 @@ func (l *Live) swapSaucer(ctx context.Context, order ledger.Order, reg tokens.Re
 
 // SODAX settles asynchronously: submit now, poll in the background until solved, failed or timed out.
 func (l *Live) swapSodax(ctx context.Context, order ledger.Order, reg tokens.Registry, slippageBps int64, pxOut string) error {
-	venue := l.sodaxVenue(reg)
+	venue, err := l.sodaxVenue(ctx, reg)
+	if err != nil {
+		return err
+	}
 	pending, err := venue.Submit(ctx, order, slippageBps, pxOut)
 	if err != nil {
 		return err
@@ -184,9 +221,14 @@ func (l *Live) swapSodax(ctx context.Context, order ledger.Order, reg tokens.Reg
 	return nil
 }
 
-func (l *Live) sodaxVenue(reg tokens.Registry) *sodaxvenue.Venue {
-	return &sodaxvenue.Venue{API: l.Sodax, Backend: l.EVM, Signer: l.Wallet, Tokens: reg, Assoc: l, Chain: l, DB: l.DB,
-		SettleTimeout: l.SettleTimeout}
+func (l *Live) sodaxVenue(ctx context.Context, reg tokens.Registry) (*sodaxvenue.Venue, error) {
+	evm, err := l.backend(ctx)
+	if err != nil {
+		return nil, err
+	}
+	api, err := l.sodax(ctx)
+	return &sodaxvenue.Venue{API: api, Backend: evm, Signer: l.Wallet, Tokens: reg, Assoc: l, Chain: l, DB: l.DB,
+		SettleTimeout: l.SettleTimeout}, err
 }
 
 // One settle goroutine per intent row, whether started by a trade, a restart, or reconciliation.
@@ -207,12 +249,18 @@ func (l *Live) ResumeSettles(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	venue := l.sodaxVenue(reg)
-	pending, err := venue.Resumable(ctx)
+	pending, listErr := (&sodaxvenue.Venue{DB: l.DB}).Resumable(ctx)
+	if len(pending) == 0 {
+		return listErr
+	}
+	venue, err := l.sodaxVenue(ctx, reg)
+	if err != nil {
+		return err
+	}
 	for _, p := range pending {
 		l.settle(venue, p)
 	}
-	return err
+	return listErr
 }
 
 func (l *Live) Received(ctx context.Context, token tokens.Token, since time.Time) (*big.Int, error) {
@@ -228,5 +276,8 @@ func (l *Live) Close() {
 	defer l.mu.Unlock()
 	if l.native != nil {
 		_ = l.native.Close()
+	}
+	if l.evm != nil {
+		l.evm.Close()
 	}
 }

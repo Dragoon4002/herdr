@@ -419,3 +419,16 @@ func TestStockKindsDecideType(t *testing.T) {
 		t.Fatalf("type %s", got.Type)
 	}
 }
+
+func TestLiveSodaxNeedsKey(t *testing.T) {
+	e, pool := liveEngine(t, nil)
+	ctx := context.Background()
+	seedStocks(t, pool)
+	e.Prices = fixedPrices{"HBAR": "0.25", "NVDA": "180", "USDC": "1"}
+	e.SODAXKey = func(context.Context) (string, error) { return "", nil }
+	buy := trade.Action{Type: trade.StockSwap, Venue: trade.VenueSodax, AssetIn: "USDC", AssetOut: "NVDA",
+		Amount: "1000000", Decimals: 6, Stop: "170", Source: "committee", PUp: "0.8"}
+	if res, err := e.Propose(ctx, buy); err != nil || res.Risk.FailedCheck != riskgate.SODAXKeyMissing {
+		t.Fatalf("res %+v err %v", res.Risk, err)
+	}
+}

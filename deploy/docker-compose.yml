@@ -105,7 +105,6 @@ services:
       PORT: "8084"
       MCP_PORT: "8085"
       MARKET_DATA_URL: http://marketdata:8082
-      HASHIO_RPC_URL: ${HASHIO_RPC_URL:-https://mainnet.hashio.io/api}
       MIRROR_NODE_URL: ${MIRROR_NODE_URL:-https://mainnet.mirrornode.hedera.com}
       SODAX_BASE_URL: ${SODAX_BASE_URL:-https://api.sodax.com}
       EXECUTOR_MCP_TOKEN: ${EXECUTOR_MCP_TOKEN:-}

@@ -35,6 +35,8 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /wallet/generate", human(h.walletGenerate))
 	mux.HandleFunc("POST /wallet/unlock", human(h.walletUnlock))
 	mux.HandleFunc("GET /decisions/hcs", h.records)
+	mux.HandleFunc("GET /settings/network", human(h.network))
+	mux.HandleFunc("PUT /settings/network", human(h.setNetwork))
 }
 
 // Decode errors are reported without detail: wallet bodies carry secrets that must never be echoed.

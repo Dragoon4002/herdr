@@ -74,7 +74,7 @@ type Call struct {
 func Dial(ctx context.Context, rpcURL string) (*ethclient.Client, error) {
 	client, err := ethclient.DialContext(ctx, rpcURL)
 	if err != nil {
-		return nil, fmt.Errorf("hedera: dial %s: %w", rpcURL, err)
+		return nil, fmt.Errorf("hedera: dial rpc: %w", err) // the url may embed an api key
 	}
 	return client, nil
 }

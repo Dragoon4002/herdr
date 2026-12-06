@@ -22,6 +22,7 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/wallet"
 	"github.com/snehendu098/herdr/internal/hedera"
 	"github.com/snehendu098/herdr/internal/service"
+	"github.com/snehendu098/herdr/internal/settings"
 	"github.com/snehendu098/herdr/internal/sodax"
 )
 
@@ -31,11 +32,11 @@ const (
 	READ_HEADER_LIMIT = 10 * time.Second
 )
 
-type settings struct {
-	hashioURL, mirrorURL, sodaxURL, sodaxKey, marketURL string
-	mcpToken, mcpAddr, paperBalance                     string
-	priceVenues, oracleVenues                           []string
-	settleTimeout                                       time.Duration
+type envConfig struct {
+	mirrorURL, sodaxURL, marketURL  string
+	mcpToken, mcpAddr, paperBalance string
+	priceVenues, oracleVenues       []string
+	settleTimeout                   time.Duration
 }
 
 func main() {
@@ -45,12 +46,10 @@ func main() {
 	}
 }
 
-func load(env *config.Env) settings {
-	return settings{
-		hashioURL:     env.String("HASHIO_RPC_URL", hedera.DEFAULT_HASHIO_URL),
+func load(env *config.Env) envConfig {
+	return envConfig{
 		mirrorURL:     env.String("MIRROR_NODE_URL", hedera.DEFAULT_MIRROR_URL),
 		sodaxURL:      env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL),
-		sodaxKey:      env.FirstOf("SODAX_API_KEY", "SODAX_API"),
 		marketURL:     env.String("MARKET_DATA_URL", "http://marketdata:8082"),
 		mcpToken:      env.String("EXECUTOR_MCP_TOKEN", ""),
 		mcpAddr:       ":" + env.String("MCP_PORT", "8085"),
@@ -88,46 +87,48 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	return nil
 }
 
-func build(ctx context.Context, cfg settings, deps service.Deps) (api.Core, error) {
+func build(ctx context.Context, cfg envConfig, deps service.Deps) (api.Core, error) {
 	client := &http.Client{Timeout: HTTP_TIMEOUT}
-	evm, err := hedera.Dial(ctx, cfg.hashioURL)
-	if err != nil {
-		return api.Core{}, err
-	}
 	mirror := hedera.Mirror{BaseURL: cfg.mirrorURL, HTTP: client}
 	w := wallet.New(deps.DB, mirror)
-	live := &engine.Live{Wallet: w, Mirror: mirror, EVM: evm,
-		Sodax: &sodax.Client{BaseURL: cfg.sodaxURL, APIKey: cfg.sodaxKey, HTTP: client}, DB: deps.DB,
-		Background: ctx, SettleTimeout: cfg.settleTimeout}
+	sodaxBase := &sodax.Client{BaseURL: cfg.sodaxURL, HTTP: client}
+	sodaxKey := valueOf(deps.Settings.SODAXKey)
+	live := &engine.Live{Wallet: w, Mirror: mirror, SodaxBase: sodaxBase, DB: deps.DB,
+		Background: ctx, SettleTimeout: cfg.settleTimeout, RPCURL: valueOf(deps.Settings.HederaRPC), SODAXKey: sodaxKey}
 	eng := &engine.Engine{DB: deps.DB, Prices: engine.RedisPrices{Client: deps.Redis, Now: time.Now},
 		Quotes: engine.MarketQuoter{BaseURL: cfg.marketURL, HTTP: client}, Live: live,
 		Audit: &audit.Log{DB: deps.DB, Publisher: live.AuditPublisher},
-		Cfg:   engine.Config{PriceVenues: cfg.priceVenues, OracleVenues: cfg.oracleVenues}, Now: time.Now}
-	return api.Core{Engine: eng, Wallet: w, Live: live}, nil
+		Cfg:   engine.Config{PriceVenues: cfg.priceVenues, OracleVenues: cfg.oracleVenues}, Now: time.Now, SODAXKey: sodaxKey}
+	return api.Core{Engine: eng, Wallet: w, Live: live, Settings: deps.Settings, SodaxBase: sodaxBase}, nil
 }
 
-func startBackground(ctx context.Context, cfg settings, deps service.Deps, core api.Core) {
+func valueOf(read func(context.Context) (settings.Value, error)) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		v, err := read(ctx)
+		return v.Value, err
+	}
+}
+
+func startBackground(ctx context.Context, cfg envConfig, deps service.Deps, core api.Core) {
 	if cfg.mcpToken == "" {
 		slog.Warn("executor: EXECUTOR_MCP_TOKEN unset; mcp server disabled")
 	} else {
 		go serveMCP(ctx, cfg.mcpAddr, core.MCPHandler(cfg.mcpToken))
 	}
 	go approvals.RunExpiry(ctx, deps.DB)
-	go func() {
-		if err := core.Live.ResumeSettles(ctx); err != nil {
-			slog.Warn("executor: resume sodax settles", "err", err)
-		}
-	}()
-	go func() {
-		if err := (paper.Matcher{DB: deps.DB}).Run(ctx, deps.Redis); err != nil && ctx.Err() == nil {
-			slog.Error("executor: paper matcher stopped", "err", err)
-		}
-	}()
-	go sweepStale(ctx, core, cfg.priceVenues)
-	go func() {
-		<-ctx.Done()
-		core.Live.Close()
-	}()
+	go runLoops(ctx, deps, core, cfg.priceVenues)
+}
+
+func runLoops(ctx context.Context, deps service.Deps, core api.Core, priceVenues []string) {
+	defer core.Live.Close()
+	if err := core.Live.ResumeSettles(ctx); err != nil {
+		slog.Warn("executor: resume sodax settles", "err", err)
+	}
+	go sweepStale(ctx, core, priceVenues)
+	if err := (paper.Matcher{DB: deps.DB}).Run(ctx, deps.Redis); err != nil && ctx.Err() == nil {
+		slog.Error("executor: paper matcher stopped", "err", err)
+	}
+	<-ctx.Done()
 }
 
 // The gateway does not route the MCP port; the bearer token guards it within the compose network.

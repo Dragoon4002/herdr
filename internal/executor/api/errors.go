@@ -46,6 +46,9 @@ var errorTable = []struct {
 	{wallet.ErrInvalidKey, apiError{http.StatusBadRequest, "invalid_key"}},
 	{errBadRequest, apiError{http.StatusBadRequest, "bad_request"}},
 	{errHumanOnly, apiError{http.StatusForbidden, "human_only"}},
+	{errRPCInvalid, apiError{http.StatusUnprocessableEntity, "rpc_invalid"}},
+	{errWrongChain, apiError{http.StatusUnprocessableEntity, "rpc_wrong_chain"}},
+	{errSODAXInvalid, apiError{http.StatusUnprocessableEntity, "sodax_key_invalid"}},
 	{errForbidden, apiError{http.StatusForbidden, "forbidden"}},
 	{errUnauthorized, apiError{http.StatusUnauthorized, "unauthorized"}},
 }

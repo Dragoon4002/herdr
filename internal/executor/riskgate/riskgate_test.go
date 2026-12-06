@@ -83,6 +83,7 @@ func TestEachCheckFails(t *testing.T) {
 			in.Recent = []Decision{{Asset: "HBAR", Side: trade.Buy, At: now.Add(-10 * time.Minute)}}
 		}, Cooldown},
 		{"pair unsupported", func(in *Input) { in.PairSupported = false }, PairUnsupported},
+		{"sodax key missing", func(in *Input) { in.SODAXKeyMissing = true }, SODAXKeyMissing},
 		{"stale out", func(in *Input) { in.Prices["HBAR"] = Price{Px: in.Prices["HBAR"].Px, Stale: true} }, StalePrice},
 		{"missing price", func(in *Input) { delete(in.Prices, "HBAR") }, StalePrice},
 		{"live needs quote", func(in *Input) { in.Mode = trade.Live }, QuoteUnavailable},

@@ -67,9 +67,25 @@ func (e *Engine) snapshot(ctx context.Context, a trade.Action, approved bool) (s
 	snap.input.Prices = map[string]riskgate.Price{a.AssetIn: snap.prices.get(a.AssetIn), a.AssetOut: snap.prices.get(a.AssetOut)}
 	snap.input.Oracle = e.oracle(ctx, a.TradedAsset())
 	snap.input.QuoteOut = e.quote(ctx, a)
-	snap.input.PairSupported, err = e.pairSupported(ctx, a, snap.mode)
 	snap.input.Now = e.Now()
-	return snap, err
+	return snap, e.venueState(ctx, a, &snap)
+}
+
+func (e *Engine) venueState(ctx context.Context, a trade.Action, snap *snapshot) error {
+	var err error
+	if snap.input.PairSupported, err = e.pairSupported(ctx, a, snap.mode); err != nil {
+		return err
+	}
+	snap.input.SODAXKeyMissing, err = e.sodaxKeyMissing(ctx, a, snap.mode)
+	return err
+}
+
+func (e *Engine) sodaxKeyMissing(ctx context.Context, a trade.Action, mode trade.Mode) (bool, error) {
+	if mode != trade.Live || a.Venue != trade.VenueSodax || e.SODAXKey == nil {
+		return false, nil
+	}
+	key, err := e.SODAXKey(ctx)
+	return key == "", err
 }
 
 func (e *Engine) loadPolicy(ctx context.Context, snap *snapshot) error {

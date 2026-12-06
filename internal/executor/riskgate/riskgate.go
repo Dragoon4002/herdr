@@ -18,6 +18,7 @@ const (
 	DrawdownKill        Code = "drawdown_kill"
 	Cooldown            Code = "cooldown"
 	PairUnsupported     Code = "pair_unsupported"
+	SODAXKeyMissing     Code = "sodax_key_missing"
 	StalePrice          Code = "stale_price"
 	QuoteUnavailable    Code = "quote_unavailable"
 	InsufficientBalance Code = "insufficient_balance"
@@ -52,18 +53,19 @@ type Decision struct {
 }
 
 type Input struct {
-	Action        trade.Action
-	Limits        policy.Limits
-	Mode          trade.Mode
-	Paused        bool
-	PairSupported bool
-	Prices        map[string]Price
-	Oracle        map[string]*big.Rat
-	QuoteOut      *money.Amount
-	Portfolio     Portfolio
-	Recent        []Decision
-	Now           time.Time
-	Approved      bool
+	Action          trade.Action
+	Limits          policy.Limits
+	Mode            trade.Mode
+	Paused          bool
+	PairSupported   bool
+	SODAXKeyMissing bool
+	Prices          map[string]Price
+	Oracle          map[string]*big.Rat
+	QuoteOut        *money.Amount
+	Portfolio       Portfolio
+	Recent          []Decision
+	Now             time.Time
+	Approved        bool
 }
 
 type Check struct {
@@ -99,6 +101,7 @@ var checks = []rule{
 	{DrawdownKill, checkDrawdown},
 	{Cooldown, checkCooldown},
 	{PairUnsupported, checkPair},
+	{SODAXKeyMissing, checkSODAXKey},
 	{StalePrice, checkFreshness},
 	{QuoteUnavailable, checkQuote},
 	{InsufficientBalance, checkBalance},

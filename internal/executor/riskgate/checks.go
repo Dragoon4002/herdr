@@ -52,6 +52,13 @@ func checkPair(e *eval) string {
 	return ""
 }
 
+func checkSODAXKey(e *eval) string {
+	if e.SODAXKeyMissing {
+		return fail("no SODAX api key configured; add one in settings")
+	}
+	return ""
+}
+
 func checkFreshness(e *eval) string {
 	for _, asset := range []string{e.Action.AssetIn, e.Action.AssetOut} {
 		if _, ok := e.price(asset); !ok {

@@ -53,6 +53,8 @@ type Engine struct {
 	Audit  *audit.Log
 	Cfg    Config
 	Now    func() time.Time
+	// Read per proposal so a key saved in settings applies without restart; nil means always set.
+	SODAXKey func(context.Context) (string, error)
 	// Proposals are serialised so two concurrent trades cannot both pass the daily cap or balance check.
 	mu sync.Mutex
 }
