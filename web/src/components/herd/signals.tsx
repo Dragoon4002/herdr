@@ -66,7 +66,7 @@ export function ModeBadge({ mode, className }: { mode: Mode | undefined; classNa
         live ? "bg-bear text-[#2a0a0e]" : "border border-dashed border-brass text-brass",
         className,
       )}
-      title={live ? "Live: real orders on Hedera mainnet" : "Paper: simulated fills on live prices"}
+      title={live ? "Live: real orders on Hedera testnet" : "Paper: simulated fills on live prices"}
     >
       <span aria-hidden className={cn("size-1.5 rounded-full", live ? "animate-pulse bg-[#2a0a0e]" : "bg-brass")} />
       {mode ? (live ? "Live" : "Paper") : "…"}
@@ -85,6 +85,8 @@ export function SafeLink({ href, children, className }: { href: string | null | 
   );
 }
 
+export const HASHSCAN = "https://hashscan.io/testnet";
+
 export function HashScanLink({ href, label = "HashScan" }: { href: string; label?: string }) {
   return (
     <SafeLink href={href} className="inline-flex items-center gap-1 rounded-md text-sm font-medium text-sky underline-offset-4 hover:underline">
@@ -100,6 +102,7 @@ const KIND_RING: Record<string, string> = {
   stable: "ring-muted-foreground text-muted-foreground",
   native: "ring-brass/70 text-brass",
   crypto: "ring-bull/50 text-bull",
+  index: "ring-[#b39ddb]/60 text-[#b39ddb]",
 };
 
 export function AssetMark({ symbol, kind = "crypto", size = "md" }: { symbol: string; kind?: string; size?: "sm" | "md" | "lg" }) {

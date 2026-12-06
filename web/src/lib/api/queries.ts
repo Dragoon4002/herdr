@@ -3,8 +3,12 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toDecision } from "@/lib/decision";
 import { toOrder } from "@/lib/orders";
-import { api } from "./client";
+import { api, ApiError } from "./client";
 import type {
+  CreateFundInput,
+  Fund,
+  FundSummary,
+  HToken,
   TelegramState,
   ExecuteResult,
   AuthStatus,
@@ -68,6 +72,7 @@ export const keys = {
   agentTokens: ["agent-tokens"] as const,
   network: ["network-settings"] as const,
   telegram: ["telegram"] as const,
+  fund: ["fund"] as const,
 };
 
 export function useTokens(kind?: TokenKind) {
@@ -344,6 +349,31 @@ export const useExecuteDecision = () =>
 export function useNetworkSettings() {
   return useQuery({ queryKey: keys.network, queryFn: ({ signal }) => api<NetworkSettings>("executor", "/settings/network", { signal }) });
 }
+
+// A manager with no fund yet gets 404 from /fund; the page shows the create wizard instead of an error.
+export function useFund() {
+  return useQuery({
+    queryKey: keys.fund,
+    queryFn: ({ signal }) =>
+      api<Fund>("executor", "/fund", { signal }).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }),
+    refetchInterval: POLL_SLOW,
+  });
+}
+
+export function useFunds() {
+  return useQuery({ queryKey: [...keys.fund, "list"], queryFn: ({ signal }) => api<FundSummary[]>("executor", "/funds", { signal }) });
+}
+
+export function useHTokens() {
+  return useQuery({ queryKey: ["htokens"], queryFn: ({ signal }) => api<HToken[]>("marketdata", "/htokens", { signal }), refetchInterval: POLL_SLOW });
+}
+
+export const useCreateFund = () => useInvalidating((body: CreateFundInput) => api<Fund>("executor", "/fund", { body }), [keys.fund, keys.events]);
+export const useSettleFund = () => useInvalidating(() => api<{ tx: string }>("executor", "/fund/settle", { body: {} }), [keys.fund, keys.events]);
+export const useSetActiveFund = () => useInvalidating((vault: string) => api<unknown>("executor", "/fund/active", { body: { vault } }), [keys.fund]);
 
 export const useSaveNetworkSettings = () =>
   useInvalidating((body: NetworkSettingsUpdate) => api<NetworkSettings>("executor", "/settings/network", { method: "PUT", body }), [keys.network]);

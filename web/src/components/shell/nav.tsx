@@ -5,6 +5,7 @@ import {
   CandlestickChart,
   Gauge,
   Inbox,
+  Landmark,
   MessagesSquare,
   Scale,
   Settings,
@@ -25,6 +26,7 @@ interface NavItem {
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Advisor", icon: MessagesSquare },
+  { href: "/fund", label: "Fund", icon: Landmark },
   { href: "/portfolio", label: "Portfolio", icon: Wallet },
   { href: "/markets", label: "Markets", icon: CandlestickChart },
   { href: "/decisions", label: "Decisions", icon: Scale },

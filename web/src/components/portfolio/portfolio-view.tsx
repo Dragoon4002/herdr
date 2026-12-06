@@ -13,7 +13,7 @@ import type { Portfolio } from "@/lib/api/types";
 import { formatPct, formatPrice, formatQty, formatUsd, fromUnits } from "@/lib/format";
 import { SERIES_COLORS } from "@/lib/palette";
 
-interface Holding {
+export interface Holding {
   asset: string;
   value: number;
 }
@@ -24,7 +24,7 @@ function holdings(p: Portfolio, prices: Record<string, number>): Holding[] {
   return [...positions, ...cash].filter((h) => h.value > 0).toSorted((a, b) => b.value - a.value);
 }
 
-function Allocation({ data }: { data: Holding[] }) {
+export function Allocation({ data }: { data: Holding[] }) {
   const total = data.reduce((s, h) => s + h.value, 0);
   return (
     <div className="grid items-center gap-4 sm:grid-cols-[180px_1fr]">

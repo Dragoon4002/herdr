@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useLiveEvents } from "@/hooks/use-live-events";
 import { useMode } from "@/lib/api/queries";
+import { cn } from "@/lib/utils";
 import { EventFeed } from "./event-feed";
 import { KillSwitch } from "./kill-switch";
 import { Logo, NavList } from "./nav";
@@ -33,11 +34,25 @@ function MobileNav() {
         <SheetTitle className="mb-4">
           <Logo />
         </SheetTitle>
+        <NetworkBadge className="mb-4 inline-flex self-start" />
         <nav aria-label="Main">
           <NavList onNavigate={() => setOpen(false)} />
         </nav>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function NetworkBadge({ className }: { className?: string }) {
+  return (
+    <span
+      data-testid="network-badge"
+      title="Hedera testnet with a simulated market: prices follow Hyperliquid, fills are minted by the Herdr venue"
+      className={cn("h-7 items-center gap-1.5 rounded-full bg-sky/10 px-2.5 text-xs whitespace-nowrap text-sky", className)}
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-sky" />
+      Hedera testnet · simulated market
+    </span>
   );
 }
 
@@ -85,6 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Logo className="[&>span]:text-lg" />
             </Link>
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
+              <NetworkBadge className="hidden md:inline-flex" />
               <ModeBadge mode={mode.data?.current} />
               <EventFeed unread={live.unread} status={live.status} onOpen={live.markRead} />
               <KillSwitch />

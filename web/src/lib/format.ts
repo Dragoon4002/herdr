@@ -64,6 +64,9 @@ export function timeAgo(iso: string, now = Date.now()): string {
   return relative.format(Math.round(seconds / size), unit);
 }
 
+// h-tokens mirror an underlying market: hNVDA → NVDA.
+export const bareSymbol = (symbol: string) => symbol.replace(/^h(?=[A-Z])/, "");
+
 export function shortId(id: string, keep = 6): string {
   return id.length <= keep * 2 + 1 ? id : `${id.slice(0, keep)}…${id.slice(-4)}`;
 }

@@ -83,7 +83,7 @@ function OrderRow({ order }: { order: Order }) {
       {isIntent ? <IntentStepper status={order.status} /> : <span className={cn("text-sm font-medium capitalize", STATUS_STYLE[order.status])}>{order.status.replace("_", " ")}</span>}
       <ModeBadge mode={order.mode} className="h-6" />
       <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
-        {order.tx_id && order.mode === "live" && <HashScanLink href={`https://hashscan.io/mainnet/transaction/${encodeURIComponent(order.tx_id)}`} label="Transaction" />}
+        {order.tx_id && order.mode === "live" && <HashScanLink href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(order.tx_id)}`} label="Transaction" />}
         {cancellable && (
           <Button
             variant="outline"

@@ -504,3 +504,55 @@ export interface TelegramState {
   configured: boolean;
   chat_id: string | null;
 }
+
+export type HTokenKind = "stable" | "crypto" | "stock" | "index";
+
+export interface HToken {
+  symbol: string;
+  address: string;
+  decimals: number;
+  kind: HTokenKind;
+  source: string;
+  price: string | number;
+  stale: boolean;
+}
+
+export interface FundHolding {
+  symbol: string;
+  address: string;
+  balance: string | number;
+  valueUsd: string | number;
+  weight: number;
+}
+
+export interface Fund {
+  vault: string;
+  name: string;
+  symbol: string;
+  manager: string;
+  executor: string;
+  uaid: string;
+  decisionsTopic: string;
+  navUsd: string | number;
+  sharePriceUsd: string | number;
+  paused: boolean;
+  holdings: FundHolding[];
+  pending: { depositUsdc: string | number; redeemShares: string | number; investors: number };
+  lastSettle: { ts: string | number; tx: string } | null;
+  hashscan: string;
+}
+
+export interface FundSummary {
+  vault: string;
+  name: string;
+  symbol: string;
+  navUsd: string | number;
+}
+
+export interface CreateFundInput {
+  name: string;
+  symbol: string;
+  allowedAssets?: string[];
+  tvlCap?: string;
+  maxTradeBps?: number;
+}
