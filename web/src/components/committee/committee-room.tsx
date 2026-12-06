@@ -1,21 +1,23 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AssetMark } from "@/components/herd/signals";
 import { useNow } from "@/hooks/use-now";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { useDecision, useEventLog, useHTokens, useRunCommittee } from "@/lib/api/queries";
-import type { HToken } from "@/lib/api/types";
-import { isActive, latestRun, settle, stepLabel, type CommitteeRun, type CommitteeStep } from "@/lib/committee";
+import { useDecision, useDecisions, useEventLog, useHTokens, useRunCommittee } from "@/lib/api/queries";
+import type { DecisionSummary, HToken } from "@/lib/api/types";
+import { committeeRuns, isActive, runFor, settle } from "@/lib/committee";
+import { messagesOf, transcriptOf } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
-import { AgentAvatar } from "./agent-avatar";
+import { AgentChat } from "./agent-chat";
 import { DecisionOutcome } from "./live-committee";
 
 const CASH = "hUSDC";
+const SESSION_LIMIT = 20;
 const tradeKind = (t: HToken) => (t.kind === "crypto" ? "crypto" : "stock");
+const timeOf = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 function TokenPicker({ tokens, selected, onToggle }: { tokens: HToken[]; selected: string[]; onToggle: (s: string) => void }) {
   return (
@@ -43,86 +45,10 @@ function TokenPicker({ tokens, selected, onToggle }: { tokens: HToken[]; selecte
   );
 }
 
-function Typing() {
-  return (
-    <span aria-label="Thinking" className="inline-flex gap-1 py-1">
-      {[0, 1, 2].map((i) => (
-        <motion.span key={i} className="size-1.5 rounded-full bg-muted-foreground" animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }} />
-      ))}
-    </span>
-  );
-}
-
-// Bear speaks from the right so the debate reads as two sides of a table.
-function Message({ step }: { step: CommitteeStep }) {
-  const right = step.agent === "bear";
-  return (
-    <motion.li initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={cn("flex items-start gap-3", right && "flex-row-reverse")}>
-      <AgentAvatar agent={step.agent} />
-      <div className={cn("max-w-[75%] min-w-0", right && "text-right")}>
-        <p className="text-xs text-muted-foreground">{stepLabel(step)}</p>
-        <div className={cn("mt-1 rounded-2xl bg-card px-4 py-2.5 text-[0.95rem] leading-relaxed", right ? "rounded-tr-sm" : "rounded-tl-sm", step.agent === "pm" && "ring-1 ring-brass/40")}>
-          {step.status === "done" ? step.summary || "Done." : <Typing />}
-        </div>
-      </div>
-    </motion.li>
-  );
-}
-
-function Conversation({ run }: { run: CommitteeRun }) {
-  return (
-    <div className="space-y-6">
-      <ol className="space-y-5">
-        <AnimatePresence initial={false}>
-          {run.steps.map((s) => (
-            <Message key={s.key} step={s} />
-          ))}
-        </AnimatePresence>
-      </ol>
-      {run.state === "failed" && <p className="text-sm text-bear">The committee stopped: {run.error}</p>}
-      {run.state === "done" && <DecisionOutcome decisionId={run.decisionId} />}
-    </div>
-  );
-}
-
-function useRoomRun(asset: string) {
-  const events = useEventLog();
-  const latest = latestRun(events.data ?? [], asset);
-  const decision = useDecision(latest ? String(latest.decisionId) : "");
-  return latest && settle(latest, decision.data);
-}
-
-function RoomTab({ asset, active, onSelect }: { asset: string; active: boolean; onSelect: () => void }) {
-  const run = useRoomRun(asset);
-  const now = useNow(5_000);
-  const busy = !!run && isActive(run, now);
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onSelect}
-      className={cn("inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm transition-colors", active ? "bg-raised text-foreground" : "text-muted-foreground hover:text-foreground")}
-    >
-      {asset}
-      {busy ? <Loader2 aria-label="Running" className="size-3.5 animate-spin text-brass" /> : run?.verdict && <span className="text-xs text-muted-foreground">{run.verdict.split(",")[0]}</span>}
-    </button>
-  );
-}
-
-function Room({ asset }: { asset: string }) {
-  const run = useRoomRun(asset);
-  if (!run) return <p className="py-10 text-center text-muted-foreground">Waiting for the committee to sit down on {asset}…</p>;
-  return <Conversation run={run} />;
-}
-
-export function CommitteeRoom() {
+function Convene({ onConvened }: { onConvened: (assets: string[]) => void }) {
   const tokens = (useHTokens().data ?? []).filter((t) => t.symbol !== CASH);
   const trigger = useRunCommittee();
   const [selected, setSelected] = useState<string[]>([]);
-  const [rooms, setRooms] = useState<string[]>([]);
-  const [current, setCurrent] = useState<string>();
-
   const toggle = (s: string) => setSelected((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
   const convene = () => {
     for (const t of tokens.filter((x) => selected.includes(x.symbol))) {
@@ -131,41 +57,98 @@ export function CommitteeRoom() {
         { onError: (err) => !(err instanceof ApiError && err.code === "asset_running") && toast.error(`${t.symbol}: ${errorMessage(err)}`) },
       );
     }
-    setRooms((prev) => [...new Set([...selected, ...prev])]);
-    setCurrent(selected[0]);
+    onConvened(selected);
     setSelected([]);
+  };
+  return (
+    <section className="space-y-4 rounded-3xl border bg-card/50 p-5">
+      <TokenPicker tokens={tokens} selected={selected} onToggle={toggle} />
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{selected.length ? `${selected.length} selected` : "Select one or more tokens"}</p>
+        <button type="button" disabled={!selected.length} onClick={convene} className="h-9 rounded-full bg-foreground px-4 text-sm text-background transition-opacity disabled:opacity-30">
+          Convene committee
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function SessionList({ sessions, current, running, onSelect }: { sessions: DecisionSummary[]; current?: number; running: Set<number>; onSelect: (id: number) => void }) {
+  if (!sessions.length) return <p className="text-sm text-muted-foreground">No sessions yet.</p>;
+  return (
+    <ul aria-label="Committee sessions" className="space-y-0.5">
+      {sessions.map((s) => (
+        <li key={s.id}>
+          <button
+            type="button"
+            aria-current={s.id === current ? "true" : undefined}
+            onClick={() => onSelect(s.id)}
+            className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors", s.id === current ? "bg-raised" : "hover:bg-white/[0.04]")}
+          >
+            <AssetMark symbol={s.asset} size="sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">{s.asset}</span>
+              <span className="block text-xs text-muted-foreground">{timeOf(s.created_at)}</span>
+            </span>
+            {running.has(s.id) ? <Loader2 aria-label="Running" className="size-3.5 animate-spin text-brass" /> : <span className="text-xs text-muted-foreground">{s.verdict}</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Conversation({ id }: { id: number }) {
+  const events = useEventLog();
+  const decision = useDecision(String(id));
+  const live = runFor(events.data ?? [], id);
+  const run = live && settle(live, decision.data);
+  const done = decision.data && decision.data.state !== "running";
+  if (done && decision.data) {
+    return (
+      <div className="space-y-8">
+        <AgentChat messages={transcriptOf(decision.data)} />
+        {decision.data.state === "failed" ? <p className="text-sm text-bear">The committee stopped before a verdict.</p> : <DecisionOutcome decisionId={id} />}
+      </div>
+    );
+  }
+  if (!run?.steps.length) return <p className="py-10 text-center text-muted-foreground">The committee is sitting down…</p>;
+  return <AgentChat messages={messagesOf(run)} live />;
+}
+
+export function CommitteeRoom() {
+  const events = useEventLog();
+  const sessions = (useDecisions().data ?? []).slice(0, SESSION_LIMIT);
+  const now = useNow(5_000);
+  const [picked, setPicked] = useState<number>();
+  const [waitingFor, setWaitingFor] = useState<{ asset: string; after: number }>();
+
+  const runs = committeeRuns(events.data ?? []);
+  const running = new Set(runs.filter((r) => isActive(r, now)).map((r) => r.decisionId));
+  const started = waitingFor && runs.find((r) => r.asset === waitingFor.asset && r.decisionId > waitingFor.after);
+  const current = picked ?? started?.decisionId ?? (waitingFor ? undefined : sessions[0]?.id);
+
+  const onConvened = (assets: string[]) => {
+    setPicked(undefined);
+    setWaitingFor({ asset: assets[0], after: Math.max(0, ...runs.map((r) => r.decisionId), ...sessions.map((s) => s.id)) });
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-10 py-8">
+    <div className="mx-auto max-w-6xl space-y-8 py-8">
       <header className="space-y-2">
         <h1 className="text-3xl font-light tracking-tight">Committee</h1>
         <p className="max-w-[60ch] text-muted-foreground">Pick tokens. Analysts, a bull and a bear, three risk voices and a portfolio manager debate each one in parallel.</p>
       </header>
-      <section className="space-y-4 rounded-3xl border bg-card/50 p-5">
-        <TokenPicker tokens={tokens} selected={selected} onToggle={toggle} />
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">{selected.length ? `${selected.length} selected` : "Select one or more tokens"}</p>
-          <button
-            type="button"
-            disabled={!selected.length}
-            onClick={convene}
-            className="h-9 rounded-full bg-foreground px-4 text-sm text-background transition-opacity disabled:opacity-30"
-          >
-            Convene committee
-          </button>
-        </div>
-      </section>
-      {rooms.length > 0 && (
-        <section className="space-y-6">
-          <div role="tablist" aria-label="Committee rooms" className="flex flex-wrap gap-1">
-            {rooms.map((a) => (
-              <RoomTab key={a} asset={a} active={a === current} onSelect={() => setCurrent(a)} />
-            ))}
-          </div>
-          {current && <Room key={current} asset={current} />}
+      <Convene onConvened={onConvened} />
+      <div className="grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <aside className="lg:sticky lg:top-20 lg:self-start">
+          <h2 className="mb-2 px-2.5 text-sm text-muted-foreground">Sessions</h2>
+          <SessionList sessions={sessions} current={current} running={running} onSelect={setPicked} />
+        </aside>
+        <section aria-live="polite" className="min-w-0">
+          {current ? <Conversation key={current} id={current} /> : <p className="py-10 text-center text-muted-foreground">The committee is sitting down…</p>}
         </section>
-      )}
+      </div>
     </div>
   );
 }

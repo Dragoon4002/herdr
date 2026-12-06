@@ -27,7 +27,7 @@ describe("DecisionDetail", () => {
   it("shows the debate, risk result and HashScan proof", async () => {
     renderWithClient(<DecisionDetail id="42" />);
     expect(await screen.findByRole("heading", { name: /Decision #42: NVDA/ })).toBeInTheDocument();
-    expect(screen.getByText("Bull and bear debate")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Committee conversation" })).toHaveTextContent(/Bull, round 1/);
     expect(screen.getByText("Passed every check")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /verify on hashscan/i })).toHaveAttribute("href", expect.stringContaining("hashscan.io/testnet/topic/"));
   });

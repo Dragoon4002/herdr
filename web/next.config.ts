@@ -8,6 +8,8 @@ const BACKEND_URL = process.env.HERDR_BACKEND_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   output: IS_DEV ? undefined : "export",
+  // gzip in the dev proxy buffers SSE, so live events and ticks never reach the page.
+  compress: false,
   ...(IS_DEV && !MOCKS_ENABLED && { rewrites: async () => [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }] }),
   images: { unoptimized: true },
   agentRules: false,

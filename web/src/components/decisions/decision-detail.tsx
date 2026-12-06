@@ -3,7 +3,7 @@
 import { ArrowLeft, ShieldCheck, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { VerdictCard } from "@/components/chat/verdict-card";
-import { CommitteeTimeline } from "@/components/committee/committee-timeline";
+import { AgentChat } from "@/components/committee/agent-chat";
 import { DecisionOutcome } from "@/components/committee/live-committee";
 import { Panel } from "@/components/herd/panel";
 import { QueryState } from "@/components/herd/query-state";
@@ -12,15 +12,9 @@ import { ActionFacts } from "@/components/trade/action-summary";
 import { RiskChecks } from "@/components/trade/risk-checks";
 import { useDecision, useEventLog, useHcsRecords } from "@/lib/api/queries";
 import { runFor } from "@/lib/committee";
-import type { Decision, DebateTurn } from "@/lib/api/types";
+import type { Decision } from "@/lib/api/types";
+import { messagesOf, transcriptOf } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
-
-const SPEAKER_STYLE: Record<string, string> = {
-  Bull: "border-bull/50 text-bull",
-  Bear: "border-bear/50 text-bear",
-  Trader: "border-sky/50 text-sky",
-  "Portfolio manager": "border-brass text-brass",
-};
 
 const TRIGGER_TEXT: Record<string, string> = {
   chat: "a question in chat",
@@ -31,59 +25,10 @@ const TRIGGER_TEXT: Record<string, string> = {
   "approval.timeout": "an expired approval",
 };
 
-const STAGES: { title: string; match: (t: DebateTurn) => boolean }[] = [
-  { title: "Bull and bear debate", match: (t) => t.speaker === "Bull" || t.speaker === "Bear" },
-  { title: "Trader proposal", match: (t) => t.speaker === "Trader" },
-  { title: "Risk team", match: (t) => t.speaker.endsWith("risk") },
-  { title: "Portfolio manager", match: (t) => t.speaker === "Portfolio manager" },
-];
-
-function Turn({ turn }: { turn: DebateTurn }) {
-  const style = SPEAKER_STYLE[turn.speaker] ?? "border-border text-muted-foreground";
-  const right = turn.speaker === "Bear";
-  return (
-    <li className={cn("flex", right && "justify-end")}>
-      <div className={cn("max-w-[92%] rounded-xl border-l-2 bg-raised/60 px-4 py-3 sm:max-w-[80%]", style.split(" ")[0], right && "border-r-2 border-l-0")}>
-        <p className={cn("text-xs", style.split(" ")[1])}>
-          {turn.speaker}
-          {turn.speaker === "Bull" || turn.speaker === "Bear" ? `, round ${turn.round}` : ""}
-        </p>
-        <p className="mt-1 text-sm text-foreground">{turn.text}</p>
-      </div>
-    </li>
-  );
-}
-
 function Transcript({ decision }: { decision: Decision }) {
   return (
     <Panel title="How the committee got there">
-      <ol className="space-y-8">
-        <li>
-          <h3 className="mb-3 text-sm font-normal text-muted-foreground">Analyst reports</h3>
-          <ul className="grid gap-2.5 sm:grid-cols-2">
-            {decision.reports.map((r) => (
-              <li key={r.analyst} className="rounded-xl border p-3.5">
-                <p className="text-sm">{r.analyst}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{r.summary}</p>
-              </li>
-            ))}
-          </ul>
-        </li>
-        {STAGES.map((stage) => {
-          const turns = decision.debate.filter(stage.match);
-          if (!turns.length) return null;
-          return (
-            <li key={stage.title}>
-              <h3 className="mb-3 text-sm font-normal text-muted-foreground">{stage.title}</h3>
-              <ul className="space-y-2.5">
-                {turns.map((t, i) => (
-                  <Turn key={`${t.speaker}-${t.round}-${i}`} turn={t} />
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-      </ol>
+      <AgentChat messages={transcriptOf(decision)} />
     </Panel>
   );
 }
@@ -93,7 +38,7 @@ function LiveRun({ decision }: { decision: Decision }) {
   const run = runFor(events.data ?? [], decision.id);
   return (
     <Panel title="The committee is deliberating">
-      {run ? <CommitteeTimeline run={run} /> : <p className="text-sm text-muted-foreground">Waiting for the first analyst to report…</p>}
+      {run?.steps.length ? <AgentChat messages={messagesOf(run)} live /> : <p className="text-sm text-muted-foreground">Waiting for the first analyst to report…</p>}
     </Panel>
   );
 }
@@ -165,7 +110,7 @@ export function DecisionDetail({ id }: { id: string }) {
             {d.state === "running" ? (
               <LiveRun decision={d} />
             ) : (
-              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
                 <Transcript decision={d} />
                 <div className="space-y-6">
                   {d.action && !d.risk_result ? <DecisionOutcome decisionId={d.id} debateLink={false} /> : <VerdictCard verdict={d.verdict} debateLink={false} />}

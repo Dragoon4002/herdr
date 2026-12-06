@@ -11,6 +11,7 @@ export interface CommitteeStep {
   round: number;
   status: "started" | "done";
   summary: string;
+  text: string;
 }
 
 export interface CommitteeRun {
@@ -31,6 +32,7 @@ interface Progress {
   round?: number;
   status: "started" | "done";
   summary?: string;
+  text?: string;
 }
 
 function apply(run: CommitteeRun, p: Progress) {
@@ -39,7 +41,7 @@ function apply(run: CommitteeRun, p: Progress) {
   if (!p.agent) return;
   const key = `${p.agent}:${p.round ?? 0}`;
   const step = run.steps.find((s) => s.key === key);
-  const next = { key, stage: p.stage, agent: p.agent, round: p.round ?? 0, status: p.status, summary: p.summary ?? "" };
+  const next = { key, stage: p.stage, agent: p.agent, round: p.round ?? 0, status: p.status, summary: p.summary ?? "", text: p.text ?? "" };
   if (!step) run.steps.push(next);
   else if (next.status === "done") Object.assign(step, next);
 }

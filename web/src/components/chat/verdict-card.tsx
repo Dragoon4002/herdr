@@ -88,7 +88,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
         })}
       </div>
       {active && (
-        <blockquote aria-live="polite" className="mt-3 border-l-2 border-brass pl-3 text-sm break-words">
+        <blockquote aria-live="polite" className="mt-3 text-sm break-words">
           <span className="capitalize">{signalOf(active.signal)}.</span> {active.reasoning || "No reasoning recorded."}
           <footer className="mt-1 text-xs text-muted-foreground">{legendName(active.legend)}, as prompted persona</footer>
         </blockquote>
@@ -130,7 +130,6 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
       aria-label={`Committee verdict on ${verdict.asset}: ${verdict.verdict}`}
       className="@container relative overflow-hidden rounded-xl border bg-card"
     >
-      <div aria-hidden className={cn("absolute inset-x-0 top-0 h-0.5", tone === "bull" ? "bg-bull" : tone === "bear" ? "bg-bear" : "bg-brass")} />
       <div className="p-4 @md:p-6">
         <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
           <div data-reveal="rating" className="min-w-0">
@@ -156,7 +155,7 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
               <section
                 key={side}
                 data-reveal="case"
-                className={cn("rounded-lg border-l-2 bg-background/40 py-2.5 pr-3 pl-3.5", side === "Bull" ? "border-bull" : "border-bear")}
+                className="rounded-lg bg-background/40 px-3.5 py-2.5"
               >
                 <h3 className={cn("text-sm font-normal", side === "Bull" ? "text-bull" : "text-bear")}>{side} case</h3>
                 <p className="mt-1 text-sm break-words">{text}</p>

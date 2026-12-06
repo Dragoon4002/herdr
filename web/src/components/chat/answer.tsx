@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { cn } from "@/lib/utils";
 import { useTokenize } from "./token-tag";
 
 type Wrap = (children: ReactNode) => ReactNode;
@@ -36,10 +37,10 @@ function components(tokens: Wrap): Components {
   };
 }
 
-export function Answer({ text }: { text: string }) {
+export function Answer({ text, className }: { text: string; className?: string }) {
   const tokens = useTokenize();
   return (
-    <div className="font-serif text-[1.15rem] leading-[1.75] text-foreground/90">
+    <div className={cn("font-serif text-[1.15rem] leading-[1.75] text-foreground/90", className)}>
       <Markdown remarkPlugins={[remarkGfm]} components={components(tokens)}>
         {text}
       </Markdown>
