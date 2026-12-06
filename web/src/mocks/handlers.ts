@@ -42,6 +42,7 @@ function freshDb() {
     backtests: new Map<string, number>(),
     nextId: 2000,
     nextDecisionId: 44,
+    setupRequired: false,
     decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
     network: { hedera_rpc: { url_masked: "https://mainnet.hashio.io/api", source: "default" }, sodax_key_set: false } as NetworkSettings,
@@ -234,6 +235,7 @@ export const MOCK_SESSION_KEY = "herdr.mock.session";
 const PUBLIC_PATHS = ["/api/orchestrator/auth/"];
 const hasSession = () => localStorage.getItem(MOCK_SESSION_KEY) === "1";
 const MIN_PASSPHRASE = 12;
+const MIN_SETUP_CODE = 6;
 
 export const handlers = [
   http.all(api("/*"), ({ request }) => {
@@ -241,9 +243,12 @@ export const handlers = [
     if (hasSession() || PUBLIC_PATHS.some((p) => path.startsWith(p))) return;
     return err(401, "unauthenticated", "Sign in with your master passphrase.");
   }),
+  http.get(api("/orchestrator/auth/status"), () => HttpResponse.json({ passphrase_set: !db.setupRequired, setup_required: db.setupRequired })),
   http.post(api("/orchestrator/auth/setup"), async ({ request }) => {
-    const { passphrase } = (await request.json()) as { passphrase: string };
+    const { passphrase, setup_code } = (await request.json()) as { passphrase: string; setup_code?: string };
+    if ((setup_code ?? "").trim().length < MIN_SETUP_CODE) return err(401, "invalid_setup_code", "That setup code didn’t match the one in the orchestrator logs.");
     if (passphrase.length < MIN_PASSPHRASE) return err(422, "weak_passphrase", `Use at least ${MIN_PASSPHRASE} characters.`);
+    db.setupRequired = false;
     localStorage.setItem(MOCK_SESSION_KEY, "1");
     return HttpResponse.json({ ok: true });
   }),

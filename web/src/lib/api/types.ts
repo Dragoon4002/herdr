@@ -407,3 +407,8 @@ export interface NetworkSettingsUpdate {
   hedera_rpc_url?: string;
   sodax_api_key?: string;
 }
+
+export interface AuthStatus {
+  passphrase_set: boolean;
+  setup_required: boolean;
+}

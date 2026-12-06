@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
 import type {
+  AuthStatus,
   NetworkSettings,
   NetworkSettingsUpdate,
   Action,
@@ -294,7 +295,12 @@ export const useConnectTelegram = () =>
 
 export const useLogin = () => useMutation({ mutationFn: (passphrase: string) => api<{ ok: boolean }>("orchestrator", "/auth/login", { body: { passphrase } }) });
 
-export const useSetupPassphrase = () => useMutation({ mutationFn: (passphrase: string) => api<{ ok: boolean }>("orchestrator", "/auth/setup", { body: { passphrase } }) });
+export const useSetupPassphrase = () =>
+  useMutation({ mutationFn: (body: { passphrase: string; setup_code: string }) => api<{ ok: boolean }>("orchestrator", "/auth/setup", { body }) });
+
+export function useAuthStatus() {
+  return useQuery({ queryKey: ["auth-status"], queryFn: ({ signal }) => api<AuthStatus>("orchestrator", "/auth/status", { signal }) });
+}
 
 export function useLogout() {
   const qc = useQueryClient();

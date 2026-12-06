@@ -29,6 +29,7 @@ describe("SetupWizard", () => {
   it("walks from passphrase to a paper-mode finish", async () => {
     const { user } = renderWithClient(<SetupWizard />);
 
+    await user.type(screen.getByLabelText("Setup code"), "7Q4K-29XD");
     await user.type(screen.getByLabelText("Master passphrase"), "correct horse battery");
     await user.type(screen.getByLabelText("Type it again"), "correct horse battery");
     await user.click(screen.getByRole("button", { name: "Continue" }));
@@ -70,9 +71,19 @@ describe("SetupWizard", () => {
     localStorage.setItem("herdr.setup.step", "3");
     const { user } = renderWithClient(<SetupWizard />);
     expect(screen.getByRole("heading", { name: "Secure this instance" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Setup code"), "7Q4K-29XD");
     await user.type(screen.getByLabelText("Master passphrase"), "correct horse battery");
     await user.type(screen.getByLabelText("Type it again"), "nope");
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/don’t match/);
+  });
+
+  it("rejects a wrong setup code", async () => {
+    const { user } = renderWithClient(<SetupWizard />);
+    await user.type(screen.getByLabelText("Setup code"), "abc");
+    await user.type(screen.getByLabelText("Master passphrase"), "correct horse battery");
+    await user.type(screen.getByLabelText("Type it again"), "correct horse battery");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(/didn’t match the one in the orchestrator logs/)).toBeInTheDocument();
   });
 });

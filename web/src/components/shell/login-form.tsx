@@ -3,19 +3,25 @@
 import { LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { RETURN_TO_KEY } from "@/app/providers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api/client";
-import { useLogin } from "@/lib/api/queries";
+import { useAuthStatus, useLogin } from "@/lib/api/queries";
 import { Logo } from "./nav";
 
 export function LoginForm() {
   const login = useLogin();
   const router = useRouter();
   const [passphrase, setPassphrase] = useState("");
+  const status = useAuthStatus();
+  const setupRequired = status.data?.setup_required;
+
+  useEffect(() => {
+    if (setupRequired) router.replace("/setup");
+  }, [setupRequired, router]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
