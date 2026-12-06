@@ -23,11 +23,16 @@ func TestMarketDataSymbols(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = w.Write([]byte(`{"tokens":[{"symbol":"HBAR"},{"symbol":"NVDA"}]}`))
+		_, _ = w.Write([]byte(`{"tokens":[{"symbol":"HBAR","kind":"native"},{"symbol":"NVDA","kind":"stock"}]}`))
 	})
-	got, err := NewMarketData(url).Symbols(context.Background())
+	md := NewMarketData(url)
+	got, err := md.Symbols(context.Background())
 	if err != nil || !slices.Equal(got, []string{"HBAR", "NVDA"}) {
 		t.Fatalf("got %v err %v", got, err)
+	}
+	kinds, err := md.Kinds(context.Background())
+	if err != nil || kinds["NVDA"] != "stock" || kinds["HBAR"] != "native" {
+		t.Fatalf("kinds %v err %v", kinds, err)
 	}
 }
 

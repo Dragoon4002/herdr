@@ -45,7 +45,7 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	engine := backtest.Engine{History: market, Python: python, InitialEquity: backtest.DEFAULT_EQUITY, FeeBps: backtest.DEFAULT_FEE_BPS}
 	backtests := backtest.NewService(ctx, deps.DB, engine)
 	watcher := monitor.NewWatcher(deps.DB)
-	strategyRunner := runner.New(deps.DB, market, python, executor)
+	strategyRunner := runner.New(runner.Deps{DB: deps.DB, History: market, Python: python, Executor: executor, Tokens: market})
 	scheduler, err := startScheduler(ctx, deps, backtests)
 	if err != nil {
 		return err

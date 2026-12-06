@@ -24,13 +24,26 @@ import (
 
 const (
 	SOURCE          = "strategy"
-	WARMUP_BARS     = 300
 	RELOAD_INTERVAL = 5 * time.Second
+	// Fetch extra bars so gaps in market data still leave a full window.
+	FETCH_SLACK_BARS = 50
 )
 
 type Executor interface {
 	Propose(ctx context.Context, a upstream.Action) (upstream.ProposeResult, error)
 	Portfolio(ctx context.Context, mode string) (upstream.Portfolio, error)
+}
+
+type TokenKinds interface {
+	Kinds(ctx context.Context) (map[string]string, error)
+}
+
+type Deps struct {
+	DB       *pgxpool.Pool
+	History  backtest.HistoryFetcher
+	Python   backtest.PythonRunner
+	Executor Executor
+	Tokens   TokenKinds
 }
 
 type barKey struct {
@@ -44,26 +57,23 @@ type dueBar struct {
 	closeTS time.Time
 }
 
+func (d dueBar) key() barKey { return barKey{d.rec.ID, d.asset} }
+
 // ponytail: evaluations run inline on the tick loop; move to a worker pool if many strategies share a bar close.
 type Runner struct {
-	db       *pgxpool.Pool
-	history  backtest.HistoryFetcher
-	python   backtest.PythonRunner
-	executor Executor
-
+	Deps
 	mu         sync.Mutex
 	active     []strategies.Record
 	lastBar    map[barKey]time.Time
 	lastAction map[barKey]string
 }
 
-func New(pool *pgxpool.Pool, history backtest.HistoryFetcher, python backtest.PythonRunner, executor Executor) *Runner {
-	return &Runner{db: pool, history: history, python: python, executor: executor,
-		lastBar: map[barKey]time.Time{}, lastAction: map[barKey]string{}}
+func New(d Deps) *Runner {
+	return &Runner{Deps: d, lastBar: map[barKey]time.Time{}, lastAction: map[barKey]string{}}
 }
 
 func (r *Runner) Reload(ctx context.Context) error {
-	active, err := strategies.Store{DB: r.db}.Active(ctx)
+	active, err := strategies.Store{DB: r.DB}.Active(ctx)
 	if err != nil {
 		return err
 	}
@@ -73,17 +83,20 @@ func (r *Runner) Reload(ctx context.Context) error {
 	return nil
 }
 
+// A failed bar stays due, so the next tick in the same bucket retries it.
 func (r *Runner) HandleTick(ctx context.Context, tick redisx.Tick) error {
 	var errs []error
 	for _, due := range r.closedBars(tick) {
 		if err := r.evaluate(ctx, due); err != nil {
 			errs = append(errs, fmt.Errorf("strategy %d %s: %w", due.rec.ID, due.asset, err))
+			continue
 		}
+		r.markEvaluated(due)
 	}
 	return errors.Join(errs...)
 }
 
-// A tick in a new timeframe bucket means the previous bar closed; the first tick only sets the baseline.
+// A tick in a newer timeframe bucket means the previous bar closed; the first tick only sets the baseline.
 func (r *Runner) closedBars(tick redisx.Tick) []dueBar {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -94,7 +107,7 @@ func (r *Runner) closedBars(tick redisx.Tick) []dueBar {
 		}
 		key, bucket := barKey{rec.ID, tick.Asset}, tick.TS.Truncate(spec.TIMEFRAMES[rec.Spec.Timeframe])
 		prev, seen := r.lastBar[key]
-		if !seen || bucket.After(prev) {
+		if !seen {
 			r.lastBar[key] = bucket
 		}
 		if seen && bucket.After(prev) {
@@ -104,32 +117,51 @@ func (r *Runner) closedBars(tick redisx.Tick) []dueBar {
 	return due
 }
 
+func (r *Runner) markEvaluated(due dueBar) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastBar[due.key()] = due.closeTS
+}
+
 func (r *Runner) evaluate(ctx context.Context, due dueBar) error {
 	closed, err := r.closedCandles(ctx, due)
-	if err != nil || len(closed) == 0 {
-		return err
-	}
-	signals, err := due.rec.Signals(ctx, r.python, closed)
 	if err != nil {
 		return err
 	}
-	sig := signals[len(signals)-1]
-	if !r.isNewAction(barKey{due.rec.ID, due.asset}, sig.Action) {
+	if len(closed) == 0 {
+		slog.Warn("runner: no closed candles", "strategy", due.rec.ID, "asset", due.asset, "bar_close", due.closeTS)
 		return nil
 	}
-	px := closed[len(closed)-1].Close
+	sig, err := due.rec.Latest(ctx, r.Python, closed)
+	if err != nil {
+		return err
+	}
+	isNew, err := r.isNewAction(ctx, due.key(), sig.Action)
+	if err != nil || !isNew {
+		return err
+	}
+	return r.act(ctx, due, sig, closed[len(closed)-1].Close)
+}
+
+// Direction is only recorded once handled, so a failed proposal is retried on the next bar.
+func (r *Runner) act(ctx context.Context, due dueBar, sig eval.Signal, px float64) error {
 	if err := r.publish(ctx, due, sig, px); err != nil {
 		return err
 	}
-	if due.rec.Spec.RequireCommittee {
-		return nil
+	if !due.rec.Spec.RequireCommittee {
+		if err := r.propose(ctx, due, sig, px); err != nil {
+			slog.Error("runner: propose failed, retrying next bar", "strategy", due.rec.ID, "asset", due.asset, "err", err)
+			return nil
+		}
 	}
-	return r.propose(ctx, due, sig, px)
+	r.setLastAction(due.key(), sig.Action)
+	return nil
 }
 
 func (r *Runner) closedCandles(ctx context.Context, due dueBar) ([]eval.Candle, error) {
 	tf := spec.TIMEFRAMES[due.rec.Spec.Timeframe]
-	candles, err := r.history.History(ctx, due.asset, due.rec.Spec.Timeframe, due.closeTS.Add(-WARMUP_BARS*tf), due.closeTS)
+	from := due.closeTS.Add(-(spec.WINDOW_BARS + FETCH_SLACK_BARS) * tf)
+	candles, err := r.History.History(ctx, due.asset, due.rec.Spec.Timeframe, from, due.closeTS)
 	if err != nil {
 		return nil, err
 	}
@@ -137,28 +169,19 @@ func (r *Runner) closedCandles(ctx context.Context, due dueBar) ([]eval.Candle, 
 	return slices.DeleteFunc(candles, func(c eval.Candle) bool { return c.TS.Add(tf).After(due.closeTS) }), nil
 }
 
-// Emits only on a change of direction so a condition that stays true does not re-signal every bar.
-func (r *Runner) isNewAction(key barKey, action string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if action == eval.Hold || r.lastAction[key] == action {
-		return false
-	}
-	r.lastAction[key] = action
-	return true
-}
-
 func (r *Runner) publish(ctx context.Context, due dueBar, sig eval.Signal, px float64) error {
 	payload := map[string]any{
-		"strategy_id": due.rec.ID, "name": due.rec.Name, "asset": due.asset, "signal": sig.Action,
+		"strategy_id": due.rec.ID, "name": due.rec.Name, "asset": due.asset, "signal": sig.Action, "source": sourceOf(due.rec.ID),
 		"px": formatPrice(px), "bar_close": due.closeTS, "stop": sig.Stop, "target": sig.Target, "reason": sig.Reason,
 		"mode": due.rec.Mode, "require_committee": due.rec.Spec.RequireCommittee,
 	}
-	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
 		_, err := events.Publish(ctx, tx, events.Draft{Source: SOURCE, Type: events.StrategySignal, Payload: payload})
 		return err
 	})
 }
+
+func sourceOf(strategyID int64) string { return fmt.Sprintf("rule:strategy:%d", strategyID) }
 
 func (r *Runner) Run(ctx context.Context, rdb *redis.Client) error {
 	if err := r.Reload(ctx); err != nil {
