@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/snehendu098/herdr/internal/events"
@@ -61,10 +62,10 @@ func NewStore(pool *pgxpool.Pool, secrets Secrets) *Store {
 func (s *Store) CreateConnection(ctx context.Context, c Connection) (int64, error) {
 	var id int64
 	err := s.pool.QueryRow(ctx, `INSERT INTO agent.llm_connections
-		(name, type, base_url, extra_params, tls_mode, ca_pem, timeout_s, max_concurrency, daily_token_budget)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		(name, type, base_url, extra_params, tls_mode, ca_pem, timeout_s, max_concurrency, daily_token_budget, unlimited)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 		c.Name, c.Type, c.BaseURL, orEmptyMap(c.ExtraParams), orDefault(c.TLSMode, TLSVerify), nullable(c.CAPEM),
-		timeoutSeconds(c.Timeout), max(c.MaxConcurrency, 1), nullableInt(c.DailyTokenBudget)).Scan(&id)
+		timeoutSeconds(c.Timeout), max(c.MaxConcurrency, 1), nullableInt(c.DailyTokenBudget), c.Unlimited).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("llm: create connection: %w", err)
 	}
@@ -127,13 +128,13 @@ func (s *Store) Connection(ctx context.Context, id int64) (Connection, error) {
 }
 
 const CONNECTION_SELECT = `SELECT id, name, type, base_url, extra_params,
-	tls_mode, coalesce(ca_pem, ''), timeout_s, max_concurrency, coalesce(daily_token_budget, 0) FROM agent.llm_connections`
+	tls_mode, coalesce(ca_pem, ''), timeout_s, max_concurrency, coalesce(daily_token_budget, 0), unlimited FROM agent.llm_connections`
 
 func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
 	var timeoutS int
 	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.BaseURL, &c.ExtraParams,
-		&c.TLSMode, &c.CAPEM, &timeoutS, &c.MaxConcurrency, &c.DailyTokenBudget)
+		&c.TLSMode, &c.CAPEM, &timeoutS, &c.MaxConcurrency, &c.DailyTokenBudget, &c.Unlimited)
 	c.Timeout = time.Duration(timeoutS) * time.Second
 	return c, err
 }
@@ -174,26 +175,46 @@ func (s *Store) Resolve(ctx context.Context, role string) (Binding, error) {
 	return b, err
 }
 
-func (s *Store) UsedToday(ctx context.Context, connectionID int64) (int64, error) {
-	var used int64
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM agent.llm_usage
-		WHERE connection_id = $1 AND day = `+TODAY_UTC, connectionID).Scan(&used)
-	return used, err
+// Reserve locks the connection row so concurrent check-and-book is serialized; budget <= 0 is unlimited.
+func (s *Store) Reserve(ctx context.Context, connectionID int64, role string, estimate, budget int64) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM agent.llm_connections WHERE id = $1 FOR UPDATE`, connectionID); err != nil {
+			return err
+		}
+		var used int64
+		err := tx.QueryRow(ctx, `SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM agent.llm_usage
+			WHERE connection_id = $1 AND day = `+TODAY_UTC, connectionID).Scan(&used)
+		if err != nil {
+			return err
+		}
+		if budget > 0 && used+estimate > budget {
+			return ErrBudgetExhausted
+		}
+		return addUsage(ctx, tx, connectionID, role, estimate, 0)
+	})
 }
 
-func (s *Store) Record(ctx context.Context, connectionID int64, role string, input, output int64) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO agent.llm_usage (connection_id, day, role, input_tokens, output_tokens)
-		VALUES ($1, `+TODAY_UTC+`, $2, $3, $4)
+// Settle swaps the booked estimate for real usage. ponytail: a call spanning UTC midnight settles into the new day.
+func (s *Store) Settle(ctx context.Context, connectionID int64, role string, estimate, input, output int64) error {
+	return addUsage(ctx, s.pool, connectionID, role, input-estimate, output)
+}
+
+func addUsage(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, connectionID int64, role string, input, output int64) error {
+	_, err := db.Exec(ctx, `INSERT INTO agent.llm_usage (connection_id, day, role, input_tokens, output_tokens)
+		VALUES ($1, `+TODAY_UTC+`, $2, greatest($3, 0), $4)
 		ON CONFLICT (connection_id, day, role) DO UPDATE SET
-		input_tokens = agent.llm_usage.input_tokens + EXCLUDED.input_tokens,
+		input_tokens = greatest(agent.llm_usage.input_tokens + $3, 0),
 		output_tokens = agent.llm_usage.output_tokens + EXCLUDED.output_tokens`, connectionID, role, input, output)
 	return err
 }
 
 func (s *Store) Usage(ctx context.Context, day time.Time) ([]UsageRow, error) {
-	rows, err := s.pool.Query(ctx, `SELECT c.name, u.role, u.input_tokens, u.output_tokens, c.daily_token_budget
+	rows, err := s.pool.Query(ctx, `SELECT c.name, u.role, u.input_tokens, u.output_tokens,
+		CASE WHEN c.unlimited THEN NULL ELSE coalesce(c.daily_token_budget, $2) END
 		FROM agent.llm_usage u JOIN agent.llm_connections c ON c.id = u.connection_id
-		WHERE u.day = $1 ORDER BY c.name, u.role`, day.Format(time.DateOnly))
+		WHERE u.day = $1 ORDER BY c.name, u.role`, day.Format(time.DateOnly), DEFAULT_DAILY_BUDGET)
 	if err != nil {
 		return nil, err
 	}

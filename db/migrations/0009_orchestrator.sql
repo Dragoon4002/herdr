@@ -5,5 +5,9 @@ CREATE TABLE agent.auth (
     created_at      timestamptz NOT NULL DEFAULT now()
 );
 
+-- A NULL daily_token_budget now means the default cap; lifting the cap is this explicit flag.
+ALTER TABLE agent.llm_connections ADD COLUMN unlimited boolean NOT NULL DEFAULT false;
+
 -- +goose Down
+ALTER TABLE agent.llm_connections DROP COLUMN unlimited;
 DROP TABLE agent.auth;

@@ -22,13 +22,14 @@ type connectionInput struct {
 	TimeoutS         int               `json:"timeout_s"`
 	MaxConcurrency   int               `json:"max_concurrency"`
 	DailyTokenBudget int64             `json:"daily_token_budget"`
+	Unlimited        bool              `json:"unlimited"`
 }
 
 func (in connectionInput) connection() llm.Connection {
 	return llm.Connection{
 		Name: in.Name, Type: in.Type, BaseURL: in.BaseURL, APIKey: in.APIKey, Headers: in.Headers, ExtraParams: in.ExtraParams,
 		TLSMode: in.TLSMode, CAPEM: in.CAPEM, Timeout: time.Duration(in.TimeoutS) * time.Second,
-		MaxConcurrency: in.MaxConcurrency, DailyTokenBudget: in.DailyTokenBudget,
+		MaxConcurrency: in.MaxConcurrency, DailyTokenBudget: in.DailyTokenBudget, Unlimited: in.Unlimited,
 	}
 }
 

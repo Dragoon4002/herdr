@@ -3,6 +3,8 @@ package llm
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,12 +57,14 @@ func TestStoreUsageLedger(t *testing.T) {
 	s, _ := setupStore(t)
 	ctx := t.Context()
 	id, _ := s.CreateConnection(ctx, Connection{Name: "local", Type: TypeOpenAI, BaseURL: "http://ollama:11434/v1"})
-	_ = s.Record(ctx, id, "pm", 100, 20)
-	_ = s.Record(ctx, id, "pm", 10, 2)
-	_ = s.Record(ctx, id, "analyst", 5, 5)
-	used, err := s.UsedToday(ctx, id)
-	if err != nil || used != 142 {
-		t.Fatalf("used=%d err=%v", used, err)
+	_ = s.Reserve(ctx, id, "pm", 500, 0)
+	_ = s.Settle(ctx, id, "pm", 500, 100, 20)
+	_ = s.Reserve(ctx, id, "pm", 50, 0)
+	_ = s.Settle(ctx, id, "pm", 50, 10, 2)
+	_ = s.Reserve(ctx, id, "analyst", 10, 0)
+	_ = s.Settle(ctx, id, "analyst", 10, 5, 5)
+	if err := s.Reserve(ctx, id, "pm", 59, 200); !errors.Is(err, ErrBudgetExhausted) {
+		t.Fatalf("142 used + 59 over 200 budget: err %v", err)
 	}
 	rows, err := s.Usage(ctx, time.Now().UTC())
 	if err != nil || len(rows) != 2 {
@@ -77,5 +81,24 @@ func TestEventNotifierPublishesOncePerWindow(t *testing.T) {
 	_ = pool.QueryRow(t.Context(), `SELECT count(*) FROM shared.events WHERE type = $1`, events.LLMUnavailable).Scan(&n)
 	if n != 1 {
 		t.Fatalf("events = %d", n)
+	}
+}
+
+func TestConcurrentReservationsNeverOverspend(t *testing.T) {
+	s, _ := setupStore(t)
+	ctx := t.Context()
+	id, _ := s.CreateConnection(ctx, Connection{Name: "c", Type: TypeOpenAI, BaseURL: "http://x"})
+	var ok atomic.Int32
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			if s.Reserve(ctx, id, "pm", 200, 1000) == nil {
+				ok.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if ok.Load() != 5 {
+		t.Fatalf("%d reservations of 200 fit a 1000 budget", ok.Load())
 	}
 }

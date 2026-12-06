@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"log/slog"
 	"net/http"
 	"sync"
 
@@ -121,19 +120,26 @@ func (m *guarded) generate(ctx context.Context, req *model.LLMRequest) (*model.L
 }
 
 func (m *guarded) call(ctx context.Context, req *model.LLMRequest) (*model.LLMResponse, error) {
-	if err := m.checkBudget(ctx, req); err != nil {
+	estimate := estimateTokens(req)
+	if err := m.reserve(ctx, estimate); err != nil {
 		return nil, err
 	}
 	release, err := m.gw.acquire(ctx, m.binding.Conn)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, m.settle(ctx, estimate, 0, 0))
 	}
 	defer release()
 	resp, err := m.complete(ctx, req)
 	if err != nil {
-		return nil, m.unavailable(ctx, err)
+		return nil, errors.Join(m.unavailable(ctx, err), m.settle(ctx, estimate, 0, 0))
 	}
-	m.record(ctx, resp)
+	in, out := estimate, int64(0)
+	if u := resp.UsageMetadata; u != nil {
+		in, out = int64(u.PromptTokenCount), int64(u.CandidatesTokenCount)
+	}
+	if err := m.settle(ctx, estimate, in, out); err != nil {
+		return nil, err
+	}
 	return resp, nil
 }
 
@@ -150,20 +156,25 @@ func (m *guarded) complete(ctx context.Context, req *model.LLMRequest) (*model.L
 	return resp, err
 }
 
-func (m *guarded) checkBudget(ctx context.Context, req *model.LLMRequest) error {
-	budget := m.binding.Conn.DailyTokenBudget
-	if budget <= 0 {
-		return nil
+func (m *guarded) reserve(ctx context.Context, estimate int64) error {
+	budget := m.binding.Conn.Budget()
+	err := m.gw.ledger.Reserve(ctx, m.binding.Conn.ID, m.role, estimate, budget)
+	if errors.Is(err, ErrBudgetExhausted) {
+		m.gw.notify(ctx, events.LLMBudgetExhausted, m.payload(map[string]any{"budget": budget}))
+		return err
 	}
-	used, err := m.gw.ledger.UsedToday(ctx, m.binding.Conn.ID)
 	if err != nil {
-		return fmt.Errorf("llm: budget check: %w", err)
+		return fmt.Errorf("llm: reserve budget: %w", err)
 	}
-	if used+estimateTokens(req) <= budget {
-		return nil
+	return nil
+}
+
+// settle failing fails the call: unbooked spend would silently lift the budget.
+func (m *guarded) settle(ctx context.Context, estimate, in, out int64) error {
+	if err := m.gw.ledger.Settle(context.WithoutCancel(ctx), m.binding.Conn.ID, m.role, estimate, in, out); err != nil {
+		return fmt.Errorf("llm: record usage: %w", err)
 	}
-	m.gw.notify(ctx, events.LLMBudgetExhausted, m.payload(map[string]any{"used": used, "budget": budget}))
-	return ErrBudgetExhausted
+	return nil
 }
 
 func (m *guarded) unavailable(ctx context.Context, err error) error {
@@ -172,16 +183,6 @@ func (m *guarded) unavailable(ctx context.Context, err error) error {
 	}
 	m.gw.notify(ctx, events.LLMUnavailable, m.payload(map[string]any{"error": err.Error()}))
 	return fmt.Errorf("%w: %v", ErrUnavailable, err)
-}
-
-func (m *guarded) record(ctx context.Context, resp *model.LLMResponse) {
-	if resp.UsageMetadata == nil {
-		return
-	}
-	in, out := int64(resp.UsageMetadata.PromptTokenCount), int64(resp.UsageMetadata.CandidatesTokenCount)
-	if err := m.gw.ledger.Record(ctx, m.binding.Conn.ID, m.role, in, out); err != nil {
-		slog.Warn("llm: record usage", "err", err)
-	}
 }
 
 func (m *guarded) payload(extra map[string]any) map[string]any {

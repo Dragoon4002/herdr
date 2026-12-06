@@ -30,21 +30,31 @@ type usageRow struct {
 }
 
 type fakeLedger struct {
-	mu   sync.Mutex
-	used int64
-	rows []usageRow
+	mu        sync.Mutex
+	used      int64
+	budgets   []int64
+	rows      []usageRow
+	settleErr error
 }
 
-func (l *fakeLedger) UsedToday(context.Context, int64) (int64, error) {
+func (l *fakeLedger) Reserve(_ context.Context, _ int64, _ string, est, budget int64) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.used, nil
+	l.budgets = append(l.budgets, budget)
+	if budget > 0 && l.used+est > budget {
+		return ErrBudgetExhausted
+	}
+	l.used += est
+	return nil
 }
 
-func (l *fakeLedger) Record(_ context.Context, conn int64, role string, in, out int64) error {
+func (l *fakeLedger) Settle(_ context.Context, conn int64, role string, est, in, out int64) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.used += in + out
+	if l.settleErr != nil {
+		return l.settleErr
+	}
+	l.used += in + out - est
 	l.rows = append(l.rows, usageRow{conn, role, in, out})
 	return nil
 }

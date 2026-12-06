@@ -151,7 +151,11 @@ func fromOpenAI(res *openai.ChatCompletion) (*model.LLMResponse, error) {
 	}, nil
 }
 
+// usageMetadata returns nil for a reply without usage so the gateway books its estimate instead.
 func usageMetadata(in, out int64) *genai.GenerateContentResponseUsageMetadata {
+	if in+out == 0 {
+		return nil
+	}
 	return &genai.GenerateContentResponseUsageMetadata{
 		PromptTokenCount: int32(in), CandidatesTokenCount: int32(out), TotalTokenCount: int32(in + out),
 	}

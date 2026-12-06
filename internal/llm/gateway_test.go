@@ -218,3 +218,36 @@ func TestStructuredOutputFailsAfterOneRetry(t *testing.T) {
 		t.Fatalf("err=%v calls=%d", err, h.server.calls())
 	}
 }
+
+func TestUnsetBudgetDefaultsAndUnlimitedIsExplicit(t *testing.T) {
+	h := newHarness(t, Connection{}, openAIText("ok"))
+	if _, err := generate(h.model(t), userText("hi")); err != nil {
+		t.Fatal(err)
+	}
+	if h.ledger.budgets[0] != DEFAULT_DAILY_BUDGET {
+		t.Fatalf("unset budget reserved against %d", h.ledger.budgets[0])
+	}
+	h = newHarness(t, Connection{Unlimited: true}, openAIText("ok"))
+	h.ledger.used = 10 * DEFAULT_DAILY_BUDGET
+	if _, err := generate(h.model(t), userText("hi")); err != nil || h.ledger.budgets[0] > 0 {
+		t.Fatalf("unlimited err %v budget %d", err, h.ledger.budgets[0])
+	}
+}
+
+func TestMissingUsageSettlesTheEstimate(t *testing.T) {
+	h := newHarness(t, Connection{}, jsonReply(200, `{"id":"x","object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"ok"}}]}`))
+	if _, err := generate(h.model(t), userText("hi")); err != nil {
+		t.Fatal(err)
+	}
+	if r := h.ledger.rows[0]; r.in <= 0 || r.in != h.ledger.used {
+		t.Fatalf("usage-less reply recorded %+v used %d", r, h.ledger.used)
+	}
+}
+
+func TestLedgerWriteErrorFailsTheCall(t *testing.T) {
+	h := newHarness(t, Connection{}, openAIText("ok"))
+	h.ledger.settleErr = errors.New("db down")
+	if _, err := generate(h.model(t), userText("hi")); err == nil {
+		t.Fatal("call succeeded without recording usage")
+	}
+}
