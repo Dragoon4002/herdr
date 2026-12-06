@@ -1,24 +1,40 @@
 package marketdata
 
 import (
+	"cmp"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/snehendu098/herdr/internal/events"
 )
 
-const CURSOR_CLEANUP_TIMEOUT = 5 * time.Second
+const (
+	DEFAULT_MAX_STREAMS = 32
+	DEFAULT_PING_EVERY  = 15 * time.Second
+	SUBSCRIBER_BUFFER   = 64
+)
 
 var streamPrefixes = []string{"tick", "book", "funding"}
+
+func (a *API) acquireStream(w http.ResponseWriter) bool {
+	if a.openStreams.Add(1) > int32(cmp.Or(a.MaxStreams, DEFAULT_MAX_STREAMS)) {
+		a.openStreams.Add(-1)
+		writeError(w, http.StatusServiceUnavailable, "too_many_streams", "stream limit reached, retry later")
+		return false
+	}
+	return true
+}
+
+func (a *API) releaseStream() { a.openStreams.Add(-1) }
 
 func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	patterns := splitList(r.URL.Query().Get("channels"))
@@ -26,19 +42,37 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_channels", "channels must be tick.*, book.* or funding.* patterns")
 		return
 	}
+	if !a.acquireStream(w) {
+		return
+	}
+	defer a.releaseStream()
 	sub := a.Redis.PSubscribe(r.Context(), patterns...)
 	defer sub.Close()
+	relay(w, r, a.pingEvery(), sub.Channel(), func(msg *redis.Message) (string, []byte, bool) {
+		kind, _, _ := strings.Cut(msg.Channel, ".")
+		return kind, []byte(msg.Payload), true
+	})
+}
+
+// Pings keep proxies from closing idle streams and surface dead clients on the next write.
+func relay[T any](w http.ResponseWriter, r *http.Request, ping time.Duration, feed <-chan T, toEvent func(T) (string, []byte, bool)) {
 	startSSE(w)
-	messages := sub.Channel()
+	ticker := time.NewTicker(ping)
+	defer ticker.Stop()
 	for {
+		var err error
 		select {
 		case <-r.Context().Done():
 			return
-		case msg := <-messages:
-			kind, _, _ := strings.Cut(msg.Channel, ".")
-			if writeEvent(w, kind, []byte(msg.Payload)) != nil {
-				return
+		case <-ticker.C:
+			err = writeComment(w, "ping")
+		case item := <-feed:
+			if name, data, ok := toEvent(item); ok {
+				err = writeEvent(w, name, data)
 			}
+		}
+		if err != nil {
+			return
 		}
 	}
 }
@@ -74,6 +108,13 @@ func writeEvent(w http.ResponseWriter, name string, data []byte) error {
 	return http.NewResponseController(w).Flush()
 }
 
+func writeComment(w http.ResponseWriter, text string) error {
+	if _, err := fmt.Fprintf(w, ": %s\n\n", text); err != nil {
+		return err
+	}
+	return http.NewResponseController(w).Flush()
+}
+
 type eventJSON struct {
 	ID       int64           `json:"id"`
 	TS       time.Time       `json:"ts"`
@@ -85,32 +126,73 @@ type eventJSON struct {
 	Depth    int             `json:"depth"`
 }
 
-// Each connection gets a throwaway cursor parked at the head, so browsers see only live events.
 func (a *API) eventStream(w http.ResponseWriter, r *http.Request) {
-	consumer := "sse:" + rand.Text()
-	if err := parkCursorAtHead(r.Context(), a.DB, consumer); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+	if !a.acquireStream(w) {
 		return
 	}
-	defer dropCursor(a.DB, consumer)
-	startSSE(w)
-	err := events.Consume(r.Context(), a.DB, consumer, splitList(r.URL.Query().Get("types")), func(_ context.Context, e events.Event) error {
+	defer a.releaseStream()
+	types := splitList(r.URL.Query().Get("types"))
+	feed, unsubscribe := a.Events.Subscribe()
+	defer unsubscribe()
+	relay(w, r, a.pingEvery(), feed, func(e events.Event) (string, []byte, bool) {
+		if len(types) > 0 && !slices.Contains(types, e.Type) {
+			return "", nil, false
+		}
+		e.TS = e.TS.UTC()
 		body, _ := json.Marshal(eventJSON(e))
-		return writeEvent(w, e.Type, body)
+		return e.Type, body, true
 	})
-	if err != nil && r.Context().Err() == nil {
-		slog.Warn("marketdata: event stream ended", "err", err)
+}
+
+func (a *API) pingEvery() time.Duration { return cmp.Or(a.PingEvery, DEFAULT_PING_EVERY) }
+
+// EventHub holds the single LISTEN connection and fans events out to every SSE client.
+type EventHub struct {
+	DB       *pgxpool.Pool
+	Consumer string
+	mu       sync.Mutex
+	subs     map[chan events.Event]struct{}
+}
+
+func (h *EventHub) Run(ctx context.Context) error {
+	if err := parkCursorAtHead(ctx, h.DB, h.Consumer); err != nil {
+		return err
+	}
+	return events.Consume(ctx, h.DB, h.Consumer, nil, h.broadcast)
+}
+
+func (h *EventHub) Subscribe() (<-chan events.Event, func()) {
+	feed := make(chan events.Event, SUBSCRIBER_BUFFER)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.subs == nil {
+		h.subs = map[chan events.Event]struct{}{}
+	}
+	h.subs[feed] = struct{}{}
+	return feed, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		delete(h.subs, feed)
 	}
 }
 
-func parkCursorAtHead(ctx context.Context, pool *pgxpool.Pool, consumer string) error {
-	_, err := pool.Exec(ctx, `INSERT INTO shared.consumer_cursors (consumer, last_event_id)
-		VALUES ($1, COALESCE((SELECT max(id) FROM shared.events), 0))`, consumer)
-	return err
+// A slow client loses events rather than stalling every other client.
+func (h *EventHub) broadcast(_ context.Context, e events.Event) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for feed := range h.subs {
+		select {
+		case feed <- e:
+		default:
+		}
+	}
+	return nil
 }
 
-func dropCursor(pool *pgxpool.Pool, consumer string) {
-	ctx, cancel := context.WithTimeout(context.Background(), CURSOR_CLEANUP_TIMEOUT)
-	defer cancel()
-	_, _ = pool.Exec(ctx, `DELETE FROM shared.consumer_cursors WHERE consumer = $1`, consumer)
+// Browsers only want live events, so the hub skips whatever happened while it was down.
+func parkCursorAtHead(ctx context.Context, pool *pgxpool.Pool, consumer string) error {
+	_, err := pool.Exec(ctx, `INSERT INTO shared.consumer_cursors (consumer, last_event_id)
+		VALUES ($1, COALESCE((SELECT max(id) FROM shared.events), 0))
+		ON CONFLICT (consumer) DO UPDATE SET last_event_id = EXCLUDED.last_event_id`, consumer)
+	return err
 }

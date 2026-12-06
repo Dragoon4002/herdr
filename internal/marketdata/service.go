@@ -3,6 +3,7 @@ package marketdata
 import (
 	"context"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ const (
 	DEFAULT_SODAX_LIMIT = 5
 	DEFAULT_NEWS_AGENT  = "herdr-marketdata/1.0"
 	DEFAULT_HASHIO_URL  = "https://mainnet.hashio.io/api"
+	HUB_RESTART_DELAY   = 5 * time.Second
 )
 
 type settings struct {
@@ -70,7 +72,9 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	if err := deps.Env.Err(); err != nil {
 		return err
 	}
-	api := &API{DB: deps.DB, Redis: deps.Redis, SaucerSwap: cfg.saucerSwap, Sodax: cfg.sodax}
+	hub := &EventHub{DB: deps.DB, Consumer: sseConsumerName()}
+	go runEvery(ctx, HUB_RESTART_DELAY, hub.Run)
+	api := &API{DB: deps.DB, Redis: deps.Redis, SaucerSwap: cfg.saucerSwap, Sodax: cfg.sodax, Events: hub}
 	api.Routes(mux)
 	startWorkers(ctx, deps, cfg)
 	return nil
@@ -107,4 +111,10 @@ func runCandleSync(ctx context.Context, deps service.Deps, cfg settings) {
 	runEvery(ctx, CANDLE_INTERVAL, func(ctx context.Context) error {
 		return syncCandles(ctx, deps.DB, cfg.binance, cfg.assets)
 	})
+}
+
+// One cursor per host so replicas each see every event.
+func sseConsumerName() string {
+	host, _ := os.Hostname()
+	return "marketdata-sse:" + host
 }

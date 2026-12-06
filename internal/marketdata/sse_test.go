@@ -95,14 +95,41 @@ func TestEventStreamRelaysOnlyNewEvents(t *testing.T) {
 		})
 	}
 	publish(events.OrderFilled)
-	srv := httptest.NewServer(newMux(&API{DB: pool}))
+	hub := &EventHub{DB: pool, Consumer: "sse-test"}
+	go func() { _ = hub.Run(ctx) }()
+	srv := httptest.NewServer(newMux(&API{Events: hub}))
 	t.Cleanup(srv.Close)
 	lines := openStream(t, ctx, srv.URL+"/events/stream?types="+events.DataStale)
+	other := openStream(t, ctx, srv.URL+"/events/stream")
 	line := waitForLine(t, ctx, lines, func() { publish(events.DataStale) }, "event: ")
 	if line != "event: "+events.DataStale {
 		t.Fatalf("first event %q", line)
 	}
 	if data := <-lines; !strings.Contains(data, `"type":"data.stale"`) || !strings.Contains(data, `"depth":0`) {
 		t.Fatalf("data %q", data)
+	}
+	waitForLine(t, ctx, other, func() {}, "event: "+events.DataStale)
+	var listeners int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE query ILIKE 'LISTEN%'`).Scan(&listeners)
+	if listeners != 1 {
+		t.Fatalf("%d LISTEN connections for 2 clients, want 1 shared", listeners)
+	}
+}
+
+func TestStreamsAreCappedAndPinged(t *testing.T) {
+	rdb := redistest.Start(t)
+	srv := httptest.NewServer(newMux(&API{Redis: rdb, MaxStreams: 1, PingEvery: 50 * time.Millisecond}))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), sseTimeout)
+	defer cancel()
+	lines := openStream(t, ctx, srv.URL+"/stream?channels=tick.*.HBAR")
+	waitForLine(t, ctx, lines, func() {}, ": ping")
+	resp, err := http.Get(srv.URL + "/stream?channels=tick.*.BTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("second stream status %d want 503", resp.StatusCode)
 	}
 }

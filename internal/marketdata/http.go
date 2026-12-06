@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,10 +30,14 @@ var (
 )
 
 type API struct {
-	DB         *pgxpool.Pool
-	Redis      *redis.Client
-	SaucerSwap *SaucerSwap
-	Sodax      *sodax.Client
+	DB          *pgxpool.Pool
+	Redis       *redis.Client
+	SaucerSwap  *SaucerSwap
+	Sodax       *sodax.Client
+	Events      *EventHub
+	MaxStreams  int32
+	PingEvery   time.Duration
+	openStreams atomic.Int32
 }
 
 type freshness struct {
