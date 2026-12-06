@@ -90,7 +90,7 @@ export function ChatView({ rail }: { rail?: ReactNode }) {
 
   return (
     <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col">
+      <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] w-full max-w-3xl min-w-0 flex-col">
         <div className="flex-1 space-y-10 pt-4" aria-live="polite" aria-busy={isStreaming}>
           {turns.map((t, i) => (
             <ChatMessage key={t.id} turn={t} streaming={isStreaming && i === turns.length - 1} />
@@ -98,7 +98,7 @@ export function ChatView({ rail }: { rail?: ReactNode }) {
           {!isStreaming && <FollowUps items={followUps(turns)} onPick={onSend} />}
           <div ref={endRef} />
         </div>
-        <div className="sticky bottom-0 mt-6 bg-gradient-to-t from-background from-75% to-transparent pt-6 pb-4">
+        <div className="sticky bottom-0 mt-6 bg-gradient-to-t from-background from-75% to-transparent pt-6 pb-2">
           <button
             type="button"
             onClick={() => endRef.current?.scrollIntoView({ behavior: "smooth" })}

@@ -1,12 +1,13 @@
 "use client";
 
 import { AlertTriangle, Check, Loader2, Wrench, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import type { ChatTurn } from "@/hooks/use-chat";
 import type { ToolCall } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { ChatCommitteeProgress } from "@/components/committee/live-committee";
 import { ExecuteDecision } from "@/components/trade/execute-decision";
+import { Answer } from "./answer";
 import { ProposalCard } from "./proposal-card";
 import { VerdictCard } from "./verdict-card";
 
@@ -28,6 +29,26 @@ function ToolChip({ tool }: { tool: ToolCall }) {
       {arg !== undefined && <span className="text-muted-foreground">{String(arg)}</span>}
       <Icon aria-label={tool.status} className={cn("size-3", tool.status === "running" && "animate-spin", tool.status === "done" ? "text-bull" : tool.status === "error" && "text-bear")} />
     </motion.li>
+  );
+}
+
+// One quiet line instead of a chip per call; the full list opens on demand.
+function ToolSummary({ tools }: { tools: ToolCall[] }) {
+  const running = tools.some((t) => t.status === "running");
+  const failed = tools.filter((t) => t.status === "error").length;
+  return (
+    <details className="group text-sm text-muted-foreground">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-2 hover:text-foreground">
+        {running ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : <Wrench aria-hidden className="size-3.5" />}
+        Used {tools.length} tool{tools.length > 1 ? "s" : ""}
+        {failed > 0 && <span className="text-bear">· {failed} failed</span>}
+      </summary>
+      <ul aria-label="Tools used" className="mt-3 flex flex-wrap gap-1.5">
+        {tools.map((t) => (
+          <ToolChip key={t.id} tool={t} />
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -61,27 +82,14 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{streaming ? "Working" : turn.error ? "Stopped" : "Finished"}</p>
-      {turn.tools.length > 0 && (
-        <ul aria-label="Tools used" className="flex flex-wrap gap-1.5">
-          <AnimatePresence>
-            {turn.tools.map((t) => (
-              <ToolChip key={t.id} tool={t} />
-            ))}
-          </AnimatePresence>
-        </ul>
-      )}
+      {turn.tools.length > 0 && <ToolSummary tools={turn.tools} />}
       {streaming && empty && <Thinking />}
       {turn.tools
         .filter((t) => t.name === COMMITTEE_TOOL && t.status === "running")
         .map((t) => (
           <ChatCommitteeProgress key={t.id} asset={String(t.args?.asset ?? "")} />
         ))}
-      {turn.text && (
-        <p className="font-serif text-[1.2rem] leading-[1.7] whitespace-pre-wrap text-foreground/95">
-          {turn.text}
-          {streaming && !turn.verdict && !turn.proposal && <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse bg-brass" />}
-        </p>
-      )}
+      {turn.text && <Answer text={turn.text} />}
       {turn.verdict && <VerdictCard verdict={turn.verdict} />}
       {turn.verdict && !turn.proposal && !streaming && turn.verdict.verdict !== "Hold" && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed bg-card px-4 py-3">

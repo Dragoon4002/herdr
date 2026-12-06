@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           variants={page}
           initial="initial"
           animate="enter"
-          className="mx-auto w-full max-w-[90rem] flex-1 px-4 pb-6 sm:px-8"
+          className="mx-auto w-full max-w-[90rem] flex-1 px-4 pb-4 sm:px-8"
         >
           {children}
         </motion.main>
