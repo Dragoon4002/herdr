@@ -43,6 +43,9 @@ type LiveExecutor interface {
 type Config struct {
 	PriceVenues  []string
 	OracleVenues []string
+	// Testnet routes every trade through the fund vault, whatever venue the proposer named.
+	ForceVenue string
+	FundAssets []string
 }
 
 type Engine struct {
@@ -70,6 +73,9 @@ type ProposeResult struct {
 }
 
 func (e *Engine) Propose(ctx context.Context, a trade.Action) (ProposeResult, error) {
+	if e.Cfg.ForceVenue != "" {
+		a.Venue = e.Cfg.ForceVenue
+	}
 	if err := a.Validate(); err != nil {
 		return ProposeResult{}, err
 	}

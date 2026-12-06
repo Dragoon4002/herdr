@@ -204,6 +204,8 @@ func (e *Engine) pairSupported(ctx context.Context, a trade.Action, mode trade.M
 		return okIn && okOut && !a.IsStockType(), nil
 	case trade.VenueSodax:
 		return e.sodaxPairOK(ctx, a.AssetIn, a.AssetOut)
+	case trade.VenueHerdr:
+		return slices.Contains(e.Cfg.FundAssets, a.AssetIn) && slices.Contains(e.Cfg.FundAssets, a.AssetOut), nil
 	}
 	return false, nil
 }
