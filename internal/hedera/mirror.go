@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/url"
 	"time"
@@ -80,6 +81,57 @@ func (m Mirror) ContractResult(ctx context.Context, txHash string) (string, erro
 	}
 	err := m.get(ctx, "/api/v1/contracts/results/"+url.PathEscape(txHash), &res)
 	return res.Result, err
+}
+
+type transfer struct {
+	TokenID string `json:"token_id"`
+	Account string `json:"account"`
+	Amount  int64  `json:"amount"`
+}
+
+type mirrorTx struct {
+	Transfers      []transfer `json:"transfers"`
+	TokenTransfers []transfer `json:"token_transfers"`
+}
+
+// Credits sums what payer sent account in tokenID ("" = HBAR) after since.
+// ponytail: first page only (100 txs); paginate if the account gets busier.
+func (m Mirror) Credits(ctx context.Context, accountID, tokenID, payer string, since time.Time) (*big.Int, error) {
+	var page struct {
+		Transactions []mirrorTx `json:"transactions"`
+	}
+	q := url.Values{"account.id": {accountID}, "timestamp": {fmt.Sprintf("gt:%d.%09d", since.Unix(), since.Nanosecond())},
+		"order": {"asc"}, "limit": {fmt.Sprint(MIRROR_PAGE_LIMIT)}}
+	if err := m.get(ctx, "/api/v1/transactions?"+q.Encode(), &page); err != nil {
+		return nil, err
+	}
+	total := new(big.Int)
+	for _, tx := range page.Transactions {
+		total.Add(total, big.NewInt(paidBy(tx, accountID, tokenID, payer)))
+	}
+	return total, nil
+}
+
+func paidBy(tx mirrorTx, accountID, tokenID, payer string) int64 {
+	legs := tx.Transfers
+	if tokenID != "" {
+		legs = tx.TokenTransfers
+	}
+	var paid bool
+	var credit int64
+	for _, t := range legs {
+		switch {
+		case t.TokenID != tokenID && tokenID != "":
+		case t.Account == payer && t.Amount < 0:
+			paid = true
+		case t.Account == accountID && t.Amount > 0:
+			credit += t.Amount
+		}
+	}
+	if !paid {
+		return 0
+	}
+	return credit
 }
 
 // Public mirror nodes throttle per IP, so 429s back off instead of failing the trade.

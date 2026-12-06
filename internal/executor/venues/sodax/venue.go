@@ -17,7 +17,6 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/hedera"
-	"github.com/snehendu098/herdr/internal/money"
 	sodaxapi "github.com/snehendu098/herdr/internal/sodax"
 )
 
@@ -46,25 +45,31 @@ type Associator interface {
 	EnsureAssociated(ctx context.Context, tokenID string) error
 }
 
+// Receiver reports what actually reached our account since a time; the chain, not the quote, sets fill size.
+type Receiver interface {
+	Received(ctx context.Context, token tokens.Token, since time.Time) (*big.Int, error)
+}
+
 type Venue struct {
 	API           *sodaxapi.Client
 	Backend       hedera.Backend
 	Signer        hedera.Signer
 	Tokens        tokens.Registry
 	Assoc         Associator
+	Chain         Receiver
 	DB            *pgxpool.Pool
 	PollEvery     time.Duration
 	SettleTimeout time.Duration
 }
 
-// Pending carries what settlement needs; it lives in memory because the schema keeps only the tx hash.
 type Pending struct {
 	IntentRow int64
 	Order     ledger.Order
 	SrcTxHash string
 	Intent    json.RawMessage
-	QuotedOut money.Amount
+	Relay     string
 	PriceOut  string
+	Since     time.Time
 }
 
 func (v *Venue) Submit(ctx context.Context, order ledger.Order, slippageBps int64, priceOut string) (Pending, error) {
@@ -77,14 +82,14 @@ func (v *Venue) Submit(ctx context.Context, order ledger.Order, slippageBps int6
 			return Pending{}, err
 		}
 	}
-	params, quoted, err := v.intentParams(ctx, order, in, out, slippageBps)
+	params, err := v.intentParams(ctx, order, in, out, slippageBps)
 	if err != nil {
 		return Pending{}, err
 	}
 	if err := v.ensureAllowance(ctx, in, params); err != nil {
 		return Pending{}, err
 	}
-	return v.createAndBroadcast(ctx, order, params, money.FromUnits(quoted, out.Decimals), priceOut)
+	return v.createAndBroadcast(ctx, order, params, priceOut)
 }
 
 func (v *Venue) legs(order ledger.Order) (tokens.Token, tokens.Token, error) {
@@ -96,25 +101,25 @@ func (v *Venue) legs(order ledger.Order) (tokens.Token, tokens.Token, error) {
 	return in, out, nil
 }
 
-func (v *Venue) intentParams(ctx context.Context, order ledger.Order, in, out tokens.Token, slippageBps int64) (sodaxapi.IntentParams, *big.Int, error) {
+func (v *Venue) intentParams(ctx context.Context, order ledger.Order, in, out tokens.Token, slippageBps int64) (sodaxapi.IntentParams, error) {
 	quotedRaw, err := v.API.Quote(ctx, in.EVMAddress, out.EVMAddress, order.Amount)
 	if err != nil {
-		return sodaxapi.IntentParams{}, nil, err
+		return sodaxapi.IntentParams{}, err
 	}
 	quoted, ok := new(big.Int).SetString(quotedRaw, 10)
 	if !ok || quoted.Sign() <= 0 {
-		return sodaxapi.IntentParams{}, nil, fmt.Errorf("%w: quote %q", sodaxapi.ErrUnexpected, quotedRaw)
+		return sodaxapi.IntentParams{}, fmt.Errorf("%w: quote %q", sodaxapi.ErrUnexpected, quotedRaw)
 	}
 	deadline, err := v.API.Deadline(ctx, DEADLINE_OFFSET)
 	if err != nil {
-		return sodaxapi.IntentParams{}, nil, err
+		return sodaxapi.IntentParams{}, err
 	}
 	wallet, err := v.Signer.Address()
 	if err != nil {
-		return sodaxapi.IntentParams{}, nil, err
+		return sodaxapi.IntentParams{}, err
 	}
 	minOut := new(big.Int).Quo(new(big.Int).Mul(quoted, big.NewInt(BPS-slippageBps)), big.NewInt(BPS))
-	return sodaxapi.NewHederaIntent(in.EVMAddress, out.EVMAddress, order.Amount, minOut.String(), deadline, wallet.Hex()), quoted, nil
+	return sodaxapi.NewHederaIntent(in.EVMAddress, out.EVMAddress, order.Amount, minOut.String(), deadline, wallet.Hex()), nil
 }
 
 func (v *Venue) ensureAllowance(ctx context.Context, in tokens.Token, params sodaxapi.IntentParams) error {
@@ -138,23 +143,25 @@ func (v *Venue) ensureAllowance(ctx context.Context, in tokens.Token, params sod
 	return nil
 }
 
-func (v *Venue) createAndBroadcast(ctx context.Context, order ledger.Order, params sodaxapi.IntentParams, quoted money.Amount, priceOut string) (Pending, error) {
+func (v *Venue) createAndBroadcast(ctx context.Context, order ledger.Order, params sodaxapi.IntentParams, priceOut string) (Pending, error) {
 	created, err := v.API.CreateIntent(ctx, params)
 	if err != nil {
 		return Pending{}, err
 	}
-	p := Pending{Order: order, Intent: created.Intent, QuotedOut: quoted, PriceOut: priceOut}
-	if p.IntentRow, err = v.insertIntent(ctx, order.ID); err != nil {
+	p := Pending{Order: order, Intent: created.Intent, Relay: created.RelayData.Payload, PriceOut: priceOut}
+	if err := v.insertIntent(ctx, &p); err != nil {
 		return Pending{}, err
 	}
 	if p.SrcTxHash, err = v.broadcast(ctx, created.Tx, v.deposit(order, params)); err != nil {
-		_ = v.setState(ctx, p.IntentRow, StateFailed, nil)
+		if !errors.Is(err, hedera.ErrUncertain) {
+			_ = v.setState(ctx, p.IntentRow, StateFailed, nil)
+		}
 		return Pending{}, err
 	}
 	if err := v.recordSubmitted(ctx, p); err != nil {
-		return Pending{}, err
+		return Pending{}, &hedera.UncertainError{TxHash: p.SrcTxHash, Err: err}
 	}
-	return p, v.submitWithRetry(ctx, p, created.RelayData.Payload)
+	return p, v.submitWithRetry(ctx, p)
 }
 
 // SODAX takes HBAR inputAmount in tinybars (8 dec) but msg.value in weibars.
@@ -194,10 +201,9 @@ func (v *Venue) broadcast(ctx context.Context, tx sodaxapi.EVMTx, want expectati
 	return receipt.TxHash.Hex(), nil
 }
 
-func (v *Venue) submitWithRetry(ctx context.Context, p Pending, relay string) error {
-	wallet, _ := v.Signer.Address()
-	req := sodaxapi.SubmitRequest{TxHash: p.SrcTxHash, SrcChainKey: sodaxapi.HEDERA_CHAIN_KEY,
-		WalletAddress: wallet.Hex(), Intent: p.Intent, RelayData: relay}
+// The deposit is already on chain, so a relay failure leaves the order for resume, never failed.
+func (v *Venue) submitWithRetry(ctx context.Context, p Pending) error {
+	req := v.submitRequest(p)
 	var err error
 	for attempt := range SUBMIT_RETRIES {
 		if _, err = v.API.SubmitTx(ctx, req); err == nil {
@@ -209,17 +215,54 @@ func (v *Venue) submitWithRetry(ctx context.Context, p Pending, relay string) er
 		case <-time.After(SUBMIT_BACKOFF << attempt):
 		}
 	}
-	return fmt.Errorf("sodax venue: submit-tx: %w", err)
+	return &hedera.UncertainError{TxHash: p.SrcTxHash, Err: fmt.Errorf("sodax venue: submit-tx: %w", err)}
 }
 
-func (v *Venue) insertIntent(ctx context.Context, orderID int64) (int64, error) {
-	var id int64
-	err := v.DB.QueryRow(ctx, `INSERT INTO exec.sodax_intents (order_id, state) VALUES ($1, $2) RETURNING id`,
-		orderID, StatePending).Scan(&id)
+func (v *Venue) submitRequest(p Pending) sodaxapi.SubmitRequest {
+	wallet, _ := v.Signer.Address()
+	return sodaxapi.SubmitRequest{TxHash: p.SrcTxHash, SrcChainKey: sodaxapi.HEDERA_CHAIN_KEY,
+		WalletAddress: wallet.Hex(), Intent: p.Intent, RelayData: p.Relay}
+}
+
+func (v *Venue) insertIntent(ctx context.Context, p *Pending) error {
+	err := v.DB.QueryRow(ctx, `INSERT INTO exec.sodax_intents (order_id, state, intent, relay_payload, price_out)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+		p.Order.ID, StatePending, p.Intent, p.Relay, p.PriceOut).Scan(&p.IntentRow, &p.Since)
 	if err != nil {
-		return 0, fmt.Errorf("sodax venue: insert intent: %w", err)
+		return fmt.Errorf("sodax venue: insert intent: %w", err)
 	}
-	return id, nil
+	return nil
+}
+
+// Resumable lists settles a restart or an uncertain broadcast left behind; the hash may only be on the order.
+func (v *Venue) Resumable(ctx context.Context) ([]Pending, error) {
+	rows, err := v.DB.Query(ctx, `SELECT i.id, i.order_id, COALESCE(i.src_tx_hash, o.venue_ref), i.intent, i.relay_payload,
+		i.price_out, i.created_at FROM exec.sodax_intents i JOIN exec.orders o ON o.id = i.order_id
+		WHERE o.status IN ('submitted', 'unknown') AND i.state IN ($1, $2) AND i.intent IS NOT NULL
+		AND COALESCE(i.src_tx_hash, o.venue_ref) IS NOT NULL`, StatePending, StateSubmitted)
+	if err != nil {
+		return nil, fmt.Errorf("sodax venue: resumable: %w", err)
+	}
+	pending, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Pending, error) {
+		var p Pending
+		err := row.Scan(&p.IntentRow, &p.Order.ID, &p.SrcTxHash, &p.Intent, &p.Relay, &p.PriceOut, &p.Since)
+		return p, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sodax venue: resumable: %w", err)
+	}
+	return v.withOrders(ctx, pending)
+}
+
+func (v *Venue) withOrders(ctx context.Context, pending []Pending) ([]Pending, error) {
+	for i := range pending {
+		order, err := ledger.GetOrder(ctx, v.DB, pending[i].Order.ID)
+		if err != nil {
+			return nil, err
+		}
+		pending[i].Order = order
+	}
+	return pending, nil
 }
 
 func (v *Venue) recordSubmitted(ctx context.Context, p Pending) error {

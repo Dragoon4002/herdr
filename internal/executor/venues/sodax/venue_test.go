@@ -64,9 +64,16 @@ func (a *assoc) EnsureAssociated(_ context.Context, id string) error {
 	return nil
 }
 
+type received struct{ amount atomic.Int64 }
+
+func (r *received) Received(context.Context, tokens.Token, time.Time) (*big.Int, error) {
+	return big.NewInt(r.amount.Load()), nil
+}
+
 type api struct {
 	from        string
 	finalStatus string
+	relayingFor int32
 	submits     atomic.Int32
 	cancels     atomic.Int32
 	polls       atomic.Int32
@@ -94,7 +101,7 @@ func (a *api) server(t *testing.T) *sodaxapi.Client {
 	})
 	mux.HandleFunc("GET /v1/swaps/submit-tx/status", func(w http.ResponseWriter, _ *http.Request) {
 		status := "relaying"
-		if a.polls.Add(1) > 1 {
+		if a.polls.Add(1) > max(a.relayingFor, 1) {
 			status = a.finalStatus
 		}
 		_, _ = w.Write([]byte(`{"success":true,"data":{"status":"` + status + `","userMessage":"solver declined","result":{"intent_hash":"0xih"}}}`))
@@ -109,6 +116,11 @@ func (a *api) server(t *testing.T) *sodaxapi.Client {
 }
 
 func venue(t *testing.T, pool *pgxpool.Pool, a *api) (*Venue, *chain, *assoc) {
+	v, c, as, _ := venueWith(t, pool, a, 5_400_000)
+	return v, c, as
+}
+
+func venueWith(t *testing.T, pool *pgxpool.Pool, a *api, got int64) (*Venue, *chain, *assoc, *received) {
 	key, _ := crypto.GenerateKey()
 	reg := tokens.SaucerSwap()
 	reg["NVDA"] = tokens.Token{Symbol: "NVDA", TokenID: "0.0.10839711", EVMAddress: "0x0000000000000000000000000000000000a5659f", Decimals: 8}
@@ -116,8 +128,10 @@ func venue(t *testing.T, pool *pgxpool.Pool, a *api) (*Venue, *chain, *assoc) {
 	s := signer{key: crypto.FromECDSA(key)}
 	wallet, _ := s.Address()
 	a.from = wallet.Hex()
-	return &Venue{API: a.server(t), Backend: c, Signer: s, Tokens: reg, Assoc: as,
-		DB: pool, PollEvery: time.Millisecond, SettleTimeout: 5 * time.Second}, c, as
+	r := &received{}
+	r.amount.Store(got)
+	return &Venue{API: a.server(t), Backend: c, Signer: s, Tokens: reg, Assoc: as, Chain: r,
+		DB: pool, PollEvery: time.Millisecond, SettleTimeout: 5 * time.Second}, c, as, r
 }
 
 func liveOrder(t *testing.T, pool *pgxpool.Pool) ledger.Order {
@@ -163,7 +177,7 @@ func TestSolvedIntentFills(t *testing.T) {
 		t.Fatalf("state %s hash %v order %+v", state, hash, got)
 	}
 	h, _ := ledger.Holdings(ctx, pool, trade.Live)
-	if h["NVDA"].Units().String() != "5500000" {
+	if h["NVDA"].Units().String() != "5400000" {
 		t.Fatalf("holdings %v", h)
 	}
 }
@@ -171,7 +185,7 @@ func TestSolvedIntentFills(t *testing.T) {
 func TestFailedIntentCancelsAndFailsOrder(t *testing.T) {
 	pool := exectest.Pool(t)
 	a := &api{finalStatus: "failed"}
-	v, c, _ := venue(t, pool, a)
+	v, c, _, _ := venueWith(t, pool, a, 0)
 	ctx := context.Background()
 	order := liveOrder(t, pool)
 	p, err := v.Submit(ctx, order, 100, "180")
@@ -196,7 +210,7 @@ func TestFailedIntentCancelsAndFailsOrder(t *testing.T) {
 func TestSettleTimeoutCancels(t *testing.T) {
 	pool := exectest.Pool(t)
 	a := &api{finalStatus: "relaying"}
-	v, _, _ := venue(t, pool, a)
+	v, _, _, _ := venueWith(t, pool, a, 0)
 	v.SettleTimeout = 20 * time.Millisecond
 	ctx := context.Background()
 	p, err := v.Submit(ctx, liveOrder(t, pool), 100, "180")

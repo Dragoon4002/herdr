@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -172,5 +173,30 @@ func TestConcurrentExecutesUseDistinctNonces(t *testing.T) {
 			t.Fatalf("nonce reused: %v", b.nonces)
 		}
 		seen[n] = true
+	}
+}
+
+func TestCreditsCountsOnlyPayerTransfers(t *testing.T) {
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.RawQuery
+		_, _ = w.Write([]byte(`{"transactions":[
+			{"token_transfers":[{"token_id":"0.0.9","account":"0.0.77","amount":-500},{"token_id":"0.0.9","account":"0.0.5","amount":500}],"transfers":[]},
+			{"token_transfers":[{"token_id":"0.0.9","account":"0.0.66","amount":-40},{"token_id":"0.0.9","account":"0.0.5","amount":40}],"transfers":[]},
+			{"token_transfers":[],"transfers":[{"account":"0.0.77","amount":-300},{"account":"0.0.5","amount":300}]}]}`))
+	}))
+	defer srv.Close()
+	m := Mirror{BaseURL: srv.URL, HTTP: srv.Client()}
+	since := time.Unix(1700000000, 5)
+	got, err := m.Credits(context.Background(), "0.0.5", "0.0.9", "0.0.77", since)
+	if err != nil || got.String() != "500" {
+		t.Fatalf("token credits %v %v", got, err)
+	}
+	if !strings.Contains(query, "timestamp=gt%3A1700000000.000000005") {
+		t.Fatalf("query %s", query)
+	}
+	hbar, _ := m.Credits(context.Background(), "0.0.5", "", "0.0.77", since)
+	if hbar.String() != "300" {
+		t.Fatalf("hbar credits %v", hbar)
 	}
 }

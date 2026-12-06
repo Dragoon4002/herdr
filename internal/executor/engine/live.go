@@ -38,8 +38,9 @@ type Live struct {
 	Background    context.Context
 	SettleTimeout time.Duration
 
-	mu     sync.Mutex
-	native *hedera.Native
+	mu       sync.Mutex
+	native   *hedera.Native
+	settling sync.Map
 }
 
 func (l *Live) Ready(ctx context.Context) error {
@@ -174,18 +175,52 @@ func (l *Live) swapSaucer(ctx context.Context, order ledger.Order, reg tokens.Re
 
 // SODAX settles asynchronously: submit now, poll in the background until solved, failed or timed out.
 func (l *Live) swapSodax(ctx context.Context, order ledger.Order, reg tokens.Registry, slippageBps int64, pxOut string) error {
-	venue := &sodaxvenue.Venue{API: l.Sodax, Backend: l.EVM, Signer: l.Wallet, Tokens: reg, Assoc: l, DB: l.DB,
-		SettleTimeout: l.SettleTimeout}
+	venue := l.sodaxVenue(reg)
 	pending, err := venue.Submit(ctx, order, slippageBps, pxOut)
 	if err != nil {
 		return err
 	}
+	l.settle(venue, pending)
+	return nil
+}
+
+func (l *Live) sodaxVenue(reg tokens.Registry) *sodaxvenue.Venue {
+	return &sodaxvenue.Venue{API: l.Sodax, Backend: l.EVM, Signer: l.Wallet, Tokens: reg, Assoc: l, Chain: l, DB: l.DB,
+		SettleTimeout: l.SettleTimeout}
+}
+
+// One settle goroutine per intent row, whether started by a trade, a restart, or reconciliation.
+func (l *Live) settle(venue *sodaxvenue.Venue, p sodaxvenue.Pending) {
+	if _, running := l.settling.LoadOrStore(p.IntentRow, true); running {
+		return
+	}
 	go func() {
-		if err := venue.Settle(l.Background, pending); err != nil {
-			slog.Error("engine: sodax settle", "order", order.ID, "err", err)
+		defer l.settling.Delete(p.IntentRow)
+		if err := venue.Settle(l.Background, p); err != nil {
+			slog.Error("engine: sodax settle", "order", p.Order.ID, "err", err)
 		}
 	}()
-	return nil
+}
+
+func (l *Live) ResumeSettles(ctx context.Context) error {
+	reg, err := tokens.Load(ctx, l.DB)
+	if err != nil {
+		return err
+	}
+	venue := l.sodaxVenue(reg)
+	pending, err := venue.Resumable(ctx)
+	for _, p := range pending {
+		l.settle(venue, p)
+	}
+	return err
+}
+
+func (l *Live) Received(ctx context.Context, token tokens.Token, since time.Time) (*big.Int, error) {
+	id, err := l.accountID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return l.Mirror.Credits(ctx, id, token.TokenID, sodaxvenue.ASSET_MANAGER_ACCOUNT, since)
 }
 
 func (l *Live) Close() {

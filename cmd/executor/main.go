@@ -113,6 +113,11 @@ func startBackground(ctx context.Context, cfg settings, deps service.Deps, core 
 	}
 	go approvals.RunExpiry(ctx, deps.DB)
 	go func() {
+		if err := core.Live.ResumeSettles(ctx); err != nil {
+			slog.Warn("executor: resume sodax settles", "err", err)
+		}
+	}()
+	go func() {
 		if err := (paper.Matcher{DB: deps.DB}).Run(ctx, deps.Redis); err != nil && ctx.Err() == nil {
 			slog.Error("executor: paper matcher stopped", "err", err)
 		}

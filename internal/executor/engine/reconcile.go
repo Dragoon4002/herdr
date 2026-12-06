@@ -19,6 +19,9 @@ import (
 const RECONCILE_GRACE = 10 * time.Minute
 
 func (l *Live) Reconcile(ctx context.Context) error {
+	if err := l.ResumeSettles(ctx); err != nil {
+		slog.Warn("engine: resume sodax settles", "err", err)
+	}
 	rows, err := l.DB.Query(ctx, `SELECT id, EXTRACT(EPOCH FROM now() - created_at)::bigint
 		FROM exec.orders WHERE status = $1 AND mode = 'live' AND venue = $2`, ledger.StatusUnknown, trade.VenueSaucerSwap)
 	if err != nil {

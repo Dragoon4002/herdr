@@ -10,7 +10,15 @@ UPDATE exec.orders SET reconciled_at = created_at WHERE status = 'failed';
 CREATE UNIQUE INDEX orders_decision_once ON exec.orders (decision_id)
     WHERE decision_id IS NOT NULL AND status NOT IN ('denied', 'moved');
 
+-- Pending SODAX settles survive restarts: everything Settle needs lives on the intent row.
+ALTER TABLE exec.sodax_intents
+    ADD COLUMN intent        jsonb,
+    ADD COLUMN relay_payload text,
+    ADD COLUMN price_out     text,
+    ADD COLUMN created_at    timestamptz NOT NULL DEFAULT now();
+
 -- +goose Down
+ALTER TABLE exec.sodax_intents DROP COLUMN intent, DROP COLUMN relay_payload, DROP COLUMN price_out, DROP COLUMN created_at;
 DROP INDEX exec.orders_decision_once;
 ALTER TABLE exec.orders DROP COLUMN reconciled_at;
 INSERT INTO exec.limits (key, value) SELECT '_state.paused', paused::text FROM exec.mode

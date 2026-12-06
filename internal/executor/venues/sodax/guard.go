@@ -24,6 +24,9 @@ const (
 ]`
 )
 
+// Hedera account of the SpokeAssetManager; solver payouts arrive from it.
+const ASSET_MANAGER_ACCOUNT = "0.0.10495847"
+
 // Hedera spoke contracts from SODAX config.chains.hedera.addresses.
 var (
 	ASSET_MANAGER = common.HexToAddress("0x0df73542cC68bDC01b361d231c60F726B0e0bC05")
