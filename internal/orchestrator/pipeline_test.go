@@ -48,6 +48,9 @@ func TestCommitteeRunReservesDecisionAndStreamsProgress(t *testing.T) {
 	if !slices.Equal(stages, []string{STAGE_START, committee.STAGE_ANALYSTS, STAGE_VERDICT}) {
 		t.Fatalf("stages %v", stages)
 	}
+	if got := h.progress.payloads[1]["text"]; got != "**uptrend** in full" {
+		t.Fatalf("analyst text %v", got)
+	}
 }
 
 func TestCommitteeFailureMarksDecisionFailed(t *testing.T) {

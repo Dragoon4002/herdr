@@ -274,7 +274,7 @@ func (p *Pipeline) step(ctx context.Context, ref runRef, s committee.Step, extra
 		return
 	}
 	payload := map[string]any{
-		"decision_id": ref.id, "asset": ref.asset, "stage": s.Stage, "agent": s.Agent, "round": s.Round, "status": s.Status, "summary": s.Summary,
+		"decision_id": ref.id, "asset": ref.asset, "stage": s.Stage, "agent": s.Agent, "round": s.Round, "status": s.Status, "summary": s.Summary, "text": s.Text,
 	}
 	if !ref.asOf.IsZero() {
 		payload["replay"], payload["as_of"] = true, ref.asOf.UTC().Format(time.RFC3339)

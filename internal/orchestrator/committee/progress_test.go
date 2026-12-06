@@ -39,7 +39,7 @@ func TestProgressReportsEveryAgentStartAndFinish(t *testing.T) {
 		if _, ok := log.find(agent, STEP_STARTED, 0); !ok {
 			t.Errorf("no start for %s", agent)
 		}
-		if s, ok := log.find(agent, STEP_DONE, 0); !ok || s.Summary == "" {
+		if s, ok := log.find(agent, STEP_DONE, 0); !ok || s.Summary == "" || s.Text == "" {
 			t.Errorf("no summarised finish for %s: %+v", agent, s)
 		}
 	}
@@ -71,5 +71,26 @@ func TestSummaryLeadsWithHeadline(t *testing.T) {
 	pm := summarize(`{"verdict":"Buy","confidence":72,"rationale":"r","summary":"We bought the dip."}`)
 	if pm != "Buy, 72% confident. We bought the dip." {
 		t.Fatalf("pm summary %q", pm)
+	}
+}
+
+func TestFullTextKeepsMarkdown(t *testing.T) {
+	report := "**bullish**\n\n- RSI 24\n- " + strings.Repeat("long ", 100) + "end"
+	if got := fullText(report); got != report {
+		t.Fatalf("text %q", got)
+	}
+}
+
+func TestFullTextRendersStructuredOutput(t *testing.T) {
+	got := fullText(`{"verdict":"Hold","confidence":95,"rationale":"Range-bound; wait."}`)
+	if got != "**Hold**, 95% confident\n\nRange-bound; wait." {
+		t.Fatalf("text %q", got)
+	}
+}
+
+func TestFullTextClipsHugeOutput(t *testing.T) {
+	got := fullText(strings.Repeat("x", 2*TEXT_MAX_RUNES))
+	if len([]rune(got)) != TEXT_MAX_RUNES || !strings.HasSuffix(got, "…") {
+		t.Fatalf("len %d", len([]rune(got)))
 	}
 }

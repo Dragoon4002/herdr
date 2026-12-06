@@ -146,7 +146,7 @@ func (c *fakeCommittee) run(_ context.Context, in committee.Input) (committee.Re
 	c.summary = "We added a small position after a sharp sell-off; downside is capped by a stop below support."
 	c.inputs = append(c.inputs, in)
 	if in.Progress != nil {
-		in.Progress(committee.Step{Stage: committee.STAGE_ANALYSTS, Agent: "technical", Status: committee.STEP_DONE, Summary: "uptrend"})
+		in.Progress(committee.Step{Stage: committee.STAGE_ANALYSTS, Agent: "technical", Status: committee.STEP_DONE, Summary: "uptrend", Text: "**uptrend** in full"})
 	}
 	if c.err != nil {
 		return committee.Result{}, c.err

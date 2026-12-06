@@ -23,6 +23,8 @@ const (
 
 	SUMMARY_MAX_RUNES  = 160
 	MIN_HEADLINE_RUNES = 20
+	// TEXT_MAX_RUNES bounds the full-output event payload; real reports stay well under it.
+	TEXT_MAX_RUNES = 6000
 )
 
 var markdown = strings.NewReplacer("*", "", "#", "", "`", "")
@@ -33,6 +35,7 @@ type Step struct {
 	Round   int    `json:"round,omitempty"`
 	Status  string `json:"status"`
 	Summary string `json:"summary,omitempty"`
+	Text    string `json:"text,omitempty"`
 }
 
 type Progress func(Step)
@@ -69,7 +72,7 @@ func (t *tracker) finished(ev *session.Event) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.emit(Step{Stage: stageOf(ev.Author), Agent: ev.Author, Round: t.rounds[ev.Author], Status: STEP_DONE, Summary: summarize(text)})
+	t.emit(Step{Stage: stageOf(ev.Author), Agent: ev.Author, Round: t.rounds[ev.Author], Status: STEP_DONE, Summary: summarize(text), Text: fullText(text)})
 }
 
 func (t *tracker) emit(s Step) {
@@ -99,19 +102,34 @@ func stageOf(agent string) string {
 	return ""
 }
 
+type structured struct {
+	Verdict, Signal, Rationale, Reasoning, Summary string
+	Confidence                                     float64
+}
+
+// parseStructured recognises legend/PM JSON outputs by their verdict or signal field.
+func parseStructured(text string) (structured, bool) {
+	var v structured
+	ok := json.Unmarshal([]byte(text), &v) == nil && (v.Verdict != "" || v.Signal != "")
+	return v, ok
+}
+
 // Structured outputs (legends, PM) read better as one line than as raw JSON; prose reports lead with a headline line.
 func summarize(text string) string {
-	var v struct {
-		Verdict, Signal, Rationale, Reasoning, Summary string
-		Confidence                                     float64
-	}
-	if json.Unmarshal([]byte(text), &v) == nil && (v.Verdict != "" || v.Signal != "") {
-		label := v.Verdict + v.Signal
-		text = fmt.Sprintf("%s, %.0f%% confident. %s", label, v.Confidence, firstNonEmpty(v.Summary, v.Rationale+v.Reasoning))
+	if v, ok := parseStructured(text); ok {
+		text = fmt.Sprintf("%s, %.0f%% confident. %s", v.Verdict+v.Signal, v.Confidence, firstNonEmpty(v.Summary, v.Rationale+v.Reasoning))
 	} else {
 		text = headline(markdown.Replace(text))
 	}
 	return clip(strings.Join(strings.Fields(markdown.Replace(text)), " "), SUMMARY_MAX_RUNES)
+}
+
+// fullText keeps prose markdown as is and renders structured JSON as readable markdown.
+func fullText(text string) string {
+	if v, ok := parseStructured(text); ok {
+		text = fmt.Sprintf("**%s**, %.0f%% confident\n\n%s", v.Verdict+v.Signal, v.Confidence, firstNonEmpty(v.Rationale+v.Reasoning, v.Summary))
+	}
+	return clip(strings.TrimSpace(text), TEXT_MAX_RUNES)
 }
 
 // headline keeps the first line when it is a real headline, else the whole text.
