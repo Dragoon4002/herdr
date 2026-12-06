@@ -72,6 +72,11 @@ func startWorkers(ctx context.Context, deps service.Deps, cfg settings) {
 	go pollTicks(ctx, deps.Redis, cfg.hyperliquid, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
 	go syncCandles(ctx, deps, cfg)
+	for _, source := range []FundingSource{cfg.binance, cfg.hyperliquid} {
+		go runEvery(ctx, FUNDING_INTERVAL, func(ctx context.Context) error {
+			return syncFunding(ctx, deps.DB, deps.Redis, source, cfg.assets)
+		})
+	}
 	catalog := &Catalog{
 		Sodax: cfg.sodax, DB: deps.DB, RetryDelay: SODAX_RETRY_DELAY,
 		Limiter: redisx.RateLimiter{Client: deps.Redis, Provider: VenueSodax, Limit: int64(cfg.sodaxLimit), Window: time.Second},
