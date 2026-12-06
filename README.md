@@ -4,6 +4,14 @@ Self-hosted AI fund on Hedera. A committee of LLM agents debates every trade; a 
 
 ## Run
 
+One command (clones, writes `.env`, uses the GPU when present, starts the stack, prints the setup code):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/snehendu098/herdr/main/install.sh | bash
+```
+
+Or by hand:
+
 ```bash
 cp .env.example .env   # optional keys
 make up                # http://localhost:8000
