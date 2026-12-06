@@ -57,5 +57,9 @@ func scanMonitor(row pgx.Row) (Monitor, error) {
 		return Monitor{}, err
 	}
 	m.Cooldown = time.Duration(cooldownSecs * float64(time.Second))
+	if m.LastFired != nil {
+		utc := m.LastFired.UTC()
+		m.LastFired = &utc
+	}
 	return m, nil
 }

@@ -87,5 +87,6 @@ func scanRecord(row pgx.Row) (Record, error) {
 	if s != nil {
 		r.Spec = *s
 	}
+	r.CreatedAt = r.CreatedAt.UTC()
 	return r, err
 }

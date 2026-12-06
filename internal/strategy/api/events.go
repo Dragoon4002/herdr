@@ -51,6 +51,9 @@ func (h *handler) listEvents(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
+	for i := range list {
+		list[i].TS = list[i].TS.UTC()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"events": append([]eventView{}, list...)})
 }
 
