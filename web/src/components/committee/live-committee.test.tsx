@@ -49,6 +49,13 @@ describe("LiveCommittee", () => {
     expect(screen.getByRole("button", { name: /committee running/i })).toBeDisabled();
   });
 
+  it("settles from the stored decision when the stream missed the verdict", async () => {
+    serveEvents([step(2, { stage: "analysts", agent: "technical", status: "started", decision_id: 42 }), step(1, { stage: "start", status: "started", decision_id: 42 })]);
+    renderWithClient(<LiveCommittee asset="HBAR" kind="crypto" />);
+    expect(await screen.findByText(/^Verdict: /)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run committee now" })).toBeEnabled();
+  });
+
   it("treats a 409 as a run already in progress", async () => {
     serveEvents([]);
     server.use(

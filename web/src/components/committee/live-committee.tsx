@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useDecision, useEventLog, useRunCommittee } from "@/lib/api/queries";
-import { isActive, latestRun, type CommitteeRun } from "@/lib/committee";
+import { isActive, latestRun, settle, type CommitteeRun } from "@/lib/committee";
 import { CommitteeTimeline } from "./committee-timeline";
 
 // A run that never reserves a decision (snapshot or LLM setup failed) stops looking busy after this.
@@ -22,7 +22,9 @@ type Kind = "crypto" | "stock";
 export function useCommitteeRun(asset: string) {
   const events = useEventLog();
   const now = useNow();
-  const run = latestRun(events.data ?? [], asset);
+  const latest = latestRun(events.data ?? [], asset);
+  const decision = useDecision(latest ? String(latest.decisionId) : "");
+  const run = latest && settle(latest, decision.data);
   const [requested, setRequested] = useState<{ at: number; after: number } | null>(null);
   const waiting = !!requested && (run?.decisionId ?? 0) <= requested.after && now - requested.at < START_GRACE_MS;
   const busy = waiting || (!!run && isActive(run, now));

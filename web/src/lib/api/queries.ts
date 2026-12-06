@@ -175,11 +175,13 @@ export function useDecisions(asset?: string) {
   });
 }
 
+// A running decision is polled so the page settles even if the stream drops the run's last event.
 export function useDecision(id: string) {
   return useQuery({
     queryKey: [...keys.decisions, "detail", id],
     enabled: !!id && id !== "_",
     queryFn: ({ signal }) => api<DecisionWire>("orchestrator", `/decisions/${id}`, { signal }).then(toDecision),
+    refetchInterval: (q) => (q.state.data?.state === "running" ? POLL_FAST : false),
   });
 }
 
@@ -193,7 +195,7 @@ export function useHcsRecords(decisionId: number) {
 export function useEventLog() {
   return useQuery({
     queryKey: keys.events,
-    queryFn: ({ signal }) => api<{ events: HerdrEvent[] }>("strategy", "/events?limit=50", { signal }).then((r) => r.events),
+    queryFn: ({ signal }) => api<{ events: HerdrEvent[] }>("strategy", "/events?latest=1&limit=200", { signal }).then((r) => r.events),
   });
 }
 

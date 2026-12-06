@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HerdrEvent } from "./api/types";
-import { isActive, latestRun, runFor, stepLabel } from "./committee";
+import { isActive, latestRun, runFor, settle, stepLabel } from "./committee";
 
 let nextId = 1;
 const progress = (payload: Record<string, unknown>, ts = "2026-12-06T09:00:00Z"): HerdrEvent => ({
@@ -56,6 +56,15 @@ describe("committee runs", () => {
     const r = runFor(run, 7)!;
     expect(isActive(r, Date.parse("2026-12-06T09:05:00Z"))).toBe(true);
     expect(isActive(r, Date.parse("2026-12-06T09:11:00Z"))).toBe(false);
+  });
+
+  it("trusts the stored decision when the stream missed the end of a run", () => {
+    const running = runFor(run, 7)!;
+    const decision = (state: "running" | "failed" | "done") => ({ state, verdict: { verdict: "Buy" as const, confidence: 74 } });
+    expect(settle(running, decision("running")).state).toBe("running");
+    expect(settle(running, decision("done"))).toMatchObject({ state: "done", verdict: "Buy, 74% confident" });
+    expect(settle(running, decision("failed")).state).toBe("failed");
+    expect(settle(running, undefined)).toBe(running);
   });
 
   it("names each step for people", () => {

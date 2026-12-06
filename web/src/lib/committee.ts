@@ -60,6 +60,18 @@ export const latestRun = (events: HerdrEvent[], asset: string) => committeeRuns(
 export const runFor = (events: HerdrEvent[], decisionId: number) => committeeRuns(events).find((r) => r.decisionId === decisionId);
 export const isActive = (run: CommitteeRun, now: number) => run.state === "running" && now - Date.parse(run.startedAt) < RUN_TIMEOUT_MS;
 
+interface StoredDecision {
+  state: "running" | "failed" | "done";
+  verdict: { verdict: string; confidence: number };
+}
+
+// The stream can miss a run's last event (reconnects, the event tail); the stored decision is the truth.
+export function settle(run: CommitteeRun, decision?: StoredDecision): CommitteeRun {
+  if (run.state !== "running" || !decision || decision.state === "running") return run;
+  if (decision.state === "failed") return { ...run, state: "failed", error: "the run stopped; open the decision for details" };
+  return { ...run, state: "done", verdict: `${decision.verdict.verdict}, ${Math.round(decision.verdict.confidence)}% confident` };
+}
+
 const titled = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const NAMES: Record<string, string> = { onchain: "On-chain analyst", trader: "Trader", pm: "Portfolio manager" };
 
