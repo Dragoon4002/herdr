@@ -177,7 +177,7 @@ func TestBarCloseEmitsSignalAndProposes(t *testing.T) {
 	}
 	a := f.exec.proposed[0]
 	if len(f.exec.proposed) != 1 || a.Source != fmt.Sprintf("rule:strategy:%d", f.rec.ID) || a.Type != "swap" || a.Venue != "saucerswap" ||
-		a.AssetIn != "USDC" || a.AssetOut != "HBAR" || a.Amount != "25000000" || a.Decimals != 6 || a.Stop != "1.96" || a.Target != "2.08" || a.Mode != "paper" {
+		a.AssetIn != "USDC" || a.AssetOut != "HBAR" || a.Amount != "25000000" || a.Decimals != 6 || a.Stop != "1.96" || a.Target != "2.08" || a.Mode != "paper" || a.CauseEventID == 0 {
 		t.Fatalf("action %+v", f.exec.proposed)
 	}
 }

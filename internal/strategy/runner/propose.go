@@ -39,12 +39,12 @@ const (
 )
 
 // Returns an error only when the executor could not be asked; denials and skips are final for this signal.
-func (r *Runner) propose(ctx context.Context, due dueBar, sig eval.Signal, px float64) error {
-	action, skip, err := r.buildAction(ctx, due, sig, px)
+func (r *Runner) propose(ctx context.Context, d decision) error {
+	action, skip, err := r.buildAction(ctx, d)
 	if err != nil {
 		return err
 	}
-	log := slog.With("strategy", due.rec.ID, "asset", due.asset, "signal", sig.Action)
+	log := slog.With("strategy", d.rec.ID, "asset", d.asset, "signal", d.sig.Action)
 	if skip != skipNone {
 		log.Info("runner: proposal skipped", "reason", string(skip))
 		return nil
@@ -70,29 +70,30 @@ func logResult(log *slog.Logger, res upstream.ProposeResult) error {
 	return nil
 }
 
-func (r *Runner) buildAction(ctx context.Context, due dueBar, sig eval.Signal, px float64) (upstream.Action, skipReason, error) {
-	pf, err := r.Executor.Portfolio(ctx, due.rec.Mode)
+func (r *Runner) buildAction(ctx context.Context, d decision) (upstream.Action, skipReason, error) {
+	pf, err := r.Executor.Portfolio(ctx, d.rec.Mode)
 	if err != nil {
 		return upstream.Action{}, skipNone, fmt.Errorf("portfolio: %w", err)
 	}
-	base, err := r.baseAction(ctx, due, px)
+	base, err := r.baseAction(ctx, d)
 	if err != nil {
 		return upstream.Action{}, skipNone, err
 	}
-	if sig.Action == eval.Sell {
-		return sellAction(base, pf, due.asset)
+	if d.sig.Action == eval.Sell {
+		return sellAction(base, pf, d.asset)
 	}
-	return buyAction(base, due.rec.Spec.Sizing, sig, px, float64(pf.Equity), due.asset)
+	return buyAction(base, d.rec.Spec.Sizing, d.sig, d.px, float64(pf.Equity), d.asset)
 }
 
 // Tokenized stocks only trade through SODAX, whatever venue the spec names.
-func (r *Runner) baseAction(ctx context.Context, due dueBar, px float64) (upstream.Action, error) {
+func (r *Runner) baseAction(ctx context.Context, d decision) (upstream.Action, error) {
 	kinds, err := r.Tokens.Kinds(ctx)
 	if err != nil {
 		return upstream.Action{}, fmt.Errorf("token kinds: %w", err)
 	}
-	a := upstream.Action{Type: ACTION_SWAP, Venue: due.rec.Spec.Venue, Price: formatPrice(px), Source: sourceOf(due.rec.ID), Mode: due.rec.Mode}
-	if kinds[due.asset] == KIND_STOCK {
+	a := upstream.Action{Type: ACTION_SWAP, Venue: d.rec.Spec.Venue, Price: formatPrice(d.px),
+		Source: sourceOf(d.rec.ID), CauseEventID: d.eventID, Mode: d.rec.Mode}
+	if kinds[d.asset] == KIND_STOCK {
 		a.Type, a.Venue = ACTION_STOCK_SWAP, VENUE_SODAX
 	}
 	return a, nil

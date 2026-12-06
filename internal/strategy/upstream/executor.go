@@ -6,17 +6,18 @@ import (
 )
 
 type Action struct {
-	Type     string `json:"type"`
-	Venue    string `json:"venue"`
-	AssetIn  string `json:"asset_in"`
-	AssetOut string `json:"asset_out"`
-	Amount   string `json:"amount"`
-	Decimals uint8  `json:"decimals"`
-	Price    string `json:"price,omitempty"`
-	Stop     string `json:"stop,omitempty"`
-	Target   string `json:"target,omitempty"`
-	Source   string `json:"source"`
-	Mode     string `json:"mode,omitempty"`
+	Type         string `json:"type"`
+	Venue        string `json:"venue"`
+	AssetIn      string `json:"asset_in"`
+	AssetOut     string `json:"asset_out"`
+	Amount       string `json:"amount"`
+	Decimals     uint8  `json:"decimals"`
+	Price        string `json:"price,omitempty"`
+	Stop         string `json:"stop,omitempty"`
+	Target       string `json:"target,omitempty"`
+	Source       string `json:"source"`
+	CauseEventID int64  `json:"cause_event_id,omitempty"`
+	Mode         string `json:"mode,omitempty"`
 }
 
 type ProposeResult struct {

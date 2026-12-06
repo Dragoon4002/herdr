@@ -59,6 +59,14 @@ type dueBar struct {
 
 func (d dueBar) key() barKey { return barKey{d.rec.ID, d.asset} }
 
+// decision is one published signal on its way to the executor.
+type decision struct {
+	dueBar
+	sig     eval.Signal
+	px      float64
+	eventID int64
+}
+
 // ponytail: evaluations run inline on the tick loop; move to a worker pool if many strategies share a bar close.
 type Runner struct {
 	Deps
@@ -140,21 +148,22 @@ func (r *Runner) evaluate(ctx context.Context, due dueBar) error {
 	if err != nil || !isNew {
 		return err
 	}
-	return r.act(ctx, due, sig, closed[len(closed)-1].Close)
+	return r.act(ctx, decision{dueBar: due, sig: sig, px: closed[len(closed)-1].Close})
 }
 
 // Direction is only recorded once handled, so a failed proposal is retried on the next bar.
-func (r *Runner) act(ctx context.Context, due dueBar, sig eval.Signal, px float64) error {
-	if err := r.publish(ctx, due, sig, px); err != nil {
+func (r *Runner) act(ctx context.Context, d decision) error {
+	var err error
+	if d.eventID, err = r.publish(ctx, d); err != nil {
 		return err
 	}
-	if !due.rec.Spec.RequireCommittee {
-		if err := r.propose(ctx, due, sig, px); err != nil {
-			slog.Error("runner: propose failed, retrying next bar", "strategy", due.rec.ID, "asset", due.asset, "err", err)
+	if !d.rec.Spec.RequireCommittee {
+		if err := r.propose(ctx, d); err != nil {
+			slog.Error("runner: propose failed, retrying next bar", "strategy", d.rec.ID, "asset", d.asset, "err", err)
 			return nil
 		}
 	}
-	r.setLastAction(due.key(), sig.Action)
+	r.setLastAction(d.key(), d.sig.Action)
 	return nil
 }
 
@@ -169,16 +178,19 @@ func (r *Runner) closedCandles(ctx context.Context, due dueBar) ([]eval.Candle, 
 	return slices.DeleteFunc(candles, func(c eval.Candle) bool { return c.TS.Add(tf).After(due.closeTS) }), nil
 }
 
-func (r *Runner) publish(ctx context.Context, due dueBar, sig eval.Signal, px float64) error {
+func (r *Runner) publish(ctx context.Context, d decision) (int64, error) {
 	payload := map[string]any{
-		"strategy_id": due.rec.ID, "name": due.rec.Name, "asset": due.asset, "signal": sig.Action, "source": sourceOf(due.rec.ID),
-		"px": formatPrice(px), "bar_close": due.closeTS, "stop": sig.Stop, "target": sig.Target, "reason": sig.Reason,
-		"mode": due.rec.Mode, "require_committee": due.rec.Spec.RequireCommittee,
+		"strategy_id": d.rec.ID, "name": d.rec.Name, "asset": d.asset, "signal": d.sig.Action, "source": sourceOf(d.rec.ID),
+		"px": formatPrice(d.px), "bar_close": d.closeTS, "stop": d.sig.Stop, "target": d.sig.Target, "reason": d.sig.Reason,
+		"mode": d.rec.Mode, "require_committee": d.rec.Spec.RequireCommittee,
 	}
-	return pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
-		_, err := events.Publish(ctx, tx, events.Draft{Source: SOURCE, Type: events.StrategySignal, Payload: payload})
+	var id int64
+	err := pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
+		var err error
+		id, err = events.Publish(ctx, tx, events.Draft{Source: SOURCE, Type: events.StrategySignal, Payload: payload})
 		return err
 	})
+	return id, err
 }
 
 func sourceOf(strategyID int64) string { return fmt.Sprintf("rule:strategy:%d", strategyID) }
