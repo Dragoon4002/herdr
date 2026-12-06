@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPct, formatPrice, formatUsd, fromUnits, toUnits } from "./format";
+import { formatCountdown, formatPct, formatPrice, formatUsd, fromUnits, toUnits } from "./format";
 
 describe("fromUnits", () => {
   it("scales smallest units by decimals", () => {
@@ -36,5 +36,14 @@ describe("display", () => {
     expect(formatPrice("0.091234")).toBe("0.09123");
     expect(formatPrice("182.4")).toBe("182.40");
     expect(formatPrice("64231.9")).toBe("64,231.90");
+  });
+});
+
+describe("formatCountdown", () => {
+  it("shows minutes and seconds, and expired at zero", () => {
+    expect(formatCountdown(14 * 60_000 + 5_000)).toBe("14:05");
+    expect(formatCountdown(59_000)).toBe("0:59");
+    expect(formatCountdown(0)).toBe("expired");
+    expect(formatCountdown(-10)).toBe("expired");
   });
 });
