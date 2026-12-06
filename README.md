@@ -27,7 +27,7 @@ Requires Docker. Optional profiles: `ollama` (local LLM), `gpu` (forecasting on 
 4. Open http://localhost:8000/setup (`HERDR_GATEWAY_PORT` changes the port) and walk the wizard: passphrase → AI model → wallet → risk → watchlist → **Fund**.
 5. The Fund step registers the AI identity (HCS-14 UAID, decisions topic, HCS-11 profile topic, account memo) and deploys the vault through `FundFactory` with the executor key as manager and executor. The fund then shows up on Herdr Invest. More funds: Vault page → New fund.
 
-Contracts are already on testnet (`contracts/deployments/testnet.json`); redeploy only for a fresh factory with `forge script contracts/script/Deploy.s.sol`.
+Contracts are already on testnet (`contracts/deployments/testnet.json`). A vault change ships as a new factory over the same tokens/oracle/venue: `forge script contracts/script/DeployFactory.s.sol` (updates `factory` in the JSON; copy it to `invest/src/config/deployments.json`). `Deploy.s.sol` redeploys everything.
 
 ## Develop
 
@@ -45,3 +45,7 @@ cd invest && bun install && bun run build   # static site in invest/out
 ```
 
 On Vercel: import the repo, set Root Directory to `invest`, framework Next.js, then deploy. Contract addresses come from `invest/src/config/deployments.json`.
+
+### Investor portal
+
+Each fund owner self-hosts their own portal. Set `NEXT_PUBLIC_FUND_ADDRESS` (see `invest/.env.example`) to your vault and `/` opens that fund directly; the fund list and other funds are hidden. Vaults are invite-only: only allowlisted wallets can deposit, while redeem and emergency exit stay open to every holder. Manage the allowlist on the bench Vault page → Investors (each add/remove is a manager-signed vault tx with a HashScan link). Everyone else sees "This fund is invite-only".
