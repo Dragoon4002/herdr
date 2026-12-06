@@ -127,3 +127,19 @@ func TestForecastSettingsTestReportsDevice(t *testing.T) {
 		t.Fatalf("test %+v", got)
 	}
 }
+
+func TestBuiltinTokenNeverSentToUserURL(t *testing.T) {
+	_, pool := setupDB(t)
+	user := newForecastServer(t)
+	r := NewForecastRouter(pool, llmtest.Secrets(t, pool), "http://unused", "builtin-secret")
+	for _, backend := range []string{BackendRemote, BackendNative} {
+		if _, err := r.Update(t.Context(), ForecastUpdate{Backend: backend, URL: user.URL}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, auth := range user.auth {
+		if strings.Contains(auth, "builtin-secret") {
+			t.Fatalf("builtin token leaked to user url: %q", auth)
+		}
+	}
+}

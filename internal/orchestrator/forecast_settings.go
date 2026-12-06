@@ -201,8 +201,9 @@ func (r *ForecastRouter) client(s ForecastSettings, token string) *svc.Forecast 
 	case BackendRemote:
 		return svc.NewForecast(s.URL, token)
 	case BackendNative:
-		return svc.NewForecast(orDefault(s.URL, NATIVE_FORECAST_URL), firstNonEmpty(token, r.builtinToken))
+		return svc.NewForecast(orDefault(s.URL, NATIVE_FORECAST_URL), token)
 	}
+	// The env token belongs to the compose forecast service only; user-set URLs never see it.
 	return svc.NewForecast(r.builtinURL, firstNonEmpty(token, r.builtinToken))
 }
 
