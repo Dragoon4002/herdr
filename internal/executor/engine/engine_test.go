@@ -420,6 +420,20 @@ func TestStockKindsDecideType(t *testing.T) {
 	}
 }
 
+func TestNonHederaTokenDenied(t *testing.T) {
+	ctx := context.Background()
+	for _, venue := range []string{trade.VenueSodax, trade.VenueSaucerSwap} {
+		e, pool := newEngine(t)
+		seedStocks(t, pool)
+		e.Prices = fixedPrices{"HBAR": "0.25", "SOL": "150"}
+		a := trade.Action{Type: trade.Swap, Venue: venue, AssetIn: "USDC", AssetOut: "SOL",
+			Amount: "1000000", Decimals: 6, Stop: "140", Source: "committee", PUp: "0.8"}
+		if res, _ := e.Propose(ctx, a); res.Result != ResultDenied || res.Risk.FailedCheck != riskgate.PairUnsupported {
+			t.Fatalf("%s USDC→SOL %+v", venue, res)
+		}
+	}
+}
+
 func TestLiveSodaxNeedsKey(t *testing.T) {
 	e, pool := liveEngine(t, nil)
 	ctx := context.Background()
