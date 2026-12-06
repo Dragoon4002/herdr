@@ -68,6 +68,21 @@ The model only proposes. It holds no key and cannot change limits.
 | Mirror node | Invest reads the HCS feed and fund history |
 | JSON-RPC (Hashio) | contract reads and writes |
 
+## Why our own markets on testnet
+
+The real venues Herdr is built for don't exist on Hedera testnet:
+- Tokenized stocks (NVDA, AAPL, TSLA, SPY and the rest, through SODAX) are only on Hedera mainnet.
+- Testnet DEX pools are thin and don't follow real prices.
+
+The track is judged on testnet, and a committee that debates real markets needs real prices. So we deployed our own testnet market:
+- **h-tokens:** hUSDC, hHBAR, hBTC, hETH, hSOL, hNVDA, hAAPL, hTSLA, hMSFT, hGOOGL, hAMZN, hSP500 and hNDX.
+- **`PriceOracle`:** fed with live Hyperliquid prices by our pricebot.
+- **`HerdrVenue`:** fills every trade at the oracle price.
+
+This gives the agent the same trade surface it will have on mainnet: crypto and stocks against a USD stable, at real prices, with every fill on-chain and verifiable.
+
+The executor already has venue adapters for SaucerSwap and SODAX (`internal/executor/venues`). Moving to mainnet means pointing the fund at those venues instead of `HerdrVenue`; the agent, risk gate, vault and HCS logging stay the same.
+
 ## Deployed (Hedera testnet)
 
 | Contract | Address |
