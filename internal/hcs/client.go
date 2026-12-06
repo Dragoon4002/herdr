@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	DEFAULT_MIRROR_URL   = "https://testnet.mirrornode.hedera.com"
-	OPERATOR_KEY_ENV     = "HEDERA_TESTNET_OPERATOR_KEY"
-	HTTP_TIMEOUT         = 15 * time.Second
+	DEFAULT_MIRROR_URL = "https://testnet.mirrornode.hedera.com"
+	OPERATOR_KEY_ENV   = "HEDERA_TESTNET_OPERATOR_KEY"
+	HTTP_TIMEOUT       = 15 * time.Second
 )
 
 var ErrNoOperator = errors.New("hcs: no operator key configured")
