@@ -47,8 +47,23 @@ services:
 
   strategy:
     <<: *go-service
-    build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: strategy } }
-    environment: { <<: *go-env, PORT: "8083" }
+    build: { context: .., dockerfile: deploy/strategy.Dockerfile }
+    environment:
+      <<: *go-env
+      PORT: "8083"
+      MARKET_DATA_URL: http://marketdata:8082
+      EXECUTOR_URL: http://executor:8084
+      PYSANDBOX_IMAGE: herdr-pysandbox
+      PYSANDBOX_TIMEOUT: 60s
+    # Host docker socket lets strategy spawn sibling sandbox containers; this is root-equivalent on the host.
+    volumes: [/var/run/docker.sock:/var/run/docker.sock]
+
+  # Build-only: `up --build` produces the herdr-pysandbox image, then the container exits immediately.
+  pysandbox:
+    build: { context: ../sandbox }
+    image: herdr-pysandbox
+    entrypoint: ["true"]
+    restart: "no"
 
   executor:
     <<: *go-service
