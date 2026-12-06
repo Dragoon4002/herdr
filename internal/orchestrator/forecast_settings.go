@@ -28,6 +28,7 @@ const (
 	PresetCustom   = "custom"
 
 	FORECAST_SETTINGS_KEY = "forecast_settings"
+	FORECAST_TOKEN_SECRET = "forecast_token"
 	NATIVE_FORECAST_URL   = "http://host.docker.internal:8090"
 	DEFAULT_FORECAST_TF   = "1h"
 	TEST_ASSET            = "HBAR"
@@ -72,40 +73,35 @@ type ForecastTest struct {
 	Error     string   `json:"error,omitempty"`
 }
 
-type storedForecast struct {
-	ForecastSettings
-	TokenCiphertext []byte `json:"token_ciphertext,omitempty"`
-}
-
-// ForecastRouter picks the Kronos backend from user settings; the token stays encrypted at rest.
+// ForecastRouter picks the Kronos backend from user settings; the token lives only in the vault.
 type ForecastRouter struct {
 	pool         *pgxpool.Pool
-	cipher       llm.Cipher
+	secrets      llm.Secrets
 	builtinURL   string
 	builtinToken string
 	mu           sync.Mutex
 	loaded       bool
-	current      storedForecast
+	current      ForecastSettings
 	token        string
 }
 
-func NewForecastRouter(pool *pgxpool.Pool, cipher llm.Cipher, builtinURL, builtinToken string) *ForecastRouter {
-	return &ForecastRouter{pool: pool, cipher: cipher, builtinURL: builtinURL, builtinToken: builtinToken}
+func NewForecastRouter(pool *pgxpool.Pool, secrets llm.Secrets, builtinURL, builtinToken string) *ForecastRouter {
+	return &ForecastRouter{pool: pool, secrets: secrets, builtinURL: builtinURL, builtinToken: builtinToken}
 }
 
-func defaultForecast() storedForecast {
+func defaultForecast() ForecastSettings {
 	p := PRESETS[PresetBalanced]
-	return storedForecast{ForecastSettings: ForecastSettings{
+	return ForecastSettings{
 		Backend: BackendBuiltinCPU, Preset: PresetBalanced, Paths: p[0], MaxContext: p[1], TF: DEFAULT_FORECAST_TF, Watchlist: []string{},
-	}}
+	}
 }
 
 func (r *ForecastRouter) Settings(ctx context.Context) (ForecastSettings, error) {
 	s, _, err := r.load(ctx)
-	return s.ForecastSettings, err
+	return s, err
 }
 
-func (r *ForecastRouter) load(ctx context.Context) (storedForecast, string, error) {
+func (r *ForecastRouter) load(ctx context.Context) (ForecastSettings, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.loaded {
@@ -113,17 +109,18 @@ func (r *ForecastRouter) load(ctx context.Context) (storedForecast, string, erro
 	}
 	s, err := r.read(ctx)
 	if err != nil {
-		return storedForecast{}, "", err
+		return ForecastSettings{}, "", err
 	}
-	token, err := r.open(s.TokenCiphertext)
+	token, _, err := r.secrets.Secret(ctx, FORECAST_TOKEN_SECRET)
 	if err != nil {
-		return storedForecast{}, "", err
+		return ForecastSettings{}, "", err
 	}
+	s.TokenSet = token != ""
 	r.current, r.token, r.loaded = s, token, true
 	return s, token, nil
 }
 
-func (r *ForecastRouter) read(ctx context.Context) (storedForecast, error) {
+func (r *ForecastRouter) read(ctx context.Context) (ForecastSettings, error) {
 	s := defaultForecast()
 	err := r.pool.QueryRow(ctx, `SELECT value FROM agent.user_profile WHERE key = $1`, FORECAST_SETTINGS_KEY).Scan(&s)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -132,23 +129,12 @@ func (r *ForecastRouter) read(ctx context.Context) (storedForecast, error) {
 	return s, err
 }
 
-func (r *ForecastRouter) open(sealed []byte) (string, error) {
-	if len(sealed) == 0 {
-		return "", nil
-	}
-	if r.cipher == nil {
-		return "", llm.ErrNoCipher
-	}
-	plain, err := r.cipher.Open(sealed)
-	return string(plain), err
-}
-
 func (r *ForecastRouter) Update(ctx context.Context, in ForecastUpdate) (ForecastSettings, error) {
-	prev, prevToken, err := r.load(ctx)
+	_, prevToken, err := r.load(ctx)
 	if err != nil {
 		return ForecastSettings{}, err
 	}
-	next, token, err := r.apply(prev, prevToken, in)
+	next, token, err := r.apply(ctx, prevToken, in)
 	if err != nil {
 		return ForecastSettings{}, err
 	}
@@ -159,33 +145,30 @@ func (r *ForecastRouter) Update(ctx context.Context, in ForecastUpdate) (Forecas
 	r.mu.Lock()
 	r.current, r.token = next, token
 	r.mu.Unlock()
-	out := next.ForecastSettings
 	if err := r.push(ctx, next, token); err != nil {
-		out.PushError = err.Error()
+		next.PushError = err.Error()
 	}
-	return out, nil
+	return next, nil
 }
 
-func (r *ForecastRouter) apply(prev storedForecast, prevToken string, in ForecastUpdate) (storedForecast, string, error) {
+func (r *ForecastRouter) apply(ctx context.Context, token string, in ForecastUpdate) (ForecastSettings, string, error) {
 	if err := validateUpdate(in); err != nil {
-		return storedForecast{}, "", err
+		return ForecastSettings{}, "", err
 	}
-	next := storedForecast{ForecastSettings: ForecastSettings{
+	next := ForecastSettings{
 		Backend: in.Backend, URL: in.URL, Preset: orDefault(in.Preset, PresetBalanced),
 		Watchlist: orEmpty(in.Watchlist), TF: orDefault(in.TF, DEFAULT_FORECAST_TF), Paths: in.Paths, MaxContext: in.MaxContext,
-	}, TokenCiphertext: prev.TokenCiphertext}
+	}
 	if p, ok := PRESETS[next.Preset]; ok {
 		next.Paths, next.MaxContext = p[0], p[1]
 	}
-	token := prevToken
 	if in.Token != nil {
-		sealed, err := r.seal(*in.Token)
-		if err != nil {
-			return storedForecast{}, "", err
+		if err := r.secrets.SetSecret(ctx, FORECAST_TOKEN_SECRET, *in.Token); err != nil {
+			return ForecastSettings{}, "", err
 		}
-		next.TokenCiphertext, token = sealed, *in.Token
+		token = *in.Token
 	}
-	next.TokenSet = len(next.TokenCiphertext) > 0
+	next.TokenSet = token != ""
 	return next, token, nil
 }
 
@@ -203,17 +186,7 @@ func validateUpdate(in ForecastUpdate) error {
 	return nil
 }
 
-func (r *ForecastRouter) seal(token string) ([]byte, error) {
-	if token == "" {
-		return nil, nil
-	}
-	if r.cipher == nil {
-		return nil, llm.ErrNoCipher
-	}
-	return r.cipher.Seal([]byte(token))
-}
-
-func (r *ForecastRouter) push(ctx context.Context, s storedForecast, token string) error {
+func (r *ForecastRouter) push(ctx context.Context, s ForecastSettings, token string) error {
 	client := r.client(s, token)
 	if client == nil {
 		return nil
@@ -221,7 +194,7 @@ func (r *ForecastRouter) push(ctx context.Context, s storedForecast, token strin
 	return client.PushConfig(ctx, svc.ForecastConfig{Paths: s.Paths, MaxContext: s.MaxContext, Watchlist: s.Watchlist, TF: s.TF})
 }
 
-func (r *ForecastRouter) client(s storedForecast, token string) *svc.Forecast {
+func (r *ForecastRouter) client(s ForecastSettings, token string) *svc.Forecast {
 	switch s.Backend {
 	case BackendOff:
 		return nil

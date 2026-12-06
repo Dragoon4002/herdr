@@ -3,7 +3,6 @@ package orchestrator
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/crypto/argon2"
 	"google.golang.org/adk/model"
 
 	"github.com/snehendu098/herdr/internal/events"
@@ -36,18 +34,19 @@ type api struct {
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	store, pool := setupDB(t)
-	llmStore := llm.NewStore(pool, llm.NewPassphraseCipher("pw"))
+	secrets := llmtest.Secrets(t, pool)
+	llmStore := llm.NewStore(pool, secrets)
 	gw := llm.New(llmStore, llmStore, func(context.Context, string, map[string]any) {})
 	sessions := NewSessions(pool)
 	runner := &fakeRunner{verdict: "Buy"}
 	exec := &fakeExec{}
 	rdb := redistest.Start(t)
 	s := &Server{
-		Auth:         NewAuth(rdb, testPassphrase),
+		Auth:         NewAuth(rdb, pool),
 		CommitteeCap: redisx.RateLimiter{Client: rdb, Provider: AGENT_COMMITTEE_RL_KEY, Limit: 2, Window: time.Hour},
 		Store:        store, Executor: exec, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
 		Waker:    NewWaker(runner, store, func(context.Context) bool { return false }),
-		Forecast: NewForecastRouter(pool, llm.NewPassphraseCipher("pw"), "http://forecast.invalid", ""),
+		Forecast: NewForecastRouter(pool, secrets, "http://forecast.invalid", ""),
 		Chat: &Chat{
 			Model:    func(ctx context.Context) (model.LLM, error) { return gw.Model(ctx, "chat") },
 			Pipeline: runner, Sessions: sessions,
@@ -136,6 +135,7 @@ func TestLLMConnectionsNeverLeakKeys(t *testing.T) {
 	if strings.Contains(body, "gsk_secret") || !strings.Contains(body, "groq") {
 		t.Fatalf("list body %s", body)
 	}
+	llmtest.AssertNoPlaintext(t, a.server.Store.pool, "gsk_secret")
 	status, out, _ = a.do("GET", "/llm/usage?day=2026-12-06", PRINCIPAL_HUMAN, nil)
 	if status != 200 || out["rows"] == nil {
 		t.Fatalf("usage %d %v", status, out)
@@ -149,6 +149,7 @@ func TestAgentTokensAndHumanOnlyRoutes(t *testing.T) {
 		t.Fatalf("create token %d %v", status, out)
 	}
 	token := out["token"].(string)
+	llmtest.AssertNoPlaintext(t, a.server.Store.pool, token)
 	principal := a.check(func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) })
 	if !strings.HasPrefix(principal, PRINCIPAL_AGENT) {
 		t.Fatalf("agent principal %q", principal)
@@ -198,17 +199,37 @@ func TestAuthCheckDeniesByDefault(t *testing.T) {
 	}
 }
 
-func TestLoginSessionLogout(t *testing.T) {
+func TestSetupLoginSessionLogout(t *testing.T) {
 	a := newAPI(t)
-	if status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": "nope"}, func(*http.Request) {}); status != http.StatusUnauthorized {
+	none := func(*http.Request) {}
+	if status, out, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": testPassphrase}, none); status != http.StatusConflict || errorCode(out) != "setup_required" {
+		t.Fatalf("login before setup %d %v", status, out)
+	}
+	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "short"}, none); status != http.StatusBadRequest {
+		t.Fatalf("weak setup %d %v", status, out)
+	}
+	res := a.raw("POST", "/auth/setup", map[string]any{"passphrase": testPassphrase}, none)
+	res.Body.Close()
+	sessionCookie(t, res)
+	if status, out, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": "attacker-takeover"}, none); status != http.StatusConflict || errorCode(out) != "already_set_up" {
+		t.Fatalf("second setup %d %v", status, out)
+	}
+	if _, out, _ := a.send("GET", "/auth/status", nil, none); out["passphrase_set"] != true {
+		t.Fatalf("status %v", out)
+	}
+	if status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": "nope-nope"}, none); status != http.StatusUnauthorized {
 		t.Fatalf("wrong passphrase status %d", status)
 	}
-	res := a.raw("POST", "/auth/login", map[string]any{"passphrase": testPassphrase}, func(*http.Request) {})
+	res = a.raw("POST", "/auth/login", map[string]any{"passphrase": testPassphrase}, none)
 	res.Body.Close()
 	cookie := sessionCookie(t, res)
 	withCookie := func(r *http.Request) { r.AddCookie(cookie) }
 	if p := a.check(withCookie); p != PRINCIPAL_HUMAN {
 		t.Fatalf("session principal %q", p)
+	}
+	llmtest.AssertNoPlaintext(t, a.server.Store.pool, testPassphrase)
+	if n, _ := a.server.Auth.redis.Exists(t.Context(), SESSION_PREFIX+cookie.Value).Result(); n != 0 {
+		t.Fatal("session id stored in plaintext")
 	}
 	if status, _, _ := a.send("POST", "/auth/logout", nil, withCookie); status != http.StatusNoContent {
 		t.Fatalf("logout %d", status)
@@ -231,6 +252,9 @@ func sessionCookie(t *testing.T, res *http.Response) *http.Cookie {
 
 func TestLoginIsRateLimited(t *testing.T) {
 	a := newAPI(t)
+	if _, err := a.server.Auth.Setup(t.Context(), testPassphrase); err != nil {
+		t.Fatal(err)
+	}
 	status := 0
 	for range LOGIN_LIMIT + 1 {
 		status, _, _ = a.send("POST", "/auth/login", map[string]any{"passphrase": "guess"}, func(*http.Request) {})
@@ -240,12 +264,13 @@ func TestLoginIsRateLimited(t *testing.T) {
 	}
 }
 
-func TestArgonHashedPassphrase(t *testing.T) {
-	salt := []byte("0123456789abcdef")
-	hash := argon2.IDKey([]byte("pw"), salt, 1, 8*1024, 1, 32)
-	encoded := "$argon2id$v=19$m=8192,t=1,p=1$" + base64.RawStdEncoding.EncodeToString(salt) + "$" + base64.RawStdEncoding.EncodeToString(hash)
-	for given, want := range map[string]bool{"pw": true, "nope": false} {
-		if ok, err := passphraseMatches(encoded, given); err != nil || ok != want {
+func TestArgonHashRoundTrip(t *testing.T) {
+	hash, err := hashPassphrase("pw-long-enough")
+	if err != nil || !strings.HasPrefix(hash, "$argon2id$v=19$") {
+		t.Fatalf("hash %q err %v", hash, err)
+	}
+	for given, want := range map[string]bool{"pw-long-enough": true, "nope": false} {
+		if ok, err := argonMatches(hash, given); err != nil || ok != want {
 			t.Fatalf("%q: ok %v err %v", given, ok, err)
 		}
 	}

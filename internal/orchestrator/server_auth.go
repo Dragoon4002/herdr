@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -11,13 +12,30 @@ import (
 var errUnauthenticated = errors.New("orchestrator: no valid session or agent token")
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	s.startSession(w, r, s.Auth.Login)
+}
+
+func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
+	s.startSession(w, r, s.Auth.Setup)
+}
+
+func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
+	set, err := s.Auth.IsSetUp(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"passphrase_set": set})
+}
+
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, open func(context.Context, string) (string, error)) {
 	var body struct {
 		Passphrase string `json:"passphrase"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	session, err := s.Auth.Login(r.Context(), body.Passphrase)
+	session, err := open(r.Context(), body.Passphrase)
 	if err != nil {
 		writeLoginError(w, err)
 		return
@@ -32,8 +50,12 @@ func writeLoginError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited", err.Error())
 	case errors.Is(err, ErrBadPassphrase):
 		writeError(w, http.StatusUnauthorized, "bad_passphrase", "wrong passphrase")
-	case errors.Is(err, ErrAuthNotConfigured):
-		writeError(w, http.StatusServiceUnavailable, "auth_not_configured", err.Error())
+	case errors.Is(err, ErrSetupRequired):
+		writeError(w, http.StatusConflict, "setup_required", err.Error())
+	case errors.Is(err, ErrAlreadySetUp):
+		writeError(w, http.StatusConflict, "already_set_up", err.Error())
+	case errors.Is(err, ErrWeakPassphrase):
+		writeError(w, http.StatusBadRequest, "weak_passphrase", err.Error())
 	default:
 		writeErr(w, err)
 	}

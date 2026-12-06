@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/argon2"
 
@@ -25,35 +27,79 @@ const (
 	LOGIN_LIMIT      = 5
 	LOGIN_WINDOW     = time.Minute
 	LOGIN_RL_KEY     = "orchestrator:login"
-	ARGON2ID_PREFIX  = "$argon2id$"
+	MIN_PASSPHRASE   = 8
+	SALT_BYTES       = 16
+	HASH_BYTES       = 32
+	ARGON_PASSES     = 3
+	ARGON_MEMORY_KIB = 64 * 1024
+	ARGON_LANES      = 4
 	PRINCIPAL_HEADER = "X-Herdr-Principal"
 	PRINCIPAL_HUMAN  = "human"
 	PRINCIPAL_AGENT  = "agent:"
 )
 
 var (
-	ErrBadPassphrase     = errors.New("orchestrator: wrong passphrase")
-	ErrLoginRateLimited  = errors.New("orchestrator: too many login attempts")
-	ErrAuthNotConfigured = errors.New("orchestrator: HERDR_MASTER_PASSPHRASE not set")
-	errBadArgonHash      = errors.New("orchestrator: malformed argon2id hash")
+	ErrBadPassphrase    = errors.New("orchestrator: wrong passphrase")
+	ErrLoginRateLimited = errors.New("orchestrator: too many login attempts")
+	ErrSetupRequired    = errors.New("orchestrator: no passphrase set yet; call POST /auth/setup")
+	ErrAlreadySetUp     = errors.New("orchestrator: passphrase already set")
+	ErrWeakPassphrase   = fmt.Errorf("orchestrator: passphrase needs at least %d characters", MIN_PASSPHRASE)
+	errBadArgonHash     = errors.New("orchestrator: malformed argon2id hash")
 )
 
 type Auth struct {
-	redis      *redis.Client
-	passphrase string
-	limiter    redisx.RateLimiter
+	redis   *redis.Client
+	pool    *pgxpool.Pool
+	limiter redisx.RateLimiter
 }
 
-func NewAuth(client *redis.Client, passphrase string) *Auth {
+func NewAuth(client *redis.Client, pool *pgxpool.Pool) *Auth {
 	// ponytail: one global login window, per-IP keys if lockout-by-attacker becomes a problem.
 	limiter := redisx.RateLimiter{Client: client, Provider: LOGIN_RL_KEY, Limit: LOGIN_LIMIT, Window: LOGIN_WINDOW}
-	return &Auth{redis: client, passphrase: passphrase, limiter: limiter}
+	return &Auth{redis: client, pool: pool, limiter: limiter}
+}
+
+// Setup stores the first passphrase as an argon2id hash and opens a session; it never overwrites.
+func (a *Auth) Setup(ctx context.Context, passphrase string) (string, error) {
+	if len(passphrase) < MIN_PASSPHRASE {
+		return "", ErrWeakPassphrase
+	}
+	hash, err := hashPassphrase(passphrase)
+	if err != nil {
+		return "", err
+	}
+	tag, err := a.pool.Exec(ctx, `INSERT INTO agent.auth (passphrase_hash) VALUES ($1) ON CONFLICT DO NOTHING`, hash)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrAlreadySetUp
+	}
+	return a.newSession(ctx)
+}
+
+func (a *Auth) passphraseHash(ctx context.Context) (string, error) {
+	var hash string
+	err := a.pool.QueryRow(ctx, `SELECT passphrase_hash FROM agent.auth`).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrSetupRequired
+	}
+	return hash, err
+}
+
+func (a *Auth) IsSetUp(ctx context.Context) (bool, error) {
+	_, err := a.passphraseHash(ctx)
+	if errors.Is(err, ErrSetupRequired) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // Login returns a fresh session secret; only its hash is stored server-side.
 func (a *Auth) Login(ctx context.Context, passphrase string) (string, error) {
-	if a.passphrase == "" {
-		return "", ErrAuthNotConfigured
+	hash, err := a.passphraseHash(ctx)
+	if err != nil {
+		return "", err
 	}
 	allowed, err := a.limiter.Allow(ctx)
 	if err != nil {
@@ -62,7 +108,7 @@ func (a *Auth) Login(ctx context.Context, passphrase string) (string, error) {
 	if !allowed {
 		return "", ErrLoginRateLimited
 	}
-	ok, err := passphraseMatches(a.passphrase, passphrase)
+	ok, err := argonMatches(hash, passphrase)
 	if err != nil || !ok {
 		return "", errors.Join(ErrBadPassphrase, err)
 	}
@@ -95,12 +141,14 @@ func sessionKey(session string) string {
 	return SESSION_PREFIX + hex.EncodeToString(sum[:])
 }
 
-func passphraseMatches(configured, given string) (bool, error) {
-	if strings.HasPrefix(configured, ARGON2ID_PREFIX) {
-		return argonMatches(configured, given)
+func hashPassphrase(passphrase string) (string, error) {
+	salt := make([]byte, SALT_BYTES)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
 	}
-	want, got := sha256.Sum256([]byte(configured)), sha256.Sum256([]byte(given))
-	return subtle.ConstantTimeCompare(want[:], got[:]) == 1, nil
+	key := argon2.IDKey([]byte(passphrase), salt, ARGON_PASSES, ARGON_MEMORY_KIB, ARGON_LANES, HASH_BYTES)
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, ARGON_MEMORY_KIB, ARGON_PASSES, ARGON_LANES,
+		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
 
 // argonMatches verifies a PHC string: $argon2id$v=19$m=<KiB>,t=<passes>,p=<lanes>$<salt>$<hash>.

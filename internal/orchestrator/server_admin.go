@@ -51,10 +51,6 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := s.LLM.CreateConnection(r.Context(), in.connection())
-	if errors.Is(err, llm.ErrNoCipher) {
-		writeError(w, http.StatusConflict, "passphrase_required", err.Error())
-		return
-	}
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -181,10 +177,6 @@ func (s *Server) updateForecastSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	settings, err := s.Forecast.Update(r.Context(), in)
-	if errors.Is(err, llm.ErrNoCipher) {
-		writeError(w, http.StatusConflict, "passphrase_required", err.Error())
-		return
-	}
 	if err != nil {
 		writeErr(w, err)
 		return

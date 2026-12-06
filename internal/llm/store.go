@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
@@ -21,11 +22,22 @@ const (
 	TODAY_UTC           = `(now() AT TIME ZONE 'utc')::date`
 )
 
-var ErrNoCipher = errors.New("llm: master passphrase not set; cannot store secrets")
+const SECRET_PREFIX = "llm_conn:"
+
+// Secrets is the machine vault (settings.Store): API keys and headers never touch agent.* tables.
+type Secrets interface {
+	SetSecret(ctx context.Context, name, value string) error
+	Secret(ctx context.Context, name string) (string, bool, error)
+}
 
 type Store struct {
-	pool   *pgxpool.Pool
-	cipher Cipher
+	pool    *pgxpool.Pool
+	secrets Secrets
+}
+
+type connSecret struct {
+	APIKey  string            `json:"api_key,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 type RoleBinding struct {
@@ -42,45 +54,44 @@ type UsageRow struct {
 	Budget       *int64 `json:"budget"`
 }
 
-func NewStore(pool *pgxpool.Pool, cipher Cipher) *Store { return &Store{pool: pool, cipher: cipher} }
+func NewStore(pool *pgxpool.Pool, secrets Secrets) *Store {
+	return &Store{pool: pool, secrets: secrets}
+}
 
 func (s *Store) CreateConnection(ctx context.Context, c Connection) (int64, error) {
-	key, headers, err := s.sealSecrets(c)
-	if err != nil {
-		return 0, err
-	}
 	var id int64
-	err = s.pool.QueryRow(ctx, `INSERT INTO agent.llm_connections
-		(name, type, base_url, key_ciphertext, headers_ciphertext, extra_params, tls_mode, ca_pem, timeout_s, max_concurrency, daily_token_budget)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-		c.Name, c.Type, c.BaseURL, key, headers, orEmptyMap(c.ExtraParams), orDefault(c.TLSMode, TLSVerify), nullable(c.CAPEM),
+	err := s.pool.QueryRow(ctx, `INSERT INTO agent.llm_connections
+		(name, type, base_url, extra_params, tls_mode, ca_pem, timeout_s, max_concurrency, daily_token_budget)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		c.Name, c.Type, c.BaseURL, orEmptyMap(c.ExtraParams), orDefault(c.TLSMode, TLSVerify), nullable(c.CAPEM),
 		timeoutSeconds(c.Timeout), max(c.MaxConcurrency, 1), nullableInt(c.DailyTokenBudget)).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("llm: create connection: %w", err)
 	}
+	if err := s.saveSecret(ctx, id, c); err != nil {
+		_ = s.DeleteConnection(ctx, id)
+		return 0, err
+	}
 	return id, nil
 }
 
-func (s *Store) sealSecrets(c Connection) (key, headers []byte, err error) {
+func (s *Store) saveSecret(ctx context.Context, id int64, c Connection) error {
 	if c.APIKey == "" && len(c.Headers) == 0 {
-		return nil, nil, nil
+		return nil
 	}
-	if s.cipher == nil {
-		return nil, nil, ErrNoCipher
+	raw, _ := json.Marshal(connSecret{APIKey: c.APIKey, Headers: c.Headers})
+	if err := s.secrets.SetSecret(ctx, secretName(id), string(raw)); err != nil {
+		return fmt.Errorf("llm: store connection secret: %w", err)
 	}
-	if c.APIKey != "" {
-		if key, err = s.cipher.Seal([]byte(c.APIKey)); err != nil {
-			return nil, nil, err
-		}
-	}
-	if len(c.Headers) > 0 {
-		raw, _ := json.Marshal(c.Headers)
-		headers, err = s.cipher.Seal(raw)
-	}
-	return key, headers, err
+	return nil
 }
 
+func secretName(id int64) string { return SECRET_PREFIX + strconv.FormatInt(id, 10) }
+
 func (s *Store) DeleteConnection(ctx context.Context, id int64) error {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM shared.secrets WHERE name = $1`, secretName(id)); err != nil {
+		return err
+	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM agent.llm_connections WHERE id = $1`, id)
 	return err
 }
@@ -91,57 +102,40 @@ func (s *Store) ListConnections(ctx context.Context) ([]Connection, error) {
 		return nil, fmt.Errorf("llm: list connections: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Connection, error) {
-		c, _, _, err := scanConnection(row)
-		return c, err
+		return scanConnection(row)
 	})
 }
 
 func (s *Store) Connection(ctx context.Context, id int64) (Connection, error) {
-	c, key, headers, err := scanConnection(s.pool.QueryRow(ctx, CONNECTION_SELECT+` WHERE id = $1`, id))
+	c, err := scanConnection(s.pool.QueryRow(ctx, CONNECTION_SELECT+` WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Connection{}, ErrNotConfigured
 	}
 	if err != nil {
 		return Connection{}, err
 	}
-	return s.openSecrets(c, key, headers)
-}
-
-func (s *Store) openSecrets(c Connection, key, headers []byte) (Connection, error) {
-	if len(key) == 0 && len(headers) == 0 {
-		return c, nil
+	raw, ok, err := s.secrets.Secret(ctx, secretName(id))
+	if err != nil || !ok {
+		return c, err
 	}
-	if s.cipher == nil {
-		return Connection{}, ErrNoCipher
+	var sec connSecret
+	if err := json.Unmarshal([]byte(raw), &sec); err != nil {
+		return Connection{}, fmt.Errorf("llm: connection %d secret: %w", id, err)
 	}
-	if len(key) > 0 {
-		plain, err := s.cipher.Open(key)
-		if err != nil {
-			return Connection{}, err
-		}
-		c.APIKey = string(plain)
-	}
-	if len(headers) > 0 {
-		plain, err := s.cipher.Open(headers)
-		if err != nil {
-			return Connection{}, err
-		}
-		_ = json.Unmarshal(plain, &c.Headers)
-	}
+	c.APIKey, c.Headers = sec.APIKey, sec.Headers
 	return c, nil
 }
 
-const CONNECTION_SELECT = `SELECT id, name, type, base_url, key_ciphertext, headers_ciphertext, extra_params,
+const CONNECTION_SELECT = `SELECT id, name, type, base_url, extra_params,
 	tls_mode, coalesce(ca_pem, ''), timeout_s, max_concurrency, coalesce(daily_token_budget, 0) FROM agent.llm_connections`
 
-func scanConnection(row pgx.Row) (Connection, []byte, []byte, error) {
+func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
-	var key, headers []byte
 	var timeoutS int
-	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.BaseURL, &key, &headers, &c.ExtraParams,
+	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.BaseURL, &c.ExtraParams,
 		&c.TLSMode, &c.CAPEM, &timeoutS, &c.MaxConcurrency, &c.DailyTokenBudget)
 	c.Timeout = time.Duration(timeoutS) * time.Second
-	return c, key, headers, err
+	return c, err
 }
 
 func (s *Store) SaveTest(ctx context.Context, id int64, result any) error {

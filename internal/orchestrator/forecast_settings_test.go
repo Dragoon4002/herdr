@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/snehendu098/herdr/internal/llm"
+	"github.com/snehendu098/herdr/internal/llm/llmtest"
 	"github.com/snehendu098/herdr/internal/orchestrator/svc"
 )
 
@@ -52,7 +52,7 @@ func candles(n int) []svc.Candle { return make([]svc.Candle, n) }
 func TestForecastDefaultsToBuiltinEnvURL(t *testing.T) {
 	_, pool := setupDB(t)
 	fs := newForecastServer(t)
-	r := NewForecastRouter(pool, llm.NewPassphraseCipher("pw"), fs.URL, "")
+	r := NewForecastRouter(pool, llmtest.Secrets(t, pool), fs.URL, "")
 	got, err := r.Run(t.Context(), svc.ForecastRequest{Asset: "HBAR", TF: "1h", Candles: candles(300)})
 	if err != nil || got.PUp != 0.77 {
 		t.Fatalf("got %+v err %v", got, err)
@@ -69,7 +69,7 @@ func TestForecastDefaultsToBuiltinEnvURL(t *testing.T) {
 func TestForecastRemoteStoresTokenEncryptedAndPushesConfig(t *testing.T) {
 	_, pool := setupDB(t)
 	remote := newForecastServer(t)
-	r := NewForecastRouter(pool, llm.NewPassphraseCipher("pw"), "http://unused", "")
+	r := NewForecastRouter(pool, llmtest.Secrets(t, pool), "http://unused", "")
 	token := "gpu-secret"
 	s, err := r.Update(t.Context(), ForecastUpdate{Backend: BackendRemote, URL: remote.URL, Token: &token, Preset: PresetFast, Watchlist: []string{"HBAR"}, TF: "1h"})
 	if err != nil || !s.TokenSet || s.PushError != "" {
@@ -78,17 +78,13 @@ func TestForecastRemoteStoresTokenEncryptedAndPushesConfig(t *testing.T) {
 	if remote.config.Paths != 20 || remote.config.MaxContext != 128 || remote.auth[0] != "Bearer gpu-secret" {
 		t.Fatalf("pushed %+v auth %v", remote.config, remote.auth)
 	}
-	var stored string
-	_ = pool.QueryRow(t.Context(), `SELECT value::text FROM agent.user_profile WHERE key = $1`, FORECAST_SETTINGS_KEY).Scan(&stored)
-	if strings.Contains(stored, token) {
-		t.Fatalf("token stored in plaintext: %s", stored)
-	}
+	llmtest.AssertNoPlaintext(t, pool, token)
 	raw, _ := json.Marshal(s)
 	if strings.Contains(string(raw), token) {
 		t.Fatalf("token returned: %s", raw)
 	}
 
-	restarted := NewForecastRouter(pool, llm.NewPassphraseCipher("pw"), "http://unused", "")
+	restarted := NewForecastRouter(pool, llmtest.Secrets(t, pool), "http://unused", "")
 	if _, err := restarted.Run(t.Context(), svc.ForecastRequest{Asset: "HBAR", TF: "1h", Candles: candles(10)}); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +95,7 @@ func TestForecastRemoteStoresTokenEncryptedAndPushesConfig(t *testing.T) {
 
 func TestForecastOffSkips(t *testing.T) {
 	_, pool := setupDB(t)
-	r := NewForecastRouter(pool, nil, "http://unused", "")
+	r := NewForecastRouter(pool, llmtest.Secrets(t, pool), "http://unused", "")
 	if _, err := r.Update(t.Context(), ForecastUpdate{Backend: BackendOff}); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +106,7 @@ func TestForecastOffSkips(t *testing.T) {
 
 func TestForecastUpdateValidates(t *testing.T) {
 	_, pool := setupDB(t)
-	r := NewForecastRouter(pool, nil, "http://unused", "")
+	r := NewForecastRouter(pool, llmtest.Secrets(t, pool), "http://unused", "")
 	for _, bad := range []ForecastUpdate{
 		{Backend: "quantum"},
 		{Backend: BackendRemote},
@@ -125,7 +121,7 @@ func TestForecastUpdateValidates(t *testing.T) {
 func TestForecastSettingsTestReportsDevice(t *testing.T) {
 	_, pool := setupDB(t)
 	fs := newForecastServer(t)
-	r := NewForecastRouter(pool, nil, fs.URL, "")
+	r := NewForecastRouter(pool, llmtest.Secrets(t, pool), fs.URL, "")
 	got := r.Test(t.Context(), "HBAR", candles(5))
 	if !got.Reachable || got.Device != "mps" || got.PUp == nil || *got.PUp != 0.77 {
 		t.Fatalf("test %+v", got)

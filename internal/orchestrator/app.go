@@ -33,16 +33,14 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	executor := svc.NewExecutorHTTP(env.String("EXECUTOR_MCP_URL", "http://executor:8084/mcp"))
 	rounds := env.Int("DEBATE_ROUNDS", committee.DEFAULT_DEBATE_ROUNDS)
 	threshold := parseFloat(env.String("FORECAST_P_UP_THRESHOLD", "0.70"))
-	passphrase := env.String("HERDR_MASTER_PASSPHRASE", "")
-	cipher := passphraseCipher(passphrase)
-	forecast := NewForecastRouter(deps.DB, cipher, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", ""))
+	forecast := NewForecastRouter(deps.DB, deps.Settings, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", ""))
 	embedder := embedderFrom(env.String("EMBED_BASE_URL", ""), env.String("EMBED_API_KEY", ""), env.String("EMBED_MODEL", ""))
 	if err := env.Err(); err != nil {
 		return err
 	}
 
 	store := NewStore(deps.DB)
-	llmStore := llm.NewStore(deps.DB, cipher)
+	llmStore := llm.NewStore(deps.DB, deps.Settings)
 	gw := llm.New(llmStore, llmStore, llm.EventNotifier(deps.DB))
 	memory := NewMemory(deps.DB, embedder)
 	sessions := NewSessions(deps.DB)
@@ -59,7 +57,7 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 		Compile: compiler(gw, strategy),
 	}
 	committeeCap := redisx.RateLimiter{Client: deps.Redis, Provider: AGENT_COMMITTEE_RL_KEY, Limit: AGENT_COMMITTEE_PER_DAY, Window: 24 * time.Hour}
-	server := &Server{Auth: NewAuth(deps.Redis, passphrase), CommitteeCap: committeeCap, Store: store, Executor: executor, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
+	server := &Server{Auth: NewAuth(deps.Redis, deps.DB), CommitteeCap: committeeCap, Store: store, Executor: executor, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
 	server.Register(mux)
 	go consumeForever(ctx, func(ctx context.Context) error { return waker.Consume(ctx, deps.DB) })
 	return nil
@@ -87,14 +85,6 @@ func compiler(gw *llm.Gateway, strategy *svc.Strategy) func(context.Context, str
 		}
 		return CompileStrategy(ctx, m, strategy, text)
 	}
-}
-
-func passphraseCipher(passphrase string) llm.Cipher {
-	if passphrase == "" {
-		slog.Warn("HERDR_MASTER_PASSPHRASE not set: LLM keys and forecast tokens cannot be stored")
-		return nil
-	}
-	return llm.NewPassphraseCipher(passphrase)
 }
 
 func embedderFrom(baseURL, apiKey, model string) Embedder {

@@ -54,9 +54,12 @@ services:
       FORECAST_URL: ${FORECAST_URL:-http://forecast:8090}
       FORECAST_API_TOKEN: ${FORECAST_API_TOKEN:-}
       STRATEGY_URL: http://strategy:8083
-      EXECUTOR_URL: http://executor:8084
       EXECUTOR_MCP_URL: http://executor:8084/mcp
       DEBATE_ROUNDS: ${DEBATE_ROUNDS:-2}
+      FORECAST_P_UP_THRESHOLD: ${FORECAST_P_UP_THRESHOLD:-0.70}
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-}
+      EMBED_API_KEY: ${EMBED_API_KEY:-}
+      EMBED_MODEL: ${EMBED_MODEL:-}
 
   marketdata:
     <<: *go-service

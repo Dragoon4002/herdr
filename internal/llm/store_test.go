@@ -11,6 +11,7 @@ import (
 	"github.com/snehendu098/herdr/internal/db"
 	"github.com/snehendu098/herdr/internal/db/dbtest"
 	"github.com/snehendu098/herdr/internal/events"
+	"github.com/snehendu098/herdr/internal/llm/llmtest"
 )
 
 func setupStore(t *testing.T) (*Store, *pgxpool.Pool) {
@@ -24,7 +25,7 @@ func setupStore(t *testing.T) (*Store, *pgxpool.Pool) {
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	return NewStore(pool, NewPassphraseCipher("pw")), pool
+	return NewStore(pool, llmtest.Secrets(t, pool)), pool
 }
 
 func TestStoreEncryptsKeyAndResolvesRole(t *testing.T) {
@@ -36,11 +37,7 @@ func TestStoreEncryptsKeyAndResolvesRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var raw []byte
-	_ = pool.QueryRow(ctx, `SELECT key_ciphertext FROM agent.llm_connections WHERE id = $1`, id).Scan(&raw)
-	if len(raw) == 0 || string(raw) == "gsk_secret" {
-		t.Fatalf("key stored as %q", raw)
-	}
+	llmtest.AssertNoPlaintext(t, pool, "gsk_secret")
 	if _, err := s.Resolve(ctx, "pm"); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("unbound err = %v", err)
 	}

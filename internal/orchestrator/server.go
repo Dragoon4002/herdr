@@ -34,6 +34,8 @@ type Server struct {
 
 func (s *Server) Register(mux *http.ServeMux) {
 	routes := http.NewServeMux()
+	routes.HandleFunc("GET /auth/status", s.authStatus)
+	routes.HandleFunc("POST /auth/setup", s.setup)
 	routes.HandleFunc("POST /auth/login", s.login)
 	routes.HandleFunc("POST /auth/logout", s.logout)
 	routes.HandleFunc("GET /auth/check", s.authCheck)
