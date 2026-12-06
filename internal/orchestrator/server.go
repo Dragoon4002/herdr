@@ -1,0 +1,257 @@
+package orchestrator
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"google.golang.org/adk/session"
+
+	"github.com/snehendu098/herdr/internal/llm"
+	"github.com/snehendu098/herdr/internal/redisx"
+)
+
+type Server struct {
+	Auth     *Auth
+	Store    *Store
+	Executor Executor
+	LLM      *llm.Store
+	Gateway  *llm.Gateway
+	Chat     *Chat
+	Sessions *Sessions
+	Waker    *Waker
+	Forecast *ForecastRouter
+	Market   MarketData
+	// CommitteeCap bounds how many committee runs external agents may start per day.
+	CommitteeCap redisx.RateLimiter
+	gate         runGate
+}
+
+func (s *Server) Register(mux *http.ServeMux) {
+	routes := http.NewServeMux()
+	routes.HandleFunc("GET /auth/status", s.authStatus)
+	routes.HandleFunc("POST /auth/setup", s.setup)
+	routes.HandleFunc("POST /auth/login", s.login)
+	routes.HandleFunc("POST /auth/logout", s.logout)
+	routes.HandleFunc("GET /auth/check", s.authCheck)
+	routes.HandleFunc("POST /chat", s.chat)
+	routes.HandleFunc("GET /sessions/{id}/messages", s.messages)
+	routes.HandleFunc("GET /decisions", s.decisions)
+	routes.HandleFunc("GET /decisions/{id}", s.decision)
+	routes.HandleFunc("POST /decisions/{id}/execute", humanOnly(s.execute))
+	routes.HandleFunc("POST /trigger", s.trigger)
+	routes.HandleFunc("GET /inbox", s.inbox)
+	routes.HandleFunc("POST /inbox/{event_id}/ack", s.ack)
+	routes.HandleFunc("GET /llm/usage", s.usage)
+	routes.HandleFunc("GET /llm/connections", humanOnly(s.connections))
+	routes.HandleFunc("POST /llm/connections", humanOnly(s.createConnection))
+	routes.HandleFunc("DELETE /llm/connections/{id}", humanOnly(s.deleteConnection))
+	routes.HandleFunc("POST /llm/connections/{id}/test", humanOnly(s.testConnection))
+	routes.HandleFunc("GET /llm/roles", humanOnly(s.roles))
+	routes.HandleFunc("POST /llm/roles", humanOnly(s.setRole))
+	routes.HandleFunc("GET /agent-tokens", humanOnly(s.tokens))
+	routes.HandleFunc("POST /agent-tokens", humanOnly(s.createToken))
+	routes.HandleFunc("DELETE /agent-tokens/{id}", humanOnly(s.revokeToken))
+	routes.HandleFunc("GET /forecast/settings", humanOnly(s.forecastSettings))
+	routes.HandleFunc("PUT /forecast/settings", humanOnly(s.updateForecastSettings))
+	routes.HandleFunc("POST /forecast/settings/test", humanOnly(s.testForecast))
+	mux.Handle("/", s.withPrincipal(routes))
+}
+
+type chatRequest struct {
+	SessionID string `json:"session_id"`
+	Message   string `json:"message"`
+}
+
+func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
+	var req chatRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if req.Message == "" {
+		writeError(w, http.StatusBadRequest, "message_required", "message is required")
+		return
+	}
+	stream := &sseWriter{w: w}
+	err := s.Chat.Turn(r.Context(), req.SessionID, req.Message, stream.send)
+	if err == nil || stream.started {
+		return
+	}
+	switch {
+	case errors.Is(err, llm.ErrNotConfigured):
+		writeError(w, http.StatusConflict, "llm_not_configured", "no LLM is configured; add a connection in Settings or use your own agent")
+	case errors.Is(err, session.ErrNotFound):
+		writeError(w, http.StatusNotFound, "session_not_found", err.Error())
+	default:
+		writeErr(w, err)
+	}
+}
+
+// sseWriter defers headers to the first event so pre-stream failures can still be JSON errors.
+type sseWriter struct {
+	w       http.ResponseWriter
+	started bool
+}
+
+func (s *sseWriter) send(ev ChatEvent) {
+	if !s.started {
+		s.w.Header().Set("content-type", "text/event-stream")
+		s.w.Header().Set("cache-control", "no-cache")
+		s.w.WriteHeader(http.StatusOK)
+		s.started = true
+	}
+	data, _ := json.Marshal(ev.Data)
+	_, _ = fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", ev.Type, data)
+	if f, ok := s.w.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
+	msgs, err := s.Sessions.Messages(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": orEmptySlice(msgs)})
+}
+
+func (s *Server) decisions(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := s.Store.ListDecisions(r.Context(), r.URL.Query().Get("asset"), limit)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"decisions": orEmptySlice(list)})
+}
+
+func (s *Server) decision(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	d, err := s.Store.Decision(r.Context(), id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}
+
+// trigger replays one stored event through the wake path (same guards) without blocking the caller.
+func (s *Server) trigger(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		EventID int64 `json:"event_id"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	e, err := s.Store.Event(r.Context(), req.EventID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	done, err := s.admit(r, parsePayload(e.Payload).Asset)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	go func(ctx context.Context) {
+		defer done()
+		ctx, cancel := context.WithTimeout(ctx, TRIGGER_TIMEOUT)
+		defer cancel()
+		if err := s.Waker.Handle(ctx, e); err != nil {
+			slog.Warn("trigger: handle", "event", e.ID, "err", err)
+		}
+	}(context.WithoutCancel(r.Context()))
+	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "event_id": e.ID})
+}
+
+func (s *Server) admit(r *http.Request, asset string) (func(), error) {
+	if _, isAgent := r.Context().Value(agentClientKey).(string); isAgent {
+		allowed, err := s.CommitteeCap.Allow(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, ErrCommitteeCap
+		}
+	}
+	return s.gate.start(asset)
+}
+
+func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
+	items, err := s.Store.Inbox(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": orEmptySlice(items)})
+}
+
+func (s *Server) ack(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "event_id")
+	if !ok {
+		return
+	}
+	if err := s.Store.AckInbox(r.Context(), id); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"acked": id})
+}
+
+func (s *Server) usage(w http.ResponseWriter, r *http.Request) {
+	day := time.Now().UTC()
+	if raw := r.URL.Query().Get("day"); raw != "" {
+		parsed, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_day", "day must be YYYY-MM-DD")
+			return
+		}
+		day = parsed
+	}
+	rows, err := s.LLM.Usage(r.Context(), day)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rows": orEmptySlice(rows)})
+}
+
+func orEmptySlice[T any](xs []T) []T {
+	if xs == nil {
+		return []T{}
+	}
+	return xs
+}
+
+// execute is the only path from a chat verdict to a trade: a human clicks Execute on the card.
+func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	action, err := s.Store.ClaimExecution(r.Context(), id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	action.DecisionID, action.Source = id, SOURCE_USER
+	res, err := s.Executor.Propose(r.Context(), action)
+	if err != nil {
+		risk, _ := json.Marshal(map[string]string{"error": err.Error()})
+		_ = s.Store.SetRiskResult(r.Context(), id, risk)
+		writeError(w, http.StatusBadGateway, "executor_unavailable", err.Error())
+		return
+	}
+	risk, _ := json.Marshal(res)
+	_ = s.Store.SetRiskResult(r.Context(), id, risk)
+	writeJSON(w, http.StatusOK, map[string]any{"decision_id": id, "proposal": res})
+}

@@ -1,0 +1,74 @@
+[
+ {
+  "id": 9,
+  "contractId": "0.0.3964804",
+  "tokenA": {
+   "id": "0.0.456858",
+   "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.456858.svg",
+   "name": "USD Coin",
+   "decimals": 6,
+   "price": "2058565956",
+   "priceUsd": 0.9987159488958167,
+   "symbol": "USDC",
+   "dueDiligenceComplete": 1,
+   "isFeeOnTransferToken": 0,
+   "createdAt": null
+  },
+  "tokenB": {
+   "id": "0.0.1456986",
+   "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.1456986.svg",
+   "name": "WHBAR [new]",
+   "decimals": 8,
+   "price": "100000000",
+   "priceUsd": 0.048515130000000004,
+   "symbol": "HBAR",
+   "dueDiligenceComplete": 1,
+   "isFeeOnTransferToken": 0,
+   "createdAt": null
+  },
+  "amountA": "893817322126",
+  "amountB": "3975806835686588",
+  "fee": 1500,
+  "sqrtRatioX96": "3595515164256946084427103320559",
+  "tickCurrent": 76306,
+  "liquidity": "363507130171821",
+  "ticks": [],
+  "inTopPools": true
+ },
+ {
+  "id": 2,
+  "contractId": "0.0.3951117",
+  "tokenA": {
+   "id": "0.0.731861",
+   "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.731861.png",
+   "name": "SAUCE",
+   "decimals": 6,
+   "price": "15330217",
+   "priceUsd": 0.007437473326383011,
+   "symbol": "SAUCE",
+   "dueDiligenceComplete": 1,
+   "isFeeOnTransferToken": 0,
+   "createdAt": null
+  },
+  "tokenB": {
+   "id": "0.0.1456986",
+   "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.1456986.svg",
+   "name": "WHBAR [new]",
+   "decimals": 8,
+   "price": "100000000",
+   "priceUsd": 0.048515130000000004,
+   "symbol": "HBAR",
+   "dueDiligenceComplete": 1,
+   "isFeeOnTransferToken": 0,
+   "createdAt": null
+  },
+  "amountA": "18382997901659",
+  "amountB": "125147563543515",
+  "fee": 3000,
+  "sqrtRatioX96": "310147160034821572399502755702",
+  "tickCurrent": 27295,
+  "liquidity": "580051172335127",
+  "ticks": [],
+  "inTopPools": true
+ }
+]
