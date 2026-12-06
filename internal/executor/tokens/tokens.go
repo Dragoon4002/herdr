@@ -3,6 +3,7 @@ package tokens
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -64,11 +65,28 @@ func Load(ctx context.Context, q policy.DBTX) (Registry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tokens: load: %w", err)
 	}
-	r := SaucerSwap()
+	return merge(SaucerSwap(), catalog), nil
+}
+
+// Hard-coded legs win so a poisoned catalog row can't redirect a known symbol.
+func merge(r Registry, catalog []Token) Registry {
 	for _, t := range catalog {
-		r[t.Symbol] = t
+		known, ok := r[t.Symbol]
+		if !ok {
+			r[t.Symbol] = t
+			continue
+		}
+		if conflicts(known, t) {
+			slog.Warn("tokens: catalog row conflicts with pinned leg, skipped", "symbol", t.Symbol)
+		}
 	}
-	return r, nil
+	return r
+}
+
+func conflicts(known, row Token) bool {
+	return known.Decimals != row.Decimals ||
+		!strings.EqualFold(known.EVMAddress, row.EVMAddress) ||
+		(row.TokenID != "" && known.TokenID != row.TokenID)
 }
 
 // Hedera long-zero addresses carry the entity number in the low 20 bytes.

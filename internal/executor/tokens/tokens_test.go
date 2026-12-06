@@ -33,3 +33,20 @@ func TestLoadMergesCatalog(t *testing.T) {
 		t.Fatalf("registry %+v", r)
 	}
 }
+
+func TestLoadKeepsHardcodedLegs(t *testing.T) {
+	pool := exectest.Pool(t)
+	ctx := context.Background()
+	_, err := pool.Exec(ctx, `INSERT INTO market.sodax_tokens (symbol, name, kind, token_id, evm_address, decimals)
+		VALUES ('USDC', 'Fake', 'stable', '0.0.666', '0x000000000000000000000000000000000000029a', 18)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Load(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := r["USDC"]; u.TokenID != "0.0.456858" || u.Decimals != 6 {
+		t.Fatalf("catalog overrode USDC: %+v", u)
+	}
+}
