@@ -54,6 +54,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /stocks", a.stocks)
 	mux.HandleFunc("GET /pairs", a.pairs)
 	mux.HandleFunc("GET /funding", a.funding)
+	mux.HandleFunc("GET /news", a.news)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

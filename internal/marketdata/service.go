@@ -20,6 +20,7 @@ const (
 	CANDLE_INTERVAL     = time.Minute
 	SODAX_RETRY_DELAY   = 500 * time.Millisecond
 	DEFAULT_SODAX_LIMIT = 5
+	DEFAULT_NEWS_AGENT  = "herdr-marketdata/1.0"
 )
 
 type settings struct {
@@ -29,6 +30,8 @@ type settings struct {
 	saucerSwap  *SaucerSwap
 	sodax       *sodax.Client
 	sodaxLimit  int
+	newsFeeds   []string
+	newsAgent   string
 }
 
 func loadSettings(env *config.Env) settings {
@@ -53,6 +56,8 @@ func loadSettings(env *config.Env) settings {
 			HTTP:    client,
 		},
 		sodaxLimit: env.Int("SODAX_RATE_LIMIT_PER_SEC", DEFAULT_SODAX_LIMIT),
+		newsFeeds:  strings.Split(env.String("NEWS_FEEDS", strings.Join(defaultFeeds, ",")), ","),
+		newsAgent:  env.String("SEC_USER_AGENT", DEFAULT_NEWS_AGENT),
 	}
 }
 
@@ -82,6 +87,14 @@ func startWorkers(ctx context.Context, deps service.Deps, cfg settings) {
 		Limiter: redisx.RateLimiter{Client: deps.Redis, Provider: VenueSodax, Limit: int64(cfg.sodaxLimit), Window: time.Second},
 	}
 	go runEvery(ctx, CATALOG_REFRESH, catalog.Refresh)
+	news := &News{Feeds: cfg.newsFeeds, UserAgent: cfg.newsAgent, HTTP: &http.Client{Timeout: HTTP_TIMEOUT}, DB: deps.DB}
+	go runEvery(ctx, NEWS_INTERVAL, func(ctx context.Context) error {
+		keywords, err := newsKeywords(ctx, deps.DB, cfg.assets)
+		if err != nil {
+			return err
+		}
+		return news.Sync(ctx, keywords)
+	})
 }
 
 func syncCandles(ctx context.Context, deps service.Deps, cfg settings) {
