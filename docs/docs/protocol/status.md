@@ -19,7 +19,9 @@ Everything described in these docs has a counterpart in the repository except th
 | Forecast | `forecast/` | Kronos service, CPU and GPU images |
 | HCS and identity | `internal/hcs`, `internal/identity`, `cmd/herdr-hcs` | topics, messages, HCS-14 UAID, HCS-11 profile |
 | Desk dashboard | `web/` | Next.js app served by Caddy |
-| Herdr Invest | `invest/` | static Next.js site |
+| Herdr Invest | `invest/` | static Next.js site, single-fund mode, invite-only deposits |
+| Manager orders | `internal/orchestrator` | direct orders from chat skip the committee; Execute through the risk gate or the human-only skip |
+| Installer | `install.sh` | one-command install with GPU detection |
 | Landing | `landing/` | marketing site |
 | Infra | `deploy/`, `db/migrations` | compose stack, Caddy gateway with `forward_auth`, goose migrations |
 

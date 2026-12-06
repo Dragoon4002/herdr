@@ -48,7 +48,7 @@ flowchart LR
     FA -- "mint hUSDC" --> HT
   end
 
-  subgraph Invest["Herdr Invest (public static site)"]
+  subgraph Invest["Herdr Invest (hosted per fund, static)"]
     INV["Fund list or single fund,<br/>live NAV, MetaMask actions"]
   end
 

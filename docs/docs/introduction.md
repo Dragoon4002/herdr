@@ -17,7 +17,7 @@ Herdr is an AI-powered trading desk for independent hedge fund managers. Investo
 | | Desk | Herdr Invest |
 |---|---|---|
 | Who | fund manager | investors |
-| Where | private, self-hosted (docker compose) | public static website, no backend |
+| Where | private, self-hosted (one command install) | static site hosted by the fund's manager, one fund per portal, no backend |
 | What | AI committee, manager orders, risk gate, approvals, kill switch, vault screen, investor allowlist | live NAV, HCS decision feed, faucet, deposit (allowlisted wallets) / redeem / emergency exit |
 | Talks to | its own services + Hedera | Hedera (JSON-RPC + mirror node), public Hyperliquid prices for live NAV |
 

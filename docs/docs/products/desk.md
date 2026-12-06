@@ -69,4 +69,4 @@ Paper to live is a loosening, so it needs a typed human confirmation.
 
 ## Access
 
-Login with passphrase (setup code on first boot), session cookie, Caddy `forward_auth` (planned). Secrets encrypted at rest (AES-256-GCM, master key file). See [Onboarding](onboarding.md).
+Login with passphrase (setup code on first boot), session cookie; every API call checks the session. Secrets encrypted at rest (AES-256-GCM, master key file). See [Onboarding](onboarding.md).

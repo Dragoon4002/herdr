@@ -6,7 +6,7 @@ title: Herdr Invest
 # Herdr Invest
 
 
-The public investor site. **Static, no backend**, separate from the Desk. Reads Hedera (JSON-RPC on chain 296 and the testnet mirror node) and public Hyperliquid prices for the live NAV. Code: `main/invest/` (Next.js static export), dev port 3102.
+The fund's investor portal, hosted by the manager (one portal per fund). **Static, no backend**, separate from the Desk. User guide: [Use Herdr Invest](../guides/use-herdr-invest.md). Reads Hedera (JSON-RPC on chain 296 and the testnet mirror node) and public Hyperliquid prices for the live NAV. Code: `main/invest/` (Next.js static export), dev port 3102.
 
 Routes: `/` (landing and fund list), `/fund`, `/faucet`. Set `NEXT_PUBLIC_MOCKS=1` to develop against mock data.
 
