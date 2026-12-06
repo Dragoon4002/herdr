@@ -143,7 +143,11 @@ func (c *Catalog) probe(ctx context.Context, p pair, bySymbol map[string]sodax.T
 }
 
 func isBelowMinimum(err error) bool {
-	return errors.Is(err, sodax.ErrBadRequest) && strings.Contains(strings.ToLower(err.Error()), "minimum")
+	if !errors.Is(err, sodax.ErrBadRequest) {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "minimum") || strings.Contains(message, "too low")
 }
 
 // The shared Redis window keeps every replica under the provider's limit; 429s still back off.

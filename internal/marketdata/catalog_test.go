@@ -49,11 +49,11 @@ func (f *fakeSodax) quote(w http.ResponseWriter, r *http.Request) {
 	case f.rateLimited.CompareAndSwap(0, 1):
 		w.WriteHeader(http.StatusTooManyRequests)
 	case !ethHasPath && (req.TokenSrc == ethAddress || req.TokenDst == ethAddress):
-		w.WriteHeader(http.StatusBadGateway)
-		_, _ = w.Write([]byte(`{"message":"No path found for swap"}`))
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"message":"getQuote failed: No path was found between ` + req.TokenSrc + `"}`))
 	case req.TokenSrc == bnusdAddress && len(req.Amount) < len(bnusdMinimum):
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"message":"amount below minimum"}`))
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"message":"getQuote failed: Input amount too low","code":-23}`))
 	default:
 		_, _ = w.Write([]byte(`{"quotedAmount":"12345"}`))
 	}
