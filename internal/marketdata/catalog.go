@@ -42,6 +42,8 @@ type probeResult struct {
 	Status    string
 	AmountOut string
 	Error     string
+	// Outages (429s, 5xx, timeouts) say nothing about the pair, so they never overwrite its status.
+	Transient bool
 }
 
 // Probes run in two waves: 1 USDC buys of every token first, so their outputs size the reverse probes at ~1 USDC.
@@ -138,8 +140,10 @@ func (c *Catalog) probe(ctx context.Context, p pair, bySymbol map[string]sodax.T
 		return probeResult{pair: p, Status: StatusOK, AmountOut: out}
 	case errors.Is(err, sodax.ErrNoPath):
 		return probeResult{pair: p, Status: StatusNoPath, Error: err.Error()}
+	case errors.Is(err, sodax.ErrBadRequest):
+		return probeResult{pair: p, Status: StatusError, Error: err.Error()}
 	}
-	return probeResult{pair: p, Status: StatusError, Error: err.Error()}
+	return probeResult{pair: p, Transient: true, Error: err.Error()}
 }
 
 func isBelowMinimum(err error) bool {

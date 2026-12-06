@@ -9,7 +9,7 @@ import (
 )
 
 func TestSodaxEndpoints(t *testing.T) {
-	catalog, _, pool := newCatalogFixture(t)
+	catalog, fake, pool := newCatalogFixture(t)
 	if err := catalog.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +43,7 @@ func TestSodaxEndpoints(t *testing.T) {
 	if code := getBody(t, mux, "/quote?venue=sodax&in=AAPL&out=NVDA&amount=1", &bad); code != http.StatusUnprocessableEntity || bad.Error.Code != "pair_unsupported" {
 		t.Fatalf("stock-stock %d %+v", code, bad)
 	}
+	fake.ethHasPath = true
 	if code := getBody(t, mux, "/quote?venue=sodax&in=ETH&out=USDC&amount=1", &bad); code != http.StatusUnprocessableEntity || bad.Error.Code != "no_path" {
 		t.Fatalf("no path %d %+v", code, bad)
 	}

@@ -113,13 +113,18 @@ func (a *API) sodaxQuote(ctx context.Context, in, out, amount string) (Quote, er
 	return Quote{VenueSodax, in, out, amount, quoted, dst.Decimals, freshness{VenueSodax, time.Now().UTC(), false}}, nil
 }
 
+// Only pairs whose last probe succeeded are quotable; a known no_path is answered without calling SODAX.
 func (a *API) requireListedPair(ctx context.Context, in, out string) error {
-	listed, err := pairListed(ctx, a.DB, in, out)
-	if err != nil {
+	status, err := pairStatus(ctx, a.DB, in, out)
+	switch {
+	case err != nil:
 		return err
-	}
-	if !listed {
+	case status == StatusOK:
+		return nil
+	case status == StatusNoPath:
+		return fmt.Errorf("%w: %s->%s", sodax.ErrNoPath, in, out)
+	case status == "":
 		return fmt.Errorf("%w: %s->%s is not a hub pair (route via USDC or HBAR)", errUnsupportedPair, in, out)
 	}
-	return nil
+	return fmt.Errorf("%w: %s->%s last probe failed", errUnsupportedPair, in, out)
 }

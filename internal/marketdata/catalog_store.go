@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -58,6 +59,10 @@ func upsertTokens(ctx context.Context, pool *pgxpool.Pool, tokens []sodax.Token)
 
 func savePairResults(ctx context.Context, pool *pgxpool.Pool, results []probeResult) error {
 	for _, r := range results {
+		if r.Transient {
+			slog.Warn("marketdata: sodax probe failed, keeping previous status", "base", r.Base, "quote", r.Quote, "err", r.Error)
+			continue
+		}
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return savePairResult(ctx, tx, r) })
 		if err != nil {
 			return fmt.Errorf("save pair %s-%s: %w", r.Base, r.Quote, err)
@@ -126,9 +131,12 @@ func findToken(ctx context.Context, pool *pgxpool.Pool, symbol string) (TokenRow
 	return tok, err
 }
 
-func pairListed(ctx context.Context, pool *pgxpool.Pool, base, quote string) (bool, error) {
-	var listed bool
-	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM market.sodax_pairs WHERE base = $1 AND quote = $2)`,
-		base, quote).Scan(&listed)
-	return listed, err
+func pairStatus(ctx context.Context, pool *pgxpool.Pool, base, quote string) (string, error) {
+	var status string
+	err := pool.QueryRow(ctx, `SELECT status FROM market.sodax_pairs WHERE base = $1 AND quote = $2`,
+		base, quote).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return status, err
 }

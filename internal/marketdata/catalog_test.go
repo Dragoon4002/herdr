@@ -3,6 +3,7 @@ package marketdata
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -30,6 +31,7 @@ const (
 type fakeSodax struct {
 	mu           sync.Mutex
 	ethHasPath   bool
+	outage       atomic.Bool
 	rateLimited  atomic.Int32
 	inFlight     atomic.Int32
 	maxInFlight  atomic.Int32
@@ -46,6 +48,8 @@ func (f *fakeSodax) quote(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	time.Sleep(5 * time.Millisecond)
 	switch {
+	case f.outage.Load():
+		w.WriteHeader(http.StatusServiceUnavailable)
 	case f.rateLimited.CompareAndSwap(0, 1):
 		w.WriteHeader(http.StatusTooManyRequests)
 	case !ethHasPath && (req.TokenSrc == ethAddress || req.TokenDst == ethAddress):
@@ -184,5 +188,26 @@ func TestCatalogPublishesStatusChanges(t *testing.T) {
 	}
 	if len(changed) != 4 || !strings.HasSuffix(changed[0], ":no_path>ok") {
 		t.Fatalf("changes %v", changed)
+	}
+}
+
+func TestCatalogOutageKeepsPreviousStatuses(t *testing.T) {
+	catalog, fake, pool := newCatalogFixture(t)
+	ctx := context.Background()
+	if err := catalog.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := pairStatuses(t, catalog)
+	fake.outage.Store(true)
+	if err := catalog.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after := pairStatuses(t, catalog); !maps.Equal(before, after) {
+		t.Fatalf("outage changed statuses:\n%v\n%v", before, after)
+	}
+	var published int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM shared.events`).Scan(&published)
+	if published != 0 {
+		t.Fatalf("outage published %d events", published)
 	}
 }
