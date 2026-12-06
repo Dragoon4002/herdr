@@ -38,6 +38,12 @@ func (d Draft) CausedBy(parent Event) Draft {
 	return d
 }
 
+// For AI-caused events with no stored parent: depth > 0 keeps them from waking the committee.
+func (d Draft) WithDepth(depth int) Draft {
+	d.depth = depth
+	return d
+}
+
 // NOTIFY inside the tx is only delivered on commit, so listeners never see rolled-back events.
 func Publish(ctx context.Context, tx pgx.Tx, d Draft) (int64, error) {
 	payload, err := json.Marshal(orEmpty(d.Payload))

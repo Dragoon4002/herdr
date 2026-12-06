@@ -100,7 +100,16 @@ services:
   executor:
     <<: *go-service
     build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: executor } }
-    environment: { <<: *go-env, PORT: "8084" }
+    environment:
+      <<: *go-env
+      PORT: "8084"
+      MCP_PORT: "8085"
+      MARKET_DATA_URL: http://marketdata:8082
+      MIRROR_NODE_URL: ${MIRROR_NODE_URL:-https://mainnet.mirrornode.hedera.com}
+      SODAX_BASE_URL: ${SODAX_BASE_URL:-https://api.sodax.com}
+      EXECUTOR_MCP_TOKEN: ${EXECUTOR_MCP_TOKEN:-}
+      PAPER_BALANCE_USD: ${PAPER_BALANCE_USD:-10000}
+      SODAX_SETTLE_TIMEOUT: ${SODAX_SETTLE_TIMEOUT:-2m}
 
   forecast:
     build: { context: ../forecast }
