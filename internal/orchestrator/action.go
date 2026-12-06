@@ -18,24 +18,43 @@ const (
 func isBuy(verdict string) bool  { return verdict == "Buy" || verdict == "Overweight" }
 func isSell(verdict string) bool { return verdict == "Sell" || verdict == "Underweight" }
 
-// actionFor maps a PM verdict to an executor Action; nil means nothing to propose.
-func (p *Pipeline) actionFor(ctx context.Context, v committee.Verdict, s Snapshot, stop string) *svc.Action {
-	usd := parseFloat(v.SizeUSD)
-	if usd <= 0 || (!isBuy(v.Verdict) && !isSell(v.Verdict)) {
+// actionFor maps a PM verdict to an executor Action sized by the fund mandate; nil means nothing to propose.
+func (p *Pipeline) actionFor(ctx context.Context, v committee.Verdict, s Snapshot, fund fundState, px float64) *svc.Action {
+	if !isBuy(v.Verdict) && !isSell(v.Verdict) {
 		return nil
 	}
-	a := &svc.Action{Type: "swap", Venue: "saucerswap", Stop: stop, Target: v.Target, Source: SOURCE_COMMITTEE}
+	usd := fund.size(s.Asset, v.Verdict, parseFloat(v.SizeUSD))
+	if usd <= 0 || px <= 0 {
+		return nil
+	}
+	if isHToken(s.Asset) {
+		return hTokenAction(v.Verdict, s.Asset, usd, px)
+	}
+	return p.legacyAction(ctx, v.Verdict, s, usd, px)
+}
+
+// hTokenAction trades against hUSDC on the Herdr venue, which fills at the oracle price.
+func hTokenAction(verdict, asset string, usd, px float64) *svc.Action {
+	a := &svc.Action{Type: "swap", Venue: FUND_VENUE, Source: SOURCE_COMMITTEE}
+	if isBuy(verdict) {
+		a.AssetIn, a.AssetOut, a.Decimals, a.Amount = FUND_CASH, asset, FUND_CASH_DECIMALS, units(usd, FUND_CASH_DECIMALS)
+		return a
+	}
+	a.AssetIn, a.AssetOut, a.Decimals, a.Amount = asset, FUND_CASH, HTOKEN_DECIMALS, units(usd/px, HTOKEN_DECIMALS)
+	return a
+}
+
+func (p *Pipeline) legacyAction(ctx context.Context, verdict string, s Snapshot, usd, px float64) *svc.Action {
+	a := &svc.Action{Type: "swap", Venue: "saucerswap", Source: SOURCE_COMMITTEE}
 	if s.Kind == KindStock {
 		a.Type, a.Venue = "stock_swap", "sodax"
 	}
-	if isBuy(v.Verdict) {
-		a.AssetIn, a.AssetOut, a.Decimals = QUOTE_ASSET, s.Asset, USDC_DECIMALS
-		a.Amount = units(usd, USDC_DECIMALS)
+	if isBuy(verdict) {
+		a.AssetIn, a.AssetOut, a.Decimals, a.Amount = QUOTE_ASSET, s.Asset, USDC_DECIMALS, units(usd, USDC_DECIMALS)
 		return a
 	}
 	decimals := p.decimals(ctx, s.Asset)
-	a.AssetIn, a.AssetOut, a.Decimals = s.Asset, QUOTE_ASSET, decimals
-	a.Amount = units(usd/s.lastClose(), decimals)
+	a.AssetIn, a.AssetOut, a.Decimals, a.Amount = s.Asset, QUOTE_ASSET, decimals, units(usd/px, decimals)
 	return a
 }
 

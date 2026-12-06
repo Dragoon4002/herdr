@@ -60,6 +60,7 @@ type upstreams struct {
 	market    *svc.Market
 	strategy  *svc.Strategy
 	executor  *svc.Executor
+	fund      *svc.ExecutorAPI
 	forecast  *ForecastRouter
 	embedder  Embedder
 	rounds    int
@@ -72,6 +73,7 @@ func configure(deps service.Deps) (upstreams, error) {
 		market:    svc.NewMarket(env.String("MARKET_DATA_URL", "http://marketdata:8082")),
 		strategy:  svc.NewStrategy(env.String("STRATEGY_URL", "http://strategy:8083")),
 		executor:  svc.NewExecutorHTTP(env.String("EXECUTOR_MCP_URL", "http://executor:8085/mcp"), service.MCPToken(env)),
+		fund:      svc.NewExecutorAPI(env.String("EXECUTOR_URL", "http://executor:8084")),
 		rounds:    env.Int("DEBATE_ROUNDS", committee.DEFAULT_DEBATE_ROUNDS),
 		threshold: parseFloat(env.String("FORECAST_P_UP_THRESHOLD", "0.70")),
 		forecast:  NewForecastRouter(deps.DB, deps.Settings, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", "")),
@@ -85,7 +87,7 @@ func newServer(deps service.Deps, cfg upstreams) *Server {
 	gw := llm.New(llmStore, llmStore, llm.EventNotifier(deps.DB))
 	memory, sessions := NewMemory(deps.DB, cfg.embedder), NewSessions(deps.DB)
 	pipeline := &Pipeline{
-		Market: cfg.market, Forecast: cfg.forecast, Executor: cfg.executor, Decisions: store, Memory: memory,
+		Market: cfg.market, Forecast: cfg.forecast, Executor: cfg.executor, Fund: cfg.fund, Decisions: store, Memory: memory,
 		Publish: store.Publish, Notify: store.Notify, Threshold: cfg.threshold, Committee: committeeRunner(gw, cfg.rounds),
 	}
 	llmReady := func(ctx context.Context) bool { _, err := gw.Model(ctx, RoleDeep); return err == nil }

@@ -12,6 +12,20 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func TestFundReadsStringAndNumberValues(t *testing.T) {
+	base := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/fund" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"vault":"0x1","nav_usd":"10234.55","max_trade_bps":2000,"holdings":[{"symbol":"hBTC","decimals":18,"units":"20000000000000000","amount":"0.02","value_usd":2000.5}]}`)
+	})
+	f, err := NewExecutorAPI(base).Fund(t.Context())
+	if err != nil || f.NavUSD != 10234.55 || f.Value("hBTC") != 2000.5 || f.Value("hETH") != 0 || f.Holdings[0].Amount != "0.02" {
+		t.Fatalf("fund %+v %v", f, err)
+	}
+}
+
 func serve(t *testing.T, handler http.HandlerFunc) string {
 	t.Helper()
 	s := httptest.NewServer(handler)
