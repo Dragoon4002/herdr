@@ -27,40 +27,59 @@ const (
 
 // Register wires the orchestrator into the shared service runner.
 func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error {
-	env := deps.Env
-	market := svc.NewMarket(env.String("MARKET_DATA_URL", "http://marketdata:8082"))
-	strategy := svc.NewStrategy(env.String("STRATEGY_URL", "http://strategy:8083"))
-	executor := svc.NewExecutorHTTP(env.String("EXECUTOR_MCP_URL", "http://executor:8084/mcp"))
-	rounds := env.Int("DEBATE_ROUNDS", committee.DEFAULT_DEBATE_ROUNDS)
-	threshold := parseFloat(env.String("FORECAST_P_UP_THRESHOLD", "0.70"))
-	forecast := NewForecastRouter(deps.DB, deps.Settings, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", ""))
-	embedder := embedderFrom(env.String("EMBED_BASE_URL", ""), env.String("EMBED_API_KEY", ""), env.String("EMBED_MODEL", ""))
-	if err := env.Err(); err != nil {
+	cfg, err := configure(deps)
+	if err != nil {
 		return err
 	}
+	server := newServer(deps, cfg)
+	server.Register(mux)
+	go consumeForever(ctx, func(ctx context.Context) error { return server.Waker.Consume(ctx, deps.DB) })
+	return nil
+}
 
-	store := NewStore(deps.DB)
-	llmStore := llm.NewStore(deps.DB, deps.Settings)
+type upstreams struct {
+	market    *svc.Market
+	strategy  *svc.Strategy
+	executor  *svc.Executor
+	forecast  *ForecastRouter
+	embedder  Embedder
+	rounds    int
+	threshold float64
+}
+
+func configure(deps service.Deps) (upstreams, error) {
+	env := deps.Env
+	cfg := upstreams{
+		market:    svc.NewMarket(env.String("MARKET_DATA_URL", "http://marketdata:8082")),
+		strategy:  svc.NewStrategy(env.String("STRATEGY_URL", "http://strategy:8083")),
+		executor:  svc.NewExecutorHTTP(env.String("EXECUTOR_MCP_URL", "http://executor:8084/mcp")),
+		rounds:    env.Int("DEBATE_ROUNDS", committee.DEFAULT_DEBATE_ROUNDS),
+		threshold: parseFloat(env.String("FORECAST_P_UP_THRESHOLD", "0.70")),
+		forecast:  NewForecastRouter(deps.DB, deps.Settings, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", "")),
+		embedder:  embedderFrom(env.String("EMBED_BASE_URL", ""), env.String("EMBED_API_KEY", ""), env.String("EMBED_MODEL", "")),
+	}
+	return cfg, env.Err()
+}
+
+func newServer(deps service.Deps, cfg upstreams) *Server {
+	store, llmStore := NewStore(deps.DB), llm.NewStore(deps.DB, deps.Settings)
 	gw := llm.New(llmStore, llmStore, llm.EventNotifier(deps.DB))
-	memory := NewMemory(deps.DB, embedder)
-	sessions := NewSessions(deps.DB)
+	memory, sessions := NewMemory(deps.DB, cfg.embedder), NewSessions(deps.DB)
 	pipeline := &Pipeline{
-		Market: market, Forecast: forecast, Executor: executor, Decisions: store, Memory: memory,
-		Publish: store.Publish, Threshold: threshold, Committee: committeeRunner(gw, rounds),
+		Market: cfg.market, Forecast: cfg.forecast, Executor: cfg.executor, Decisions: store, Memory: memory,
+		Publish: store.Publish, Threshold: cfg.threshold, Committee: committeeRunner(gw, cfg.rounds),
 	}
 	llmReady := func(ctx context.Context) bool { _, err := gw.Model(ctx, RoleDeep); return err == nil }
-	waker := NewWaker(pipeline, store, llmReady)
 	chat := &Chat{
 		Model:    func(ctx context.Context) (model.LLM, error) { return gw.Model(ctx, RoleChat) },
-		Tools:    tools.Build(tools.Deps{Market: market, Forecast: forecast, Strategy: strategy, Executor: executor}),
-		Pipeline: pipeline, Memory: memory, Sessions: sessions, Limits: DEFAULT_TURN_LIMITS,
-		Compile: compiler(gw, strategy),
+		Tools:    tools.Build(tools.Deps{Market: cfg.market, Forecast: cfg.forecast, Strategy: cfg.strategy, Executor: cfg.executor}),
+		Pipeline: pipeline, Memory: memory, Sessions: sessions, Limits: DEFAULT_TURN_LIMITS, Compile: compiler(gw, cfg.strategy),
 	}
 	committeeCap := redisx.RateLimiter{Client: deps.Redis, Provider: AGENT_COMMITTEE_RL_KEY, Limit: AGENT_COMMITTEE_PER_DAY, Window: 24 * time.Hour}
-	server := &Server{Auth: NewAuth(deps.Redis, deps.DB), CommitteeCap: committeeCap, Store: store, Executor: executor, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
-	server.Register(mux)
-	go consumeForever(ctx, func(ctx context.Context) error { return waker.Consume(ctx, deps.DB) })
-	return nil
+	return &Server{
+		Auth: NewAuth(deps.Redis, deps.DB), CommitteeCap: committeeCap, Store: store, Executor: cfg.executor, LLM: llmStore,
+		Gateway: gw, Chat: chat, Sessions: sessions, Waker: NewWaker(pipeline, store, llmReady), Forecast: cfg.forecast, Market: cfg.market,
+	}
 }
 
 func committeeRunner(gw *llm.Gateway, rounds int) CommitteeFunc {
