@@ -59,9 +59,15 @@ class KronosSampler:
         future = future_timestamps(past, horizon)
         # Repeat the input per path: sample_count>1 would average paths into one mean path.
         predictions = self._predictor.predict_batch(
-            [frame] * paths, [past] * paths, [future] * paths, pred_len=horizon,
-            T=temperature, top_p=top_p, sample_count=1, verbose=False,
-        )  # fmt: skip
+            [frame] * paths,
+            [past] * paths,
+            [future] * paths,
+            pred_len=horizon,
+            T=temperature,
+            top_p=top_p,
+            sample_count=1,
+            verbose=False,
+        )
         closes = np.stack([p["close"].to_numpy() for p in predictions])
         lows = np.stack([p["low"].to_numpy() for p in predictions])
         return closes, lows
