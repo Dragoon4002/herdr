@@ -2,6 +2,7 @@ package sodax
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -75,7 +76,7 @@ func (a *api) server(t *testing.T) *sodaxapi.Client {
 	mux.HandleFunc("POST /v1/swaps/quote", reply(`{"quotedAmount":"5500000"}`))
 	mux.HandleFunc("GET /v1/swaps/deadline", reply(`{"deadline":"1790000000"}`))
 	mux.HandleFunc("POST /v1/swaps/allowance/check", reply(`{"valid":false}`))
-	mux.HandleFunc("POST /v1/swaps/approve", reply(`{"tx":{"to":"0x00000000000000000000000000000000006f89a","data":"0x095ea7b3","value":"0"}}`))
+	mux.HandleFunc("POST /v1/swaps/approve", reply(`{"tx":{"to":"0x000000000000000000000000000000000006f89a","data":"0x095ea7b3","value":"0"}}`))
 	mux.HandleFunc("POST /v1/swaps/intents", reply(`{"tx":{"to":"0x0000000000000000000000000000000000000abc","data":"0x01","value":"0x0"},
 		"intent":{"intentId":"1"},"relayData":{"address":"0x1","payload":"0xpay"}}`))
 	mux.HandleFunc("POST /v1/swaps/submit-tx", func(w http.ResponseWriter, _ *http.Request) {
@@ -198,5 +199,27 @@ func TestSettleTimeoutCancels(t *testing.T) {
 	}
 	if state, _ := intentState(t, pool); state != StateTimeout || a.cancels.Load() != 1 {
 		t.Fatalf("state %s cancels %d", state, a.cancels.Load())
+	}
+}
+
+func TestRefusesUnexpectedTransactions(t *testing.T) {
+	pool := exectest.Pool(t)
+	v, c, _ := venue(t, pool, &api{finalStatus: "solved"})
+	cases := []struct {
+		tx   sodaxapi.EVMTx
+		want expectation
+	}{
+		{sodaxapi.EVMTx{To: "0x0000000000000000000000000000000000000bad", Data: "0x"}, expectation{to: &common.Address{1}, maxValue: new(big.Int)}},
+		{sodaxapi.EVMTx{To: "0x0000000000000000000000000000000000000abc", Data: "0x", Value: []byte(`"1"`)}, expectation{maxValue: new(big.Int)}},
+		{sodaxapi.EVMTx{From: "0x0000000000000000000000000000000000000001", To: "0x0000000000000000000000000000000000000abc", Data: "0x"}, expectation{maxValue: new(big.Int)}},
+		{sodaxapi.EVMTx{To: "not-an-address", Data: "0x"}, expectation{maxValue: new(big.Int)}},
+	}
+	for i, c2 := range cases {
+		if _, err := v.broadcast(context.Background(), c2.tx, c2.want); !errors.Is(err, ErrUnsafeTx) {
+			t.Errorf("case %d: err %v", i, err)
+		}
+	}
+	if len(c.sent) != 0 {
+		t.Fatal("unsafe tx was sent")
 	}
 }

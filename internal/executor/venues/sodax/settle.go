@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -88,7 +89,7 @@ func (v *Venue) cancel(ctx context.Context, p Pending) error {
 	if err != nil {
 		return err
 	}
-	_, err = v.broadcast(ctx, tx)
+	_, err = v.broadcast(ctx, tx, expectation{maxValue: new(big.Int)})
 	return err
 }
 
