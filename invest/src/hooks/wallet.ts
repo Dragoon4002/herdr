@@ -4,6 +4,7 @@ import { useCallback, useReducer, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConnect, useConnection, useDisconnect, useSwitchChain } from "wagmi";
 import { waitForTransactionReceipt } from "wagmi/actions";
+import { deployments } from "@/config/chain";
 import type { Hash } from "viem";
 import { hederaTestnet } from "@/config/chain";
 import { idleTx, txReducer } from "@/lib/tx";
@@ -37,6 +38,23 @@ export function useWallet() {
   };
 }
 
+const RECEIPT_TIMEOUT_MS = 60_000;
+
+// Hedera records failed relays (e.g. WRONG_NONCE) that never get a clean EVM receipt, so the mirror node has the real result.
+async function mirrorResult(hash: Hash): Promise<string> {
+  const res = await fetch(`${deployments.mirror}/api/v1/contracts/results/${hash}`).catch(() => null);
+  if (!res?.ok) return "";
+  return ((await res.json()) as { result?: string }).result ?? "";
+}
+
+async function confirm(hash: Hash) {
+  const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, timeout: RECEIPT_TIMEOUT_MS }).catch(() => null);
+  if (receipt?.status === "success") return;
+  const result = await mirrorResult(hash);
+  if (result === "SUCCESS") return;
+  throw new Error(result ? `Hedera rejected the transaction: ${result}` : "The transaction did not confirm on Hedera.");
+}
+
 export type TxStep = { label: string; send: () => Promise<Hash> };
 
 // Runs wallet writes one after another, tracking each through the tx state machine.
@@ -50,8 +68,7 @@ export function useTxFlow() {
           dispatch({ type: "sign", step: i + 1, total: steps.length, label: step.label });
           const hash = await step.send();
           dispatch({ type: "submitted", hash });
-          const receipt = await waitForTransactionReceipt(wagmiConfig, { hash });
-          if (receipt.status === "reverted") throw new Error("The transaction reverted on-chain.");
+          await confirm(hash);
           dispatch({ type: "confirmed" });
         }
       } catch (error) {
