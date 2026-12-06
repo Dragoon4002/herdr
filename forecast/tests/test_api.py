@@ -26,6 +26,8 @@ def make_body(**overrides):
 
 
 class FakeService:
+    device = "mps"
+
     def __init__(self):
         self.requests = []
 
@@ -55,7 +57,12 @@ client = TestClient(app)
 def test_health_ok_when_model_loaded(fake):
     res = client.get("/health")
     assert res.status_code == 200
-    assert res.json() == {"service": "forecast", "status": "ok", "checks": {"model": "loaded"}}
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "forecast"
+    assert body["checks"] == {"model": "loaded"}
+    assert body["device"] == "mps"
+    assert set(body["config"]) == {"paths", "max_context", "watchlist", "tf"}
 
 
 def test_health_degraded_when_model_missing(unloaded):
@@ -63,6 +70,7 @@ def test_health_degraded_when_model_missing(unloaded):
     assert res.status_code == 503
     assert res.json()["status"] == "degraded"
     assert res.json()["checks"] == {"model": "not_loaded"}
+    assert res.json()["device"] is None
 
 
 def test_forecast_unavailable_when_model_missing(unloaded):

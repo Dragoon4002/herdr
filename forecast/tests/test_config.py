@@ -2,9 +2,10 @@ from app.config import Settings
 
 
 def test_defaults_favour_fast_cpu_inference(monkeypatch):
-    for name in ("DEFAULT_PATHS", "MAX_CONTEXT", "WATCHLIST", "FORECAST_API_TOKEN"):
+    for name in ("DEFAULT_PATHS", "MAX_CONTEXT", "WATCHLIST", "FORECAST_API_TOKEN", "DEVICE"):
         monkeypatch.delenv(name, raising=False)
     settings = Settings.from_env()
+    assert settings.device == "auto"
     assert settings.default_paths == 30
     assert settings.max_context == 256
     assert settings.watchlist == ()

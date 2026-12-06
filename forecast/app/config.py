@@ -10,7 +10,7 @@ def _env(name: str, default: str) -> str:
 class Settings:
     model_id: str = "NeoQuasar/Kronos-small"
     tokenizer_id: str = "NeoQuasar/Kronos-Tokenizer-base"
-    device: str = "cpu"
+    device: str = "auto"
     default_paths: int = 30
     max_context: int = 256
     cache_size: int = 256
