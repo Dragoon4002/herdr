@@ -59,6 +59,21 @@ func TestFillCausedEventNeverWakesCommittee(t *testing.T) {
 	}
 }
 
+func TestRuleExecutedSignalIsNotifyOnly(t *testing.T) {
+	w, r, inbox, _ := newWaker("Buy")
+	e := events.Event{ID: 5, Type: events.StrategySignal, Payload: json.RawMessage(`{"asset":"HBAR","strategy_id":2,"require_committee":false}`)}
+	if err := w.Handle(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.reqs) != 0 || len(inbox.ids) != 1 {
+		t.Fatalf("reqs %+v inbox %v", r.reqs, inbox.ids)
+	}
+	e.Payload = json.RawMessage(`{"asset":"HBAR","strategy_id":2,"require_committee":true}`)
+	if err := w.Handle(t.Context(), e); err != nil || len(r.reqs) != 1 {
+		t.Fatalf("committee-gated signal should run, reqs %d err %v", len(r.reqs), err)
+	}
+}
+
 func TestDepthZeroWakeRunsPipelineAndActs(t *testing.T) {
 	w, r, _, _ := newWaker("Buy")
 	if err := w.Handle(t.Context(), event(3, events.MonitorFired, 0)); err != nil {

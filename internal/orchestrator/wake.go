@@ -55,7 +55,7 @@ func (w *Waker) Handle(ctx context.Context, e events.Event) error {
 		return nil
 	}
 	payload := parsePayload(e.Payload)
-	if e.Depth > 0 || payload.Asset == "" || !w.llmReady(ctx) {
+	if e.Depth > 0 || payload.Asset == "" || payload.alreadyExecuted() || !w.llmReady(ctx) {
 		return w.inbox.AddInbox(ctx, e.ID)
 	}
 	now := w.now()
@@ -78,6 +78,12 @@ type wakePayload struct {
 	Kind       string `json:"kind"`
 	MonitorID  *int64 `json:"monitor_id"`
 	StrategyID *int64 `json:"strategy_id"`
+	// Rule strategies with require_committee=false already proposed to the executor themselves.
+	RequireCommittee *bool `json:"require_committee"`
+}
+
+func (p wakePayload) alreadyExecuted() bool {
+	return p.RequireCommittee != nil && !*p.RequireCommittee
 }
 
 func parsePayload(raw json.RawMessage) wakePayload {
