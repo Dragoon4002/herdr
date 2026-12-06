@@ -252,3 +252,14 @@ func TestMCPTools(t *testing.T) {
 		t.Fatalf("mcp propose %+v %v", res, err)
 	}
 }
+
+func TestModeReportsKillSwitch(t *testing.T) {
+	srv, _ := server(t)
+	if status, _ := call(t, srv, http.MethodPost, "/pause", ``, false); status != http.StatusOK {
+		t.Fatalf("pause %d", status)
+	}
+	status, body := call(t, srv, http.MethodGet, "/mode", "", false)
+	if status != http.StatusOK || body["mode"] != "paper" || body["paused"] != true {
+		t.Fatalf("mode %d %v", status, body)
+	}
+}

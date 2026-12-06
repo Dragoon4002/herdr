@@ -25,8 +25,11 @@ type LimitsView struct {
 	Pending []policy.Change `json:"pending"`
 }
 
+// Current mirrors Mode for older clients.
 type ModeView struct {
+	Mode    trade.Mode         `json:"mode"`
 	Current trade.Mode         `json:"current"`
+	Paused  bool               `json:"paused"`
 	Pending *policy.ModeChange `json:"pending,omitempty"`
 }
 
@@ -62,8 +65,12 @@ func (c *Core) ModeView(ctx context.Context) (ModeView, error) {
 	if err != nil {
 		return ModeView{}, err
 	}
+	paused, err := policy.Paused(ctx, c.Engine.DB)
+	if err != nil {
+		return ModeView{}, err
+	}
 	pending, err := policy.PendingMode(ctx, c.Engine.DB)
-	return ModeView{Current: current, Pending: pending}, err
+	return ModeView{Mode: current, Current: current, Paused: paused, Pending: pending}, err
 }
 
 func (c *Core) Orders(ctx context.Context, status string, mode trade.Mode) (OrdersView, error) {
