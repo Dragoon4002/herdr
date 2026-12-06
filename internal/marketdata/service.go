@@ -21,6 +21,7 @@ const (
 	SODAX_RETRY_DELAY   = 500 * time.Millisecond
 	DEFAULT_SODAX_LIMIT = 5
 	DEFAULT_NEWS_AGENT  = "herdr-marketdata/1.0"
+	DEFAULT_HASHIO_URL  = "https://mainnet.hashio.io/api"
 )
 
 type settings struct {
@@ -32,6 +33,8 @@ type settings struct {
 	sodaxLimit  int
 	newsFeeds   []string
 	newsAgent   string
+	chainlink   Chainlink
+	divergence  float64
 }
 
 func loadSettings(env *config.Env) settings {
@@ -48,7 +51,7 @@ func loadSettings(env *config.Env) settings {
 			URL:    env.String("SAUCERSWAP_API_URL", "https://api.saucerswap.finance"),
 			APIKey: env.String("SAUCERSWAP_API_KEY", ""),
 			HTTP:   client,
-			Quoter: &Quoter{RPCURL: env.String("HASHIO_RPC_URL", "https://mainnet.hashio.io/api"), Address: QUOTER_V2_ADDRESS, HTTP: client},
+			Quoter: &Quoter{RPCURL: env.String("HASHIO_RPC_URL", DEFAULT_HASHIO_URL), Address: QUOTER_V2_ADDRESS, HTTP: client},
 		},
 		sodax: &sodax.Client{
 			BaseURL: env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL),
@@ -58,6 +61,8 @@ func loadSettings(env *config.Env) settings {
 		sodaxLimit: env.Int("SODAX_RATE_LIMIT_PER_SEC", DEFAULT_SODAX_LIMIT),
 		newsFeeds:  strings.Split(env.String("NEWS_FEEDS", strings.Join(defaultFeeds, ",")), ","),
 		newsAgent:  env.String("SEC_USER_AGENT", DEFAULT_NEWS_AGENT),
+		chainlink:  Chainlink{RPCURL: env.String("HASHIO_RPC_URL", DEFAULT_HASHIO_URL), HTTP: client},
+		divergence: float64(env.Int("DIVERGENCE_THRESHOLD_PCT", DEFAULT_DIVERGENCE_PCT)),
 	}
 }
 
@@ -87,6 +92,8 @@ func startWorkers(ctx context.Context, deps service.Deps, cfg settings) {
 		Limiter: redisx.RateLimiter{Client: deps.Redis, Provider: VenueSodax, Limit: int64(cfg.sodaxLimit), Window: time.Second},
 	}
 	go runEvery(ctx, CATALOG_REFRESH, catalog.Refresh)
+	divergence := &DivergenceCheck{Chainlink: cfg.chainlink, DB: deps.DB, Redis: deps.Redis, ThresholdPct: cfg.divergence, Assets: cfg.assets}
+	go runEvery(ctx, DIVERGENCE_INTERVAL, divergence.Run)
 	news := &News{Feeds: cfg.newsFeeds, UserAgent: cfg.newsAgent, HTTP: &http.Client{Timeout: HTTP_TIMEOUT}, DB: deps.DB}
 	go runEvery(ctx, NEWS_INTERVAL, func(ctx context.Context) error {
 		keywords, err := newsKeywords(ctx, deps.DB, cfg.assets)

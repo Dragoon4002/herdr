@@ -29,33 +29,38 @@ type Quoter struct {
 func (q *Quoter) QuoteExactInputSingle(ctx context.Context, tokenIn, tokenOut string, amountIn *big.Int, fee int) (*big.Int, error) {
 	data := QUOTE_EXACT_INPUT_SINGLE + addressWord(tokenIn) + addressWord(tokenOut) +
 		uintWord(amountIn) + uintWord(big.NewInt(int64(fee))) + uintWord(big.NewInt(NO_PRICE_LIMIT))
-	result, err := q.ethCall(ctx, data)
+	result, err := ethCall(ctx, q.HTTP, q.RPCURL, q.Address, data)
 	if err != nil {
 		return nil, err
 	}
+	return abiWord(result, 0)
+}
+
+func abiWord(result string, index int) (*big.Int, error) {
 	hexResult := strings.TrimPrefix(result, "0x")
-	if len(hexResult) < ABI_WORD_HEX {
+	start := index * ABI_WORD_HEX
+	if len(hexResult) < start+ABI_WORD_HEX {
 		return nil, errBadRPCResult
 	}
-	amountOut, ok := new(big.Int).SetString(hexResult[:ABI_WORD_HEX], 16)
+	word, ok := new(big.Int).SetString(hexResult[start:start+ABI_WORD_HEX], 16)
 	if !ok {
 		return nil, errBadRPCResult
 	}
-	return amountOut, nil
+	return word, nil
 }
 
-func (q *Quoter) ethCall(ctx context.Context, data string) (string, error) {
-	call := map[string]string{"to": q.Address, "data": data}
+func ethCall(ctx context.Context, client *http.Client, rpcURL, to, data string) (string, error) {
+	call := map[string]string{"to": to, "data": data}
 	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": []any{call, "latest"}}
 	var resp struct {
 		Result string
 		Error  *struct{ Message string }
 	}
-	if err := postJSON(ctx, q.HTTP, q.RPCURL, req, &resp); err != nil {
-		return "", fmt.Errorf("quoter: %w", err)
+	if err := postJSON(ctx, client, rpcURL, req, &resp); err != nil {
+		return "", fmt.Errorf("eth_call %s: %w", to, err)
 	}
 	if resp.Error != nil {
-		return "", fmt.Errorf("quoter: %s", resp.Error.Message)
+		return "", fmt.Errorf("eth_call %s: %s", to, resp.Error.Message)
 	}
 	return resp.Result, nil
 }
