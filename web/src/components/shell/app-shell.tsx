@@ -64,7 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const live = useLiveEvents();
 
   return (
-    <WalletGate>
+    <>
       <a href="#main" className="sr-only z-50 rounded-md bg-brass px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         Skip to content
       </a>
@@ -99,10 +99,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             animate="enter"
             className="contour mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
           >
-            {children}
+            <WalletGate>{children}</WalletGate>
           </motion.main>
         </div>
       </div>
-    </WalletGate>
+    </>
   );
 }

@@ -22,9 +22,8 @@ function UnlockScreen() {
   };
 
   return (
-    <main className="contour grid min-h-dvh place-items-center p-6">
+    <div className="grid min-h-[60dvh] place-items-center">
       <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl border bg-card p-6">
-        <Logo />
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <Lock aria-hidden className="size-5 text-brass" /> Herdr is locked
@@ -53,7 +52,7 @@ function UnlockScreen() {
           {unlock.isPending ? "Unlocking…" : "Unlock"}
         </Button>
       </form>
-    </main>
+    </div>
   );
 }
 
@@ -68,7 +67,7 @@ export function WalletGate({ children }: { children: ReactNode }) {
 
   if (wallet.isPending || notConfigured) {
     return (
-      <div role="status" aria-label="Loading Herdr" className="grid min-h-dvh place-items-center">
+      <div role="status" aria-label="Loading Herdr" className="grid min-h-[60dvh] place-items-center">
         <Logo className="animate-pulse" />
       </div>
     );
