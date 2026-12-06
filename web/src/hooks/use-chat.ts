@@ -98,7 +98,9 @@ export function useChat(resume?: string) {
   const stop = useCallback(() => {
     abort.current?.abort();
     setStreaming(false);
-  }, []);
+    // Aborting drops the tool results still in flight, so their spinners would never end.
+    updateLast((t) => ({ ...t, tools: t.tools.map((tool) => (tool.status === "running" ? { ...tool, status: "stopped" as const } : tool)) }));
+  }, [updateLast]);
 
   const turns: ChatTurn[] = [...turnsFromHistory(history.data ?? []), ...live];
   return { turns, isStreaming, send, stop, loading: history.isLoading };
