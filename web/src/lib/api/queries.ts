@@ -144,7 +144,7 @@ export function usePortfolio(mode?: string) {
   return useQuery({
     queryKey: [...keys.portfolio, mode],
     queryFn: ({ signal }) => api<Portfolio>("executor", `/portfolio${qs({ mode })}`, { signal }),
-    refetchInterval: POLL_SLOW,
+    refetchInterval: POLL_FAST,
   });
 }
 

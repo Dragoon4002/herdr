@@ -323,8 +323,10 @@ export const handlers = [
   }),
   http.get(api("/marketdata/stream"), ({ request }) => {
     const channels = new URL(request.url).searchParams.get("channels") ?? "";
-    const assets = [...new Set(channels.split(",").map((c) => c.split(".").pop() ?? "").filter((a) => a in F.PRICES))];
-    const last = Object.fromEntries(assets.map((a) => [a, F.PRICES[a]]));
+    const prices: Record<string, number> = { ...F.PRICES, ...Object.fromEntries(F.HTOKENS.filter((t) => t.source).map((t) => [t.symbol, Number(t.price)])) };
+    const wanted = channels.split(",").map((c) => c.split(".").pop() ?? "");
+    const assets = wanted.includes("*") ? Object.keys(prices) : [...new Set(wanted.filter((a) => a in prices))];
+    const last = Object.fromEntries(assets.map((a) => [a, prices[a]]));
     return sseResponse(async (send, closed) => {
       while (!closed()) {
         await sleep(1500);

@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/herd/copy-button";
 import { Card, Detail } from "@/components/herd/panel";
 import { ErrorBlock, QueryState, SkeletonRows } from "@/components/herd/query-state";
 import { AssetMark, HASHSCAN, HashScanLink } from "@/components/herd/signals";
+import { Flash } from "@/components/markets/live-price";
 import { Allocation } from "@/components/portfolio/portfolio-view";
 import { Button } from "@/components/ui/button";
 import { useEventLog, useHTokens, useSettleFund } from "@/lib/api/queries";
@@ -137,7 +138,9 @@ export function Holdings({ fund }: { fund: Fund }) {
                       </span>
                     </td>
                     <td className="px-3 py-3 text-right">{qty.format(Number(h.balance))}</td>
-                    <td className="px-3 py-3 text-right">{formatUsd(h.valueUsd)}</td>
+                    <td className="px-3 py-3 text-right">
+                      <Flash value={Number(h.valueUsd)}>{formatUsd(h.valueUsd)}</Flash>
+                    </td>
                     <td className="py-3 pr-3">
                       <span className="flex items-center justify-end gap-2.5">
                         <span aria-hidden className="h-1 w-14 overflow-hidden rounded-full bg-secondary">
