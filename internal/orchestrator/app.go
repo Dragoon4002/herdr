@@ -86,7 +86,7 @@ func newServer(deps service.Deps, cfg upstreams) *Server {
 	memory, sessions := NewMemory(deps.DB, cfg.embedder), NewSessions(deps.DB)
 	pipeline := &Pipeline{
 		Market: cfg.market, Forecast: cfg.forecast, Executor: cfg.executor, Decisions: store, Memory: memory,
-		Publish: store.Publish, Threshold: cfg.threshold, Committee: committeeRunner(gw, cfg.rounds),
+		Publish: store.Publish, Notify: store.Notify, Threshold: cfg.threshold, Committee: committeeRunner(gw, cfg.rounds),
 	}
 	llmReady := func(ctx context.Context) bool { _, err := gw.Model(ctx, RoleDeep); return err == nil }
 	chat := &Chat{
@@ -97,7 +97,7 @@ func newServer(deps service.Deps, cfg upstreams) *Server {
 	committeeCap := redisx.RateLimiter{Client: deps.Redis, Provider: AGENT_COMMITTEE_RL_KEY, Limit: AGENT_COMMITTEE_PER_DAY, Window: 24 * time.Hour}
 	return &Server{
 		Auth: NewAuth(deps.Redis, deps.DB), CommitteeCap: committeeCap, Store: store, Executor: cfg.executor, LLM: llmStore, Settings: deps.Settings,
-		Gateway: gw, Chat: chat, Sessions: sessions, Waker: NewWaker(pipeline, store, llmReady), Forecast: cfg.forecast, Market: cfg.market,
+		Gateway: gw, Chat: chat, Sessions: sessions, Waker: NewWaker(pipeline, store, llmReady), Pipeline: pipeline, Forecast: cfg.forecast, Market: cfg.market,
 	}
 }
 

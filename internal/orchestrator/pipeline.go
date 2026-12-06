@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"sync"
@@ -27,6 +28,11 @@ const (
 	SOURCE_COMMITTEE = "committee"
 	VERDICT_SKIPPED  = "Skipped"
 	VERDICT_HOLD     = "Hold"
+	VERDICT_FAILED   = "Failed"
+
+	STAGE_START   = "start"
+	STAGE_VERDICT = "verdict"
+	STAGE_FAILED  = "failed"
 
 	PORTFOLIO_UNAVAILABLE = "portfolio unavailable"
 )
@@ -68,6 +74,8 @@ type Pipeline struct {
 	Committee CommitteeFunc
 	Memory    MemoryProvider
 	Publish   Publisher
+	// Notify carries committee progress; it must publish notify-only (depth > 0) events.
+	Notify    Publisher
 	Threshold float64
 	cache     resultCache
 }
@@ -79,6 +87,8 @@ type Request struct {
 	Trigger    json.RawMessage `json:"trigger,omitempty"`
 	SkipFilter bool            `json:"skip_filter,omitempty"`
 	Act        bool            `json:"act,omitempty"`
+	// Fresh skips the result cache: a human pressed "Run committee now" and wants a live run.
+	Fresh bool `json:"-"`
 	// CauseEventID lets the executor stamp downstream events depth>0; zero for chat.
 	CauseEventID int64 `json:"cause_event_id,omitempty"`
 }
@@ -102,7 +112,7 @@ func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
 		return Outcome{}, err
 	}
 	key := fmt.Sprintf("%s|act=%t|skip=%t", snap.cacheKey(), req.Act, req.SkipFilter)
-	if out, ok := p.cache.get(key); ok {
+	if out, ok := p.cache.get(key); ok && !req.Fresh {
 		out.Cached = true
 		return out, nil
 	}
@@ -143,31 +153,81 @@ func (f forecastInfo) stamp(a *svc.Action) {
 
 func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outcome, error) {
 	fc := p.forecast(ctx, snap)
-	forecast, pUp, fallbackStop := fc.raw, fc.pUp, fc.fallbackStop
-	if pUp != nil && !req.SkipFilter && *pUp < p.threshold() {
-		return p.skip(ctx, req, snap, forecast, pUp)
+	if fc.pUp != nil && !req.SkipFilter && *fc.pUp < p.threshold() {
+		return p.skip(ctx, req, snap, fc.raw, fc.pUp)
 	}
-	in := p.input(ctx, snap, forecast)
-	res, err := p.Committee(ctx, in)
+	in := p.input(ctx, snap, fc.raw)
+	id, res, err := p.runCommittee(ctx, req, snap, in)
 	if err != nil {
 		return Outcome{}, err
 	}
 	res.Verdict = guardBlindSell(res.Verdict, in.Portfolio)
-	stop := firstNonEmpty(fallbackStop, res.Verdict.Stop, snap.atrStop())
-	action := p.actionFor(ctx, res.Verdict, snap, stop)
-	if action != nil {
-		fc.stamp(action)
-	}
-	id, err := p.Decisions.SaveDecision(ctx, committeeDecision(req, snap, forecast, res, action))
-	if err != nil {
+	action := p.stampedAction(ctx, fc, res.Verdict, snap)
+	if err := p.record(ctx, id, committeeDecision(req, snap, fc.raw, res, action), res.Verdict); err != nil {
 		return Outcome{}, err
 	}
-	out := Outcome{DecisionID: id, Asset: req.Asset, Verdict: res.Verdict, PUp: pUp, Action: action, Committee: &res}
+	out := Outcome{DecisionID: id, Asset: req.Asset, Verdict: res.Verdict, PUp: fc.pUp, Action: action, Committee: &res}
 	if action != nil && req.Act {
 		action.CauseEventID = req.CauseEventID
 		p.propose(ctx, &out)
 	}
 	return out, nil
+}
+
+func (p *Pipeline) stampedAction(ctx context.Context, fc forecastInfo, v committee.Verdict, snap Snapshot) *svc.Action {
+	action := p.actionFor(ctx, v, snap, firstNonEmpty(fc.fallbackStop, v.Stop, snap.atrStop()))
+	if action != nil {
+		fc.stamp(action)
+	}
+	return action
+}
+
+func (p *Pipeline) record(ctx context.Context, id int64, d Decision, v committee.Verdict) error {
+	d.ID = id
+	if _, err := p.Decisions.SaveDecision(ctx, d); err != nil {
+		return err
+	}
+	p.step(ctx, id, d.Asset, committee.Step{Stage: STAGE_VERDICT, Status: committee.STEP_DONE, Summary: verdictLine(v)})
+	return nil
+}
+
+// runCommittee reserves the decision first so every progress step can point at it.
+func (p *Pipeline) runCommittee(ctx context.Context, req Request, snap Snapshot, in committee.Input) (int64, committee.Result, error) {
+	id, err := p.Decisions.SaveDecision(ctx, Decision{Trigger: triggerOf(req), Source: req.Source, Asset: req.Asset, InputsHash: snap.hash()})
+	if err != nil {
+		return 0, committee.Result{}, err
+	}
+	p.step(ctx, id, req.Asset, committee.Step{Stage: STAGE_START, Status: committee.STEP_STARTED})
+	in.Progress = func(s committee.Step) { p.step(ctx, id, req.Asset, s) }
+	res, err := p.Committee(ctx, in)
+	if err != nil {
+		p.fail(ctx, id, req.Asset, err)
+		return 0, committee.Result{}, err
+	}
+	return id, res, nil
+}
+
+// fail outlives a timed-out run so the reserved decision never stays "running".
+func (p *Pipeline) fail(ctx context.Context, id int64, asset string, cause error) {
+	ctx = context.WithoutCancel(ctx)
+	failed := Decision{ID: id, Verdict: VERDICT_FAILED, Reports: map[string]any{"reason": cause.Error()}}
+	if _, err := p.Decisions.SaveDecision(ctx, failed); err != nil {
+		slog.Warn("orchestrator: mark decision failed", "id", id, "err", err)
+	}
+	p.step(ctx, id, asset, committee.Step{Stage: STAGE_FAILED, Status: committee.STEP_DONE, Summary: cause.Error()})
+}
+
+func (p *Pipeline) step(ctx context.Context, id int64, asset string, s committee.Step) {
+	if p.Notify == nil {
+		return
+	}
+	p.Notify(ctx, events.CommitteeProgress, map[string]any{
+		"decision_id": id, "asset": asset, "stage": s.Stage, "agent": s.Agent, "round": s.Round, "status": s.Status, "summary": s.Summary,
+	})
+}
+
+func verdictLine(v committee.Verdict) string {
+	return fmt.Sprintf("%s, %.0f%% confident", v.Verdict, v.Confidence)
 }
 
 // forecast returns a 2xATR stop when Kronos is down, which also disables the p_up filter.

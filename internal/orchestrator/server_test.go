@@ -45,7 +45,7 @@ func newAPI(t *testing.T) *api {
 		Auth:         NewAuth(rdb, pool),
 		CommitteeCap: redisx.RateLimiter{Client: rdb, Provider: AGENT_COMMITTEE_RL_KEY, Limit: 2, Window: time.Hour},
 		Store:        store, Executor: exec, LLM: llmStore, Settings: secrets, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
-		Waker:    NewWaker(runner, store, func(context.Context) bool { return false }),
+		Waker: NewWaker(runner, store, func(context.Context) bool { return false }), Pipeline: runner,
 		Forecast: NewForecastRouter(pool, secrets, "http://forecast.invalid", ""),
 		Chat: &Chat{
 			Model:    func(ctx context.Context) (model.LLM, error) { return gw.Model(ctx, "chat") },
@@ -436,6 +436,51 @@ func TestExecuteDecisionNeedsHumanAndRunsOnce(t *testing.T) {
 	}
 	if len(a.exec.proposed) != 1 || a.exec.proposed[0].Source != SOURCE_USER || a.exec.proposed[0].DecisionID != id {
 		t.Fatalf("proposed %+v", a.exec.proposed)
+	}
+}
+
+func TestHumanTriggersCommitteeForAnAsset(t *testing.T) {
+	a := newAPI(t)
+	body := map[string]any{"asset": "NVDA", "kind": "stock", "skip_filter": true}
+	if status, _, _ := a.do("POST", "/trigger", PRINCIPAL_AGENT+"1", body); status != http.StatusUnauthorized && status != http.StatusForbidden {
+		t.Fatalf("agent asset trigger: %d", status)
+	}
+	release := a.server.gate.hold(t, "NVDA")
+	if status, out, _ := a.do("POST", "/trigger", PRINCIPAL_HUMAN, body); status != http.StatusConflict || errorCode(out) != "asset_running" {
+		t.Fatalf("busy asset: %d %v", status, out)
+	}
+	release()
+	if status, _, _ := a.do("POST", "/trigger", PRINCIPAL_HUMAN, body); status != http.StatusAccepted {
+		t.Fatalf("human asset trigger: %d", status)
+	}
+	runner := a.server.Pipeline.(*fakeRunner)
+	waitFor(t, func() bool { return runner.count() == 1 })
+	req := runner.last()
+	if req.Asset != "NVDA" || req.Kind != "stock" || req.Source != SOURCE_USER || !req.SkipFilter || req.Act || !req.Fresh {
+		t.Fatalf("request %+v", req)
+	}
+	if status, _, _ := a.do("POST", "/trigger", PRINCIPAL_HUMAN, map[string]any{"asset": "NVDA", "kind": "bond"}); status != http.StatusBadRequest {
+		t.Fatalf("bad kind: %d", status)
+	}
+}
+
+func (g *runGate) hold(t *testing.T, asset string) func() {
+	t.Helper()
+	done, err := g.start(asset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

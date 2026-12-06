@@ -27,6 +27,8 @@ type Server struct {
 	Chat     *Chat
 	Sessions *Sessions
 	Waker    *Waker
+	Pipeline Runner
+
 	Forecast *ForecastRouter
 	Market   MarketData
 	// CommitteeCap bounds how many committee runs external agents may start per day.
@@ -149,13 +151,22 @@ func (s *Server) decision(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
-// trigger replays one stored event through the wake path (same guards) without blocking the caller.
+type triggerRequest struct {
+	EventID    int64  `json:"event_id"`
+	Asset      string `json:"asset"`
+	Kind       string `json:"kind"`
+	SkipFilter bool   `json:"skip_filter"`
+	Act        bool   `json:"act"`
+}
+
+// trigger replays one stored event through the wake path, or (humans only) runs the committee on an asset.
 func (s *Server) trigger(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		EventID    int64 `json:"event_id"`
-		SkipFilter bool  `json:"skip_filter"`
-	}
+	var req triggerRequest
 	if !decodeBody(w, r, &req) {
+		return
+	}
+	if req.EventID == 0 && req.Asset != "" {
+		humanOnly(func(w http.ResponseWriter, r *http.Request) { s.triggerAsset(w, r, req) })(w, r)
 		return
 	}
 	e, err := s.Store.Event(r.Context(), req.EventID)
@@ -166,20 +177,40 @@ func (s *Server) trigger(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	done, err := s.admit(r, parsePayload(e.Payload).Asset)
+	run := func(ctx context.Context) error { _, err := s.Waker.Trigger(ctx, e, req.SkipFilter); return err }
+	if s.runAsync(w, r, parsePayload(e.Payload).Asset, run) {
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "event_id": e.ID})
+	}
+}
+
+func (s *Server) triggerAsset(w http.ResponseWriter, r *http.Request, req triggerRequest) {
+	if req.Kind != "" && req.Kind != KindCrypto && req.Kind != KindStock {
+		writeError(w, http.StatusBadRequest, "invalid_kind", "kind must be crypto or stock")
+		return
+	}
+	pipelineReq := Request{Asset: req.Asset, Kind: req.Kind, Source: SOURCE_USER, SkipFilter: req.SkipFilter, Act: req.Act, Fresh: true}
+	run := func(ctx context.Context) error { _, err := s.Pipeline.Run(ctx, pipelineReq); return err }
+	if s.runAsync(w, r, req.Asset, run) {
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "asset": req.Asset})
+	}
+}
+
+// runAsync holds the asset's gate slot for the whole run without blocking the caller.
+func (s *Server) runAsync(w http.ResponseWriter, r *http.Request, asset string, run func(context.Context) error) bool {
+	done, err := s.admit(r, asset)
 	if err != nil {
 		writeErr(w, err)
-		return
+		return false
 	}
 	go func(ctx context.Context) {
 		defer done()
 		ctx, cancel := context.WithTimeout(ctx, TRIGGER_TIMEOUT)
 		defer cancel()
-		if _, err := s.Waker.Trigger(ctx, e, req.SkipFilter); err != nil {
-			slog.Warn("trigger: run", "event", e.ID, "err", err)
+		if err := run(ctx); err != nil {
+			slog.Warn("trigger: run", "asset", asset, "err", err)
 		}
 	}(context.WithoutCancel(r.Context()))
-	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "event_id": e.ID})
+	return true
 }
 
 func (s *Server) admit(r *http.Request, asset string) (func(), error) {

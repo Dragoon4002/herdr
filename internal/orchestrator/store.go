@@ -26,7 +26,9 @@ var (
 	ErrNotExecutable = errors.New("orchestrator: decision has no pending action")
 )
 
+// Decision with an ID fills in a row reserved when the committee started.
 type Decision struct {
+	ID         int64
 	Trigger    json.RawMessage
 	Source     string
 	Asset      string
@@ -67,6 +69,9 @@ type Store struct{ pool *pgxpool.Pool }
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 func (s *Store) SaveDecision(ctx context.Context, d Decision) (int64, error) {
+	if d.ID != 0 {
+		return d.ID, s.finishDecision(ctx, d)
+	}
 	var id int64
 	err := s.pool.QueryRow(ctx, `INSERT INTO agent.decisions (trigger, source, asset, inputs_hash, reports, debate, verdict, action)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
@@ -75,6 +80,15 @@ func (s *Store) SaveDecision(ctx context.Context, d Decision) (int64, error) {
 		return 0, fmt.Errorf("orchestrator: save decision: %w", err)
 	}
 	return id, nil
+}
+
+func (s *Store) finishDecision(ctx context.Context, d Decision) error {
+	_, err := s.pool.Exec(ctx, `UPDATE agent.decisions SET reports = $2, debate = $3, verdict = $4, action = $5 WHERE id = $1`,
+		d.ID, d.Reports, d.Debate, nullString(d.Verdict), d.Action)
+	if err != nil {
+		return fmt.Errorf("orchestrator: finish decision: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) SetRiskResult(ctx context.Context, id int64, risk json.RawMessage) error {
@@ -132,6 +146,17 @@ func (s *Store) Publish(ctx context.Context, eventType string, payload map[strin
 	})
 	if err != nil {
 		slog.Warn("orchestrator: publish", "type", eventType, "err", err)
+	}
+}
+
+// Notify publishes a notify-only event: depth 1 means it can never wake the committee.
+func (s *Store) Notify(ctx context.Context, eventType string, payload map[string]any) {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		_, err := events.Publish(ctx, tx, events.Draft{Source: EVENT_SOURCE, Type: eventType, Severity: events.Info, Payload: payload}.WithDepth(1))
+		return err
+	})
+	if err != nil {
+		slog.Warn("orchestrator: notify", "type", eventType, "err", err)
 	}
 }
 

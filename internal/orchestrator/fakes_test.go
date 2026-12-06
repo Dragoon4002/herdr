@@ -90,6 +90,10 @@ type fakeDecisions struct {
 func (d *fakeDecisions) SaveDecision(_ context.Context, dec Decision) (int64, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if dec.ID != 0 {
+		d.saved[dec.ID-1] = dec
+		return dec.ID, nil
+	}
 	d.saved = append(d.saved, dec)
 	return int64(len(d.saved)), nil
 }
@@ -105,14 +109,16 @@ func (d *fakeDecisions) SetRiskResult(_ context.Context, id int64, risk json.Raw
 }
 
 type recorder struct {
-	mu    sync.Mutex
-	types []string
+	mu       sync.Mutex
+	types    []string
+	payloads []map[string]any
 }
 
-func (r *recorder) publish(_ context.Context, eventType string, _ map[string]any) {
+func (r *recorder) publish(_ context.Context, eventType string, payload map[string]any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.types = append(r.types, eventType)
+	r.payloads = append(r.payloads, payload)
 }
 
 type fakeCommittee struct {
@@ -120,6 +126,7 @@ type fakeCommittee struct {
 	verdict string
 	runs    int
 	inputs  []committee.Input
+	err     error
 }
 
 func (c *fakeCommittee) run(_ context.Context, in committee.Input) (committee.Result, error) {
@@ -127,5 +134,11 @@ func (c *fakeCommittee) run(_ context.Context, in committee.Input) (committee.Re
 	defer c.mu.Unlock()
 	c.runs++
 	c.inputs = append(c.inputs, in)
+	if in.Progress != nil {
+		in.Progress(committee.Step{Stage: committee.STAGE_ANALYSTS, Agent: "technical", Status: committee.STEP_DONE, Summary: "uptrend"})
+	}
+	if c.err != nil {
+		return committee.Result{}, c.err
+	}
 	return committee.Result{Verdict: committee.Verdict{Verdict: c.verdict, Confidence: 70, Stop: "0.08", Target: "0.12", SizeUSD: "20"}}, nil
 }
