@@ -64,7 +64,7 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	}
 	reload := startLoops(ctx, deps, up)
 	startTelegram(ctx, deps)
-	api.Register(mux, api.Deps{DB: deps.DB, Catalog: up.market, Engine: engine, Backtests: backtests, Scheduler: scheduler, Reload: reload})
+	api.Register(mux, api.Deps{DB: deps.DB, Catalog: up.market, Engine: engine, Backtests: backtests, Scheduler: scheduler, Reload: reload, Settings: deps.Settings})
 	return nil
 }
 
