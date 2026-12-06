@@ -1,6 +1,4 @@
 :3000 {
-	encode zstd gzip
-
 	# Only the auth check may assert a principal; never trust one sent by a client.
 	request_header -X-Herdr-Principal
 
@@ -32,17 +30,21 @@
 	}
 
 	# Static export of web/: ids that were not prerendered get the "_" shell, which reads the id from the URL.
+	# Compression lives only here; on /api/* it would buffer SSE.
 	root * /srv
 	header /_next/static/* Cache-Control "public, max-age=31536000, immutable"
 	handle /decisions/* {
+		encode zstd gzip
 		try_files {path} {path}.html /decisions/_.html
 		file_server
 	}
 	handle /markets/* {
+		encode zstd gzip
 		try_files {path} {path}.html /markets/_.html
 		file_server
 	}
 	handle {
+		encode zstd gzip
 		try_files {path} {path}.html {path}/index.html
 		file_server
 	}
