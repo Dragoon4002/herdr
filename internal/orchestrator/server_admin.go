@@ -185,6 +185,27 @@ func (s *Server) updateForecastSettings(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, settings)
 }
 
+func (s *Server) forecastLatest(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("asset") == "" {
+		writeError(w, http.StatusBadRequest, "asset_required", "asset is required")
+		return
+	}
+	res, err := s.Forecast.Latest(r.Context(), q.Get("asset"), q.Get("tf"))
+	var upstream *svc.APIError
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, res)
+	case errors.As(err, &upstream) && upstream.Status == http.StatusNotFound:
+		writeError(w, http.StatusNotFound, "not_ready", "no precomputed forecast yet")
+	case errors.Is(err, ErrForecastOff):
+		writeError(w, http.StatusConflict, "forecast_off", err.Error())
+	default:
+		// Upstream auth failures must not look like the caller's own 401.
+		writeError(w, http.StatusBadGateway, "forecast_unavailable", "forecast backend unavailable")
+	}
+}
+
 func (s *Server) testForecast(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.Forecast.Settings(r.Context())
 	if err != nil {

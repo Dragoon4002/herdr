@@ -304,6 +304,35 @@ func TestForecastSettingsEndpoints(t *testing.T) {
 	}
 }
 
+func TestForecastLatestProxiesWithBackendToken(t *testing.T) {
+	a := newAPI(t)
+	var gotAuth, gotQuery string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotQuery = r.Header.Get("Authorization"), r.URL.RawQuery
+		if r.URL.Query().Get("asset") != "HBAR" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"code":"not_ready","message":"no forecast yet"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"p_up":0.61,"regime":"up","as_of":"2026-12-06T00:00:00Z"}`)
+	}))
+	t.Cleanup(upstream.Close)
+	a.server.Forecast = NewForecastRouter(a.server.Store.pool, llmtest.Secrets(t, a.server.Store.pool), upstream.URL, "fc-token")
+	status, out, body := a.do("GET", "/forecast/latest?asset=HBAR&tf=4h", PRINCIPAL_HUMAN, nil)
+	if status != 200 || out["p_up"] != 0.61 || strings.Contains(body, "fc-token") {
+		t.Fatalf("latest %d %s", status, body)
+	}
+	if gotAuth != "Bearer fc-token" || gotQuery != "asset=HBAR&tf=4h" {
+		t.Fatalf("upstream auth %q query %q", gotAuth, gotQuery)
+	}
+	if status, out, _ := a.do("GET", "/forecast/latest?asset=SAUCE", PRINCIPAL_HUMAN, nil); status != 404 || errorCode(out) != "not_ready" {
+		t.Fatalf("not ready %d %v", status, out)
+	}
+	if status, out, _ := a.do("GET", "/forecast/latest", PRINCIPAL_HUMAN, nil); status != 400 || errorCode(out) != "asset_required" {
+		t.Fatalf("missing asset %d %v", status, out)
+	}
+}
+
 func jsonNum(f float64) string {
 	raw, _ := json.Marshal(f)
 	return string(raw)
