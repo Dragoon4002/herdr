@@ -18,19 +18,36 @@ Small funds cannot afford a custodian, an administrator and an auditor. Investor
 |---|---|---|
 | Runs | private, self-hosted (`docker compose`) | static site hosted by the fund's manager, one fund per portal, no backend |
 | Does | AI committee, chat with manager orders, Kronos forecasts, strategies and backtests, risk gate, approvals, kill switch, fund creation, investor allowlist | live NAV, decision feed linked to HashScan, faucet, deposit (allowlisted wallets only), redeem, emergency exit |
-| Talks to | its own services and Hedera | Hedera only (JSON-RPC and mirror node) |
+| Talks to | its own services and Hedera | Hedera (JSON-RPC and mirror node), Hyperliquid for live prices |
+
+## Architecture
 
 ```mermaid
 flowchart LR
-  M["Manager"] --> D["Desk"]
-  D -- "propose" --> RG["Risk gate (deterministic, no LLM)"]
-  RG -- "executor key: trade only" --> V["FundVault"]
-  V -- "fixed venue" --> VE["HerdrVenue"]
-  VE -- "freshPrice" --> OR["PriceOracle"]
-  D -- "decision, trade, settle, price" --> H[("HCS topics")]
-  I["Investor"] -- "deposit, redeem, exit" --> V
-  I -- "verify" --> H
+  subgraph Bench["Desk: self-hosted by the manager (docker compose)"]
+    UI["Desk web app"] --> ORC["Orchestrator: chat, AI committee"]
+    ORC --> FC["Kronos forecast (CPU or GPU)"]
+    ORC --> MD["Market data + pricebot"]
+    ORC --> ST["Strategies: rules, backtests, monitors"]
+    ORC -- "proposals" --> EX["Executor: risk gate, only key holder"]
+    ST -- "rule fires" --> EX
+  end
+  HL["Hyperliquid prices"] --> MD
+  MD -- "post prices" --> OR["PriceOracle"]
+  EX -- "trade" --> V["FundVault (per fund)"]
+  V --> VE["HerdrVenue"] --> OR
+  EX -- "verdicts, trades, settles" --> H[("HCS decisions topic")]
+  subgraph Portal["Herdr Invest: one portal per fund, no backend"]
+    INV["Investor (MetaMask)"]
+  end
+  INV -- "deposit if allowlisted, redeem, exit" --> V
+  INV -- "verify decisions" --> H
+  HL -- "live NAV" --> INV
 ```
+
+- **The AI only proposes.** The executor signs, and only after the deterministic risk gate passes, or when the manager overrides it for a manual order.
+- **The vault is the custodian.** It trades but cannot withdraw. Investors deposit only if allowlisted and can always redeem or exit.
+- **Hedera is the audit trail.** Every decision, trade and settle goes to the fund's HCS topic, and the portal reads it straight from the mirror node.
 
 ## How the agent decides
 
@@ -105,33 +122,20 @@ This is a testnet build. Read [Limitations](docs/docs/protocol/limitations.md) f
 - **Key concentration.** The deployer and the desk operator key hold several roles.
 - **No on-chain cumulative trade cap.** Daily limits are enforced off-chain by the risk gate. The desk kill switch stops the risk gate and does not call `FundVault.setPaused`.
 
-## Run
-
-One command (clones, writes `.env`, uses the GPU when present, starts the stack, prints the setup code):
+## Setup
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/snehendu098/herdr/main/install.sh | bash
 ```
 
-Or by hand (Docker with Compose v2):
+1. The installer asks for a Hedera testnet ECDSA key ([portal.hedera.com](https://portal.hedera.com), funded with test HBAR), uses the GPU for Kronos when there is one, starts the stack and prints a setup code.
+2. Open http://localhost:8000/setup and walk the wizard: passphrase, AI model, wallet, risk limits, watchlist, **Fund** (deploys your vault and registers the agent on HCS).
+3. Invite investors in **Vault → Investors**, then host your investor portal with `NEXT_PUBLIC_FUND_ADDRESS` set to your vault.
 
-```bash
-cp .env.example .env   # every key is optional
-make up                # http://localhost:8000
-```
-
-On first boot the orchestrator logs a one-time setup code, then open `/setup` and follow the wizard. The desk starts in **paper** mode. Switching to live testnet needs a typed `GO LIVE`. Live trades and settle need `HEDERA_TESTNET_OPERATOR_KEY` with testnet HBAR. The committee needs an LLM connection (Settings, or `GROQ_API_KEY` in `.env`). Full steps: [Running locally](docs/docs/development/running-locally.md).
-
-Optional profiles: `ollama` (local LLM), `gpu` (Kronos on CUDA).
-
-## Deploy a bench
-
-1. Create an ECDSA account on [portal.hedera.com](https://portal.hedera.com) (testnet) and copy its hex private key. It becomes the bench's executor: it signs fund creation, vault trades and HCS logs, and pays testnet gas.
-2. Set `HEDERA_TESTNET_OPERATOR_KEY` in `.env` (the installer asks for it).
-3. Open http://localhost:8000/setup with the setup code and walk the wizard: passphrase → AI model → wallet → risk → watchlist → **Fund**.
-4. The Fund step registers the AI identity (HCS-14 UAID, decisions topic, HCS-11 profile topic, account memo) and deploys the vault through `FundFactory`. More funds: Vault page → New fund.
-
-Contracts are already on testnet (`contracts/deployments/testnet.json`). A vault change ships as a new factory over the same tokens, oracle and venue: `forge script contracts/script/DeployFactory.s.sol` (updates `factory` in the JSON; copy it to `invest/src/config/deployments.json`).
+Full guides:
+- [Run the desk](docs/docs/guides/run-the-desk.md): install, setup, inviting investors, trading with the AI
+- [Use Herdr Invest](docs/docs/guides/use-herdr-invest.md): investors' guide, plus hosting the portal
+- [Running locally](docs/docs/development/running-locally.md): manual setup, configuration, Kronos on a GPU, troubleshooting
 
 ## Develop
 
@@ -161,15 +165,11 @@ cd docs && bun install && bun run start   # http://localhost:3109
 
 ## Deploy Invest
 
-Herdr Invest (`invest/`) is a static Next.js export with no backend. It reads Hedera and writes through MetaMask. Contract addresses come from `invest/src/config/deployments.json`.
-
 ```bash
-cd invest && bun install && bun run build   # static site in invest/out
+cd invest && echo "NEXT_PUBLIC_FUND_ADDRESS=0xYourVault" > .env.local && bun install && bun run build   # static site in invest/out
 ```
 
-On Vercel: import the repo, set Root Directory to `invest`, framework Next.js, then deploy.
-
-Each fund owner hosts their own portal: set `NEXT_PUBLIC_FUND_ADDRESS` (see `invest/.env.example`) to the vault and `/` opens that fund directly, with the fund list hidden. Wallets not on the allowlist see "This fund is invite-only".
+Upload `invest/out` to any static host. Details: [Use Herdr Invest](docs/docs/guides/use-herdr-invest.md#for-managers-host-your-portal).
 
 ## Roadmap
 
