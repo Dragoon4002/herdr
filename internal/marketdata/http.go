@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/snehendu098/herdr/internal/redisx"
+	"github.com/snehendu098/herdr/internal/sodax"
 )
 
 const DEFAULT_HISTORY_SPAN = 30 * 24 * time.Hour
@@ -28,6 +29,7 @@ type API struct {
 	DB         *pgxpool.Pool
 	Redis      *redis.Client
 	SaucerSwap *SaucerSwap
+	Sodax      *sodax.Client
 }
 
 type freshness struct {
@@ -48,6 +50,9 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /history", a.history)
 	mux.HandleFunc("GET /pools", a.pools)
 	mux.HandleFunc("GET /quote", a.quote)
+	mux.HandleFunc("GET /sodax/tokens", a.sodaxTokens)
+	mux.HandleFunc("GET /stocks", a.stocks)
+	mux.HandleFunc("GET /pairs", a.pairs)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -185,7 +190,7 @@ func (a *API) quote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "in, out and amount are required")
 		return
 	}
-	quoters := map[string]quoteFunc{VenueSaucerSwap: a.SaucerSwap.Quote}
+	quoters := map[string]quoteFunc{VenueSaucerSwap: a.saucerSwapQuote, VenueSodax: a.sodaxQuote}
 	quoteFor, ok := quoters[query.Get("venue")]
 	if !ok {
 		writeError(w, http.StatusBadRequest, "bad_venue", "venue must be saucerswap or sodax")
@@ -199,14 +204,22 @@ func (a *API) quote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, quote)
 }
 
+// Method value a.SaucerSwap.Quote would panic at map build when SaucerSwap is nil.
+func (a *API) saucerSwapQuote(ctx context.Context, in, out, amount string) (Quote, error) {
+	return a.SaucerSwap.Quote(ctx, in, out, amount)
+}
+
 func writeQuoteError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errBadAmount) {
+	switch {
+	case errors.Is(err, errBadAmount):
 		writeError(w, http.StatusBadRequest, "bad_amount", err.Error())
-		return
-	}
-	if errors.Is(err, errUnsupportedPair) {
+	case errors.Is(err, errUnsupportedPair):
 		writeError(w, http.StatusUnprocessableEntity, "pair_unsupported", err.Error())
-		return
+	case errors.Is(err, sodax.ErrNoPath):
+		writeError(w, http.StatusUnprocessableEntity, "no_path", err.Error())
+	case errors.Is(err, sodax.ErrRateLimited):
+		writeError(w, http.StatusTooManyRequests, "rate_limited", err.Error())
+	default:
+		writeError(w, http.StatusBadGateway, "quote_unavailable", err.Error())
 	}
-	writeError(w, http.StatusBadGateway, "quote_unavailable", err.Error())
 }

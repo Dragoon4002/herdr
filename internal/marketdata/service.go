@@ -1,0 +1,89 @@
+package marketdata
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/snehendu098/herdr/internal/config"
+	"github.com/snehendu098/herdr/internal/redisx"
+	"github.com/snehendu098/herdr/internal/service"
+	"github.com/snehendu098/herdr/internal/sodax"
+)
+
+const (
+	HTTP_TIMEOUT        = 15 * time.Second
+	CEX_TICK_INTERVAL   = 5 * time.Second
+	DEX_TICK_INTERVAL   = 15 * time.Second
+	CANDLE_INTERVAL     = time.Minute
+	SODAX_RETRY_DELAY   = 500 * time.Millisecond
+	DEFAULT_SODAX_LIMIT = 5
+)
+
+type settings struct {
+	assets      []string
+	binance     Binance
+	hyperliquid Hyperliquid
+	saucerSwap  *SaucerSwap
+	sodax       *sodax.Client
+	sodaxLimit  int
+}
+
+func loadSettings(env *config.Env) settings {
+	client := &http.Client{Timeout: HTTP_TIMEOUT}
+	return settings{
+		assets: strings.Split(env.String("MARKET_ASSETS", "HBAR,BTC,ETH"), ","),
+		binance: Binance{
+			SpotURL:    env.String("BINANCE_API_URL", "https://api.binance.com"),
+			FuturesURL: env.String("BINANCE_FUTURES_URL", "https://fapi.binance.com"),
+			HTTP:       client,
+		},
+		hyperliquid: Hyperliquid{URL: env.String("HYPERLIQUID_API_URL", "https://api.hyperliquid.xyz"), HTTP: client},
+		saucerSwap: &SaucerSwap{
+			URL:    env.String("SAUCERSWAP_API_URL", "https://api.saucerswap.finance"),
+			APIKey: env.String("SAUCERSWAP_API_KEY", ""),
+			HTTP:   client,
+			Quoter: &Quoter{RPCURL: env.String("HASHIO_RPC_URL", "https://mainnet.hashio.io/api"), Address: QUOTER_V2_ADDRESS, HTTP: client},
+		},
+		sodax: &sodax.Client{
+			BaseURL: env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL),
+			APIKey:  env.FirstOf("SODAX_API", "SODAX_API_KEY"),
+			HTTP:    client,
+		},
+		sodaxLimit: env.Int("SODAX_RATE_LIMIT_PER_SEC", DEFAULT_SODAX_LIMIT),
+	}
+}
+
+func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error {
+	cfg := loadSettings(deps.Env)
+	if err := deps.Env.Err(); err != nil {
+		return err
+	}
+	api := &API{DB: deps.DB, Redis: deps.Redis, SaucerSwap: cfg.saucerSwap, Sodax: cfg.sodax}
+	api.Routes(mux)
+	startWorkers(ctx, deps, cfg)
+	return nil
+}
+
+func startWorkers(ctx context.Context, deps service.Deps, cfg settings) {
+	go pollTicks(ctx, deps.Redis, cfg.binance, cfg.assets, CEX_TICK_INTERVAL)
+	go pollTicks(ctx, deps.Redis, cfg.hyperliquid, cfg.assets, CEX_TICK_INTERVAL)
+	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
+	go syncCandles(ctx, deps, cfg)
+	catalog := &Catalog{
+		Sodax: cfg.sodax, DB: deps.DB, RetryDelay: SODAX_RETRY_DELAY,
+		Limiter: redisx.RateLimiter{Client: deps.Redis, Provider: VenueSodax, Limit: int64(cfg.sodaxLimit), Window: time.Second},
+	}
+	go runEvery(ctx, CATALOG_REFRESH, catalog.Refresh)
+}
+
+func syncCandles(ctx context.Context, deps service.Deps, cfg settings) {
+	if err := backfillCandles(ctx, deps.DB, cfg.binance, cfg.assets, BACKFILL_LIMIT); err != nil {
+		slog.Warn("marketdata: candle backfill failed", "err", err)
+	}
+	runEvery(ctx, CANDLE_INTERVAL, func(ctx context.Context) error {
+		return backfillCandles(ctx, deps.DB, cfg.binance, cfg.assets, REFRESH_LIMIT)
+	})
+}
