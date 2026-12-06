@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/snehendu098/herdr/internal/events"
 )
 
 const MAX_REQUEST_BYTES = 1 << 20
@@ -55,28 +53,32 @@ func bearer(r *http.Request) string {
 	return strings.TrimSpace(token)
 }
 
-// withAgentAuth lets agent tokens through (logged as agent.call) and rejects unknown bearers.
-func (s *Server) withAgentAuth(next http.Handler) http.Handler {
+type principalKey struct{}
+
+// withPrincipal trusts X-Herdr-Principal: only Caddy (which strips client copies) and compose peers reach us.
+func (s *Server) withPrincipal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := bearer(r)
-		if token == "" {
-			next.ServeHTTP(w, r)
+		principal := r.Header.Get(PRINCIPAL_HEADER)
+		ctx := context.WithValue(r.Context(), principalKey{}, principal)
+		raw, isAgent := strings.CutPrefix(principal, PRINCIPAL_AGENT)
+		if !isAgent {
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
-		client, err := s.Store.Authenticate(r.Context(), token)
+		id, _ := strconv.ParseInt(raw, 10, 64)
+		client, err := s.Store.TokenClient(ctx, id)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "invalid_token", "agent token unknown or revoked")
 			return
 		}
-		s.Store.Publish(r.Context(), events.AgentCall, map[string]any{"client": client, "method": r.Method, "path": r.URL.Path})
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), agentClientKey, client)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, agentClientKey, client)))
 	})
 }
 
-// humanOnly blocks agent-token callers: secrets, approvals and tokens are dashboard-only.
+// humanOnly admits dashboard sessions only: agents and header-less internal callers are refused.
 func humanOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, isAgent := r.Context().Value(agentClientKey).(string); isAgent {
+		if principal, _ := r.Context().Value(principalKey{}).(string); principal != PRINCIPAL_HUMAN {
 			writeError(w, http.StatusForbidden, "human_only", "this action is only available in the dashboard")
 			return
 		}

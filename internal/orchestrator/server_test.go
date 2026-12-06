@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,11 +11,15 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/argon2"
 	"google.golang.org/adk/model"
 
 	"github.com/snehendu098/herdr/internal/llm"
 	"github.com/snehendu098/herdr/internal/llm/llmtest"
+	"github.com/snehendu098/herdr/internal/redisx/redistest"
 )
+
+const testPassphrase = "correct horse"
 
 type api struct {
 	t      *testing.T
@@ -30,6 +35,7 @@ func newAPI(t *testing.T) *api {
 	sessions := NewSessions(pool)
 	runner := &fakeRunner{verdict: "Buy"}
 	s := &Server{
+		Auth:  NewAuth(redistest.Start(t), testPassphrase),
 		Store: store, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
 		Waker:    NewWaker(runner, store, func(context.Context) bool { return false }),
 		Forecast: NewForecastRouter(pool, llm.NewPassphraseCipher("pw"), "http://forecast.invalid", ""),
@@ -45,22 +51,36 @@ func newAPI(t *testing.T) *api {
 	return &api{t: t, url: ts.URL, server: s}
 }
 
-func (a *api) do(method, path, token string, body any) (int, map[string]any, string) {
+// do sends the request as Caddy would forward it, with principal in X-Herdr-Principal.
+func (a *api) do(method, path, principal string, body any) (int, map[string]any, string) {
 	a.t.Helper()
-	raw, _ := json.Marshal(body)
-	req, _ := http.NewRequest(method, a.url+path, bytes.NewReader(raw))
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		a.t.Fatal(err)
-	}
+	return a.send(method, path, body, func(req *http.Request) {
+		if principal != "" {
+			req.Header.Set(PRINCIPAL_HEADER, principal)
+		}
+	})
+}
+
+func (a *api) send(method, path string, body any, edit func(*http.Request)) (int, map[string]any, string) {
+	a.t.Helper()
+	res := a.raw(method, path, body, edit)
 	defer res.Body.Close()
 	text, _ := io.ReadAll(res.Body)
 	var out map[string]any
 	_ = json.Unmarshal(text, &out)
 	return res.StatusCode, out, string(text)
+}
+
+func (a *api) raw(method, path string, body any, edit func(*http.Request)) *http.Response {
+	a.t.Helper()
+	raw, _ := json.Marshal(body)
+	req, _ := http.NewRequest(method, a.url+path, bytes.NewReader(raw))
+	edit(req)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return res
 }
 
 func errorCode(out map[string]any) string {
@@ -71,7 +91,7 @@ func errorCode(out map[string]any) string {
 
 func TestChatWithoutLLMReturns409(t *testing.T) {
 	a := newAPI(t)
-	status, out, _ := a.do("POST", "/chat", "", map[string]any{"message": "hi"})
+	status, out, _ := a.do("POST", "/chat", PRINCIPAL_HUMAN, map[string]any{"message": "hi"})
 	if status != http.StatusConflict || errorCode(out) != "llm_not_configured" {
 		t.Fatalf("status %d out %v", status, out)
 	}
@@ -81,13 +101,13 @@ func TestChatStreamsSSE(t *testing.T) {
 	a := newAPI(t)
 	scripted := llmtest.New("", llmtest.ToolCall("c", TOOL_COMMITTEE, map[string]any{"asset": "HBAR"}), llmtest.Text("Buy at 0.09"))
 	a.server.Chat.Model = func(context.Context) (model.LLM, error) { return scripted, nil }
-	status, _, body := a.do("POST", "/chat", "", map[string]any{"message": "how is HBAR?"})
+	status, _, body := a.do("POST", "/chat", PRINCIPAL_HUMAN, map[string]any{"message": "how is HBAR?"})
 	for _, want := range []string{"event: tool_call", "event: verdict", "event: token", "event: done", `"session_id":"1"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("status %d body missing %q:\n%s", status, want, body)
 		}
 	}
-	status, out, _ := a.do("GET", "/sessions/1/messages", "", nil)
+	status, out, _ := a.do("GET", "/sessions/1/messages", PRINCIPAL_HUMAN, nil)
 	if msgs, _ := out["messages"].([]any); status != 200 || len(msgs) < 3 {
 		t.Fatalf("messages status %d %v", status, out)
 	}
@@ -95,19 +115,19 @@ func TestChatStreamsSSE(t *testing.T) {
 
 func TestLLMConnectionsNeverLeakKeys(t *testing.T) {
 	a := newAPI(t)
-	status, out, _ := a.do("POST", "/llm/connections", "", map[string]any{"name": "groq", "type": "openai", "base_url": "https://x/v1", "api_key": "gsk_secret"})
+	status, out, _ := a.do("POST", "/llm/connections", PRINCIPAL_HUMAN, map[string]any{"name": "groq", "type": "openai", "base_url": "https://x/v1", "api_key": "gsk_secret"})
 	if status != http.StatusCreated {
 		t.Fatalf("create %d %v", status, out)
 	}
 	id := out["id"]
-	if status, _, _ := a.do("POST", "/llm/roles", "", map[string]any{"role": "default", "connection_id": id, "model": "qwen"}); status != 200 {
+	if status, _, _ := a.do("POST", "/llm/roles", PRINCIPAL_HUMAN, map[string]any{"role": "default", "connection_id": id, "model": "qwen"}); status != 200 {
 		t.Fatalf("role %d", status)
 	}
-	_, _, body := a.do("GET", "/llm/connections", "", nil)
+	_, _, body := a.do("GET", "/llm/connections", PRINCIPAL_HUMAN, nil)
 	if strings.Contains(body, "gsk_secret") || !strings.Contains(body, "groq") {
 		t.Fatalf("list body %s", body)
 	}
-	status, out, _ = a.do("GET", "/llm/usage?day=2026-12-06", "", nil)
+	status, out, _ = a.do("GET", "/llm/usage?day=2026-12-06", PRINCIPAL_HUMAN, nil)
 	if status != 200 || out["rows"] == nil {
 		t.Fatalf("usage %d %v", status, out)
 	}
@@ -115,53 +135,137 @@ func TestLLMConnectionsNeverLeakKeys(t *testing.T) {
 
 func TestAgentTokensAndHumanOnlyRoutes(t *testing.T) {
 	a := newAPI(t)
-	status, out, _ := a.do("POST", "/agent-tokens", "", map[string]any{"name": "laptop", "client": "claude-code", "scopes": []string{"read"}})
+	status, out, _ := a.do("POST", "/agent-tokens", PRINCIPAL_HUMAN, map[string]any{"name": "laptop", "client": "claude-code", "scopes": []string{"read"}})
 	if status != http.StatusCreated {
 		t.Fatalf("create token %d %v", status, out)
 	}
 	token := out["token"].(string)
-	if status, out, _ := a.do("GET", "/llm/connections", token, nil); status != http.StatusForbidden || errorCode(out) != "human_only" {
-		t.Fatalf("agent reached human-only route: %d %v", status, out)
+	principal := a.check(func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) })
+	if !strings.HasPrefix(principal, PRINCIPAL_AGENT) {
+		t.Fatalf("agent principal %q", principal)
 	}
-	if status, _, _ := a.do("GET", "/decisions", token, nil); status != 200 {
+	for _, p := range []string{principal, ""} {
+		if status, out, _ := a.do("GET", "/llm/connections", p, nil); status != http.StatusForbidden || errorCode(out) != "human_only" {
+			t.Fatalf("principal %q reached human-only route: %d %v", p, status, out)
+		}
+	}
+	if status, _, _ := a.do("GET", "/decisions", principal, nil); status != 200 {
 		t.Fatalf("agent blocked from decisions: %d", status)
 	}
-	if status, _, _ := a.do("GET", "/decisions", "hdr_bogus", nil); status != http.StatusUnauthorized {
-		t.Fatalf("bogus token status %d", status)
-	}
 	id := out["agent_token"].(map[string]any)["id"].(float64)
-	if status, _, _ := a.do("DELETE", "/agent-tokens/"+jsonNum(id), "", nil); status != 200 {
+	if status, _, _ := a.do("DELETE", "/agent-tokens/"+jsonNum(id), PRINCIPAL_HUMAN, nil); status != 200 {
 		t.Fatalf("revoke %d", status)
 	}
-	if status, _, _ := a.do("GET", "/decisions", token, nil); status != http.StatusUnauthorized {
-		t.Fatalf("revoked token still works: %d", status)
+	if p := a.check(func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }); p != "" {
+		t.Fatalf("revoked token still authenticates as %q", p)
+	}
+}
+
+// check calls /auth/check like Caddy forward_auth and returns the principal, "" on 401.
+func (a *api) check(edit func(*http.Request)) string {
+	a.t.Helper()
+	res := a.raw("GET", "/auth/check", nil, edit)
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusUnauthorized {
+		return ""
+	}
+	if res.StatusCode != 200 {
+		a.t.Fatalf("auth check status %d", res.StatusCode)
+	}
+	return res.Header.Get(PRINCIPAL_HEADER)
+}
+
+func TestAuthCheckDeniesByDefault(t *testing.T) {
+	a := newAPI(t)
+	for name, edit := range map[string]func(*http.Request){
+		"none":    func(*http.Request) {},
+		"bogus":   func(r *http.Request) { r.Header.Set("Authorization", "Bearer hdr_bogus") },
+		"cookie":  func(r *http.Request) { r.AddCookie(&http.Cookie{Name: SESSION_COOKIE, Value: "forged"}) },
+		"spoofed": func(r *http.Request) { r.Header.Set(PRINCIPAL_HEADER, PRINCIPAL_HUMAN) },
+	} {
+		if p := a.check(edit); p != "" {
+			t.Fatalf("%s authenticated as %q", name, p)
+		}
+	}
+}
+
+func TestLoginSessionLogout(t *testing.T) {
+	a := newAPI(t)
+	if status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": "nope"}, func(*http.Request) {}); status != http.StatusUnauthorized {
+		t.Fatalf("wrong passphrase status %d", status)
+	}
+	res := a.raw("POST", "/auth/login", map[string]any{"passphrase": testPassphrase}, func(*http.Request) {})
+	res.Body.Close()
+	cookie := sessionCookie(t, res)
+	withCookie := func(r *http.Request) { r.AddCookie(cookie) }
+	if p := a.check(withCookie); p != PRINCIPAL_HUMAN {
+		t.Fatalf("session principal %q", p)
+	}
+	if status, _, _ := a.send("POST", "/auth/logout", nil, withCookie); status != http.StatusNoContent {
+		t.Fatalf("logout %d", status)
+	}
+	if p := a.check(withCookie); p != "" {
+		t.Fatalf("session survived logout as %q", p)
+	}
+}
+
+func sessionCookie(t *testing.T, res *http.Response) *http.Cookie {
+	t.Helper()
+	for _, c := range res.Cookies() {
+		if c.Name == SESSION_COOKIE && c.HttpOnly && c.SameSite == http.SameSiteStrictMode && c.Value != "" {
+			return c
+		}
+	}
+	t.Fatalf("no HttpOnly SameSite=Strict session cookie, status %d", res.StatusCode)
+	return nil
+}
+
+func TestLoginIsRateLimited(t *testing.T) {
+	a := newAPI(t)
+	status := 0
+	for range LOGIN_LIMIT + 1 {
+		status, _, _ = a.send("POST", "/auth/login", map[string]any{"passphrase": "guess"}, func(*http.Request) {})
+	}
+	if status != http.StatusTooManyRequests {
+		t.Fatalf("status after %d attempts: %d", LOGIN_LIMIT+1, status)
+	}
+}
+
+func TestArgonHashedPassphrase(t *testing.T) {
+	salt := []byte("0123456789abcdef")
+	hash := argon2.IDKey([]byte("pw"), salt, 1, 8*1024, 1, 32)
+	encoded := "$argon2id$v=19$m=8192,t=1,p=1$" + base64.RawStdEncoding.EncodeToString(salt) + "$" + base64.RawStdEncoding.EncodeToString(hash)
+	for given, want := range map[string]bool{"pw": true, "nope": false} {
+		if ok, err := passphraseMatches(encoded, given); err != nil || ok != want {
+			t.Fatalf("%q: ok %v err %v", given, ok, err)
+		}
 	}
 }
 
 func TestTriggerUnknownEventIs404AndInboxAck(t *testing.T) {
 	a := newAPI(t)
-	if status, _, _ := a.do("POST", "/trigger", "", map[string]any{"event_id": 999}); status != http.StatusNotFound {
+	if status, _, _ := a.do("POST", "/trigger", PRINCIPAL_HUMAN, map[string]any{"event_id": 999}); status != http.StatusNotFound {
 		t.Fatalf("trigger status %d", status)
 	}
-	if status, out, _ := a.do("GET", "/inbox", "", nil); status != 200 || len(out["items"].([]any)) != 0 {
+	if status, out, _ := a.do("GET", "/inbox", PRINCIPAL_HUMAN, nil); status != 200 || len(out["items"].([]any)) != 0 {
 		t.Fatalf("inbox %d %v", status, out)
 	}
-	if status, _, _ := a.do("POST", "/inbox/5/ack", "", nil); status != http.StatusNotFound {
+	if status, _, _ := a.do("POST", "/inbox/5/ack", PRINCIPAL_HUMAN, nil); status != http.StatusNotFound {
 		t.Fatalf("ack missing status %d", status)
 	}
 }
 
 func TestForecastSettingsEndpoints(t *testing.T) {
 	a := newAPI(t)
-	status, out, _ := a.do("GET", "/forecast/settings", "", nil)
+	status, out, _ := a.do("GET", "/forecast/settings", PRINCIPAL_HUMAN, nil)
 	if status != 200 || out["backend"] != BackendBuiltinCPU || out["paths"] != float64(30) {
 		t.Fatalf("get %d %v", status, out)
 	}
-	status, out, body := a.do("PUT", "/forecast/settings", "", map[string]any{"backend": "off", "token": "secret-token"})
+	status, out, body := a.do("PUT", "/forecast/settings", PRINCIPAL_HUMAN, map[string]any{"backend": "off", "token": "secret-token"})
 	if status != 200 || out["token_set"] != true || strings.Contains(body, "secret-token") {
 		t.Fatalf("put %d %s", status, body)
 	}
-	if status, out, _ := a.do("PUT", "/forecast/settings", "", map[string]any{"backend": "warp"}); status != 400 || errorCode(out) != "invalid_settings" {
+	if status, out, _ := a.do("PUT", "/forecast/settings", PRINCIPAL_HUMAN, map[string]any{"backend": "warp"}); status != 400 || errorCode(out) != "invalid_settings" {
 		t.Fatalf("invalid put %d %v", status, out)
 	}
 }

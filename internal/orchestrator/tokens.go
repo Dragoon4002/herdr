@@ -56,11 +56,20 @@ func (s *Store) RevokeToken(ctx context.Context, id int64) error {
 	return nil
 }
 
-// Authenticate resolves a live token to its client name and stamps last use.
-func (s *Store) Authenticate(ctx context.Context, plain string) (string, error) {
+// Authenticate resolves a live token to its id and stamps last use.
+func (s *Store) Authenticate(ctx context.Context, plain string) (int64, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, `UPDATE agent.api_tokens SET last_used_at = now() WHERE hash = $1 AND revoked_at IS NULL RETURNING id`,
+		hashToken(plain)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
+}
+
+func (s *Store) TokenClient(ctx context.Context, id int64) (string, error) {
 	var client string
-	err := s.pool.QueryRow(ctx, `UPDATE agent.api_tokens SET last_used_at = now() WHERE hash = $1 AND revoked_at IS NULL RETURNING client`,
-		hashToken(plain)).Scan(&client)
+	err := s.pool.QueryRow(ctx, `SELECT client FROM agent.api_tokens WHERE id = $1 AND revoked_at IS NULL`, id).Scan(&client)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}

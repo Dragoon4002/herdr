@@ -16,6 +16,7 @@ import (
 )
 
 type Server struct {
+	Auth     *Auth
 	Store    *Store
 	LLM      *llm.Store
 	Gateway  *llm.Gateway
@@ -28,6 +29,9 @@ type Server struct {
 
 func (s *Server) Register(mux *http.ServeMux) {
 	routes := http.NewServeMux()
+	routes.HandleFunc("POST /auth/login", s.login)
+	routes.HandleFunc("POST /auth/logout", s.logout)
+	routes.HandleFunc("GET /auth/check", s.authCheck)
 	routes.HandleFunc("POST /chat", s.chat)
 	routes.HandleFunc("GET /sessions/{id}/messages", s.messages)
 	routes.HandleFunc("GET /decisions", s.decisions)
@@ -48,7 +52,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	routes.HandleFunc("GET /forecast/settings", humanOnly(s.forecastSettings))
 	routes.HandleFunc("PUT /forecast/settings", humanOnly(s.updateForecastSettings))
 	routes.HandleFunc("POST /forecast/settings/test", humanOnly(s.testForecast))
-	mux.Handle("/", s.withAgentAuth(routes))
+	mux.Handle("/", s.withPrincipal(routes))
 }
 
 type chatRequest struct {

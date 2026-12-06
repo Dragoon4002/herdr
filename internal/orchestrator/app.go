@@ -32,7 +32,8 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	executor := svc.NewExecutorHTTP(env.String("EXECUTOR_MCP_URL", "http://executor:8084/mcp"))
 	rounds := env.Int("DEBATE_ROUNDS", committee.DEFAULT_DEBATE_ROUNDS)
 	threshold := parseFloat(env.String("FORECAST_P_UP_THRESHOLD", "0.70"))
-	cipher := passphraseCipher(env.String("HERDR_MASTER_PASSPHRASE", ""))
+	passphrase := env.String("HERDR_MASTER_PASSPHRASE", "")
+	cipher := passphraseCipher(passphrase)
 	forecast := NewForecastRouter(deps.DB, cipher, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", ""))
 	embedder := embedderFrom(env.String("EMBED_BASE_URL", ""), env.String("EMBED_API_KEY", ""), env.String("EMBED_MODEL", ""))
 	if err := env.Err(); err != nil {
@@ -56,7 +57,7 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 		Pipeline: pipeline, Memory: memory, Sessions: sessions, Limits: DEFAULT_TURN_LIMITS,
 		Compile: compiler(gw, strategy),
 	}
-	server := &Server{Store: store, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
+	server := &Server{Auth: NewAuth(deps.Redis, passphrase), Store: store, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
 	server.Register(mux)
 	go consumeForever(ctx, func(ctx context.Context) error { return waker.Consume(ctx, deps.DB) })
 	return nil
