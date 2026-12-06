@@ -21,8 +21,8 @@ const SCHEMA_URL = "https://herdr.local/strategy-spec.json"
 var SchemaJSON []byte
 
 var (
-	compiledSchema = mustCompile()
-	printer        = message.NewPrinter(language.English)
+	specSchema, pythonMetaSchema = mustCompile()
+	printer                      = message.NewPrinter(language.English)
 )
 
 type Catalog interface {
@@ -35,7 +35,7 @@ type FieldError struct {
 }
 
 func Validate(ctx context.Context, raw json.RawMessage, catalog Catalog) (Spec, []FieldError, error) {
-	if errs := checkSchema(raw); len(errs) > 0 {
+	if errs := checkSchema(specSchema, raw); len(errs) > 0 {
 		return Spec{}, errs, nil
 	}
 	var s Spec
@@ -50,7 +50,7 @@ func Validate(ctx context.Context, raw json.RawMessage, catalog Catalog) (Spec, 
 	return s, append(errs, assetErrs...), nil
 }
 
-func mustCompile() *jsonschema.Schema {
+func mustCompile() (spec, pythonMeta *jsonschema.Schema) {
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(SchemaJSON))
 	if err != nil {
 		panic(err)
@@ -59,16 +59,16 @@ func mustCompile() *jsonschema.Schema {
 	if err := c.AddResource(SCHEMA_URL, doc); err != nil {
 		panic(err)
 	}
-	return c.MustCompile(SCHEMA_URL)
+	return c.MustCompile(SCHEMA_URL), c.MustCompile(SCHEMA_URL + "#/$defs/python_meta")
 }
 
-func checkSchema(raw json.RawMessage) []FieldError {
+func checkSchema(schema *jsonschema.Schema, raw json.RawMessage) []FieldError {
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {
 		return []FieldError{{Path: "", Message: "invalid json: " + err.Error()}}
 	}
 	var verr *jsonschema.ValidationError
-	if err := compiledSchema.Validate(doc); errors.As(err, &verr) {
+	if err := schema.Validate(doc); errors.As(err, &verr) {
 		return leafErrors(verr, nil)
 	}
 	return nil

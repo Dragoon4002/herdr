@@ -125,3 +125,28 @@ func TestCatalogFailureIsAnError(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestValidatePython(t *testing.T) {
+	meta := `{"assets":["HBAR"],"venue":"sodax","timeframe":"1h","sizing":{"type":"risk_pct","value":1},"require_committee":false}`
+	source := "def on_bar(history):\n    return {\"signal\": \"hold\"}\n"
+	ctx, cat := context.Background(), fakeCatalog{"HBAR"}
+	s, errs, err := ValidatePython(ctx, json.RawMessage(meta), source, cat)
+	if err != nil || len(errs) > 0 || s.Timeframe != "1h" {
+		t.Fatalf("errs %+v err %v", errs, err)
+	}
+	cases := []struct{ name, path, meta, source string }{
+		{"no on_bar", "/source", meta, "x = 1"},
+		{"too big", "/source", meta, "def on_bar(h):\n" + strings.Repeat("#", MAX_SOURCE_BYTES)},
+		{"entry not allowed", "/spec", `{"assets":["HBAR"],"venue":"sodax","timeframe":"1h","sizing":{"type":"fixed","value":1},"entry":{}}`, source},
+		{"missing meta", "/spec", ``, source},
+		{"unknown asset", "/spec/assets/0", `{"assets":["DOGE"],"venue":"sodax","timeframe":"1h","sizing":{"type":"fixed","value":1}}`, source},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, errs, err := ValidatePython(ctx, json.RawMessage(tc.meta), tc.source, cat)
+			if err != nil || !hasError(errs, tc.path, "") {
+				t.Fatalf("want %q got %+v err %v", tc.path, errs, err)
+			}
+		})
+	}
+}

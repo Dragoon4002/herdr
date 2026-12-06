@@ -44,6 +44,20 @@
     "require_committee": {"type": "boolean"}
   },
   "$defs": {
+    "python_meta": {
+      "description": "metadata for kind=python strategies: entry/exit come from on_bar",
+      "type": "object",
+      "required": ["assets", "venue", "timeframe", "sizing"],
+      "additionalProperties": false,
+      "properties": {
+        "assets": {"$ref": "#/properties/assets"},
+        "venue": {"$ref": "#/properties/venue"},
+        "timeframe": {"$ref": "#/properties/timeframe"},
+        "sizing": {"$ref": "#/properties/sizing"},
+        "filters": {"$ref": "#/properties/filters"},
+        "require_committee": {"type": "boolean"}
+      }
+    },
     "period": {"type": "integer", "minimum": 1, "maximum": 500},
     "indicator": {
       "type": "object",
