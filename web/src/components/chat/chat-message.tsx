@@ -21,7 +21,7 @@ function ToolChip({ tool }: { tool: ToolCall }) {
       layout
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="inline-flex items-center gap-1.5 rounded-full border bg-raised px-2.5 py-1 text-xs"
+      className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs"
     >
       <Wrench aria-hidden className="size-3 text-muted-foreground" />
       <span className="font-mono">{tool.name}</span>
@@ -53,7 +53,7 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
   if (turn.role === "user") {
     return (
       <div className="flex justify-end">
-        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-raised px-4 py-2.5 break-words whitespace-pre-wrap">{turn.text}</p>
+        <p className="max-w-[80%] rounded-xl rounded-br-sm bg-raised px-3.5 py-2 break-words whitespace-pre-wrap">{turn.text}</p>
       </div>
     );
   }
@@ -83,7 +83,7 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
       )}
       {turn.verdict && <VerdictCard verdict={turn.verdict} />}
       {turn.verdict && !turn.proposal && !streaming && turn.verdict.verdict !== "Hold" && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed bg-card px-4 py-3">
           <p className="text-sm text-muted-foreground">Act on this verdict? The committee sized it; the risk gate still checks it.</p>
           <ExecuteDecision decisionId={turn.verdict.decision_id} />
         </div>

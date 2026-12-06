@@ -3,7 +3,7 @@ import { DeskRail } from "@/components/chat/desk-rail";
 
 export default function AdvisorPage() {
   return (
-    <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="mx-auto w-full max-w-3xl min-w-0">
         <ChatView />
       </div>

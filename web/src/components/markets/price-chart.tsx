@@ -39,7 +39,7 @@ export default function PriceChart({ candles, forecast, livePx, label }: PriceCh
     const c = createChart(el.current, {
       height: CHART_HEIGHT,
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: PALETTE.text, fontFamily: "Poppins", attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: PALETTE.text, fontFamily: "Inter, ui-sans-serif, system-ui", attributionLogo: false },
       grid: { vertLines: { color: PALETTE.grid }, horzLines: { color: PALETTE.grid } },
       rightPriceScale: { borderColor: PALETTE.border },
       timeScale: { borderColor: PALETTE.border, timeVisible: true, rightOffset: 4 },

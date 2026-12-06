@@ -48,7 +48,7 @@ function Progress({ current }: { current: number }) {
             >
               {done ? <Check aria-label="done" className="size-3.5" /> : i + 1}
             </span>
-            <span className={cn(active ? "font-medium" : "text-muted-foreground")}>{s.label}</span>
+            <span className={cn(active ? "" : "text-muted-foreground")}>{s.label}</span>
             {"optional" in s && <span className="ml-auto text-xs text-muted-foreground">optional</span>}
           </li>
         );

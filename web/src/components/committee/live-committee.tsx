@@ -65,7 +65,7 @@ export function DecisionOutcome({ decisionId, debateLink = true }: { decisionId:
     <div className="space-y-3">
       <VerdictCard verdict={d.verdict} debateLink={debateLink} />
       {executable && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed bg-card px-4 py-3">
           <p className="text-sm text-muted-foreground">Act on this verdict? The risk gate still checks it.</p>
           <ExecuteDecision decisionId={d.id} allowDismiss={false} />
         </div>
@@ -111,7 +111,8 @@ export function ChatCommitteeProgress({ asset }: { asset: string }) {
   const run = latestRun(events.data ?? [], asset);
   if (!run || !isActive(run, now)) return null;
   return (
-    <div className="max-w-xl rounded-xl border bg-card p-4">
+    <div className="max-w-2xl rounded-xl border bg-card p-4">
+      <p className="mb-3 text-xs text-muted-foreground">Committee on {asset}, decision #{run.decisionId}</p>
       <CommitteeTimeline run={run} />
     </div>
   );

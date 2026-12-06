@@ -133,7 +133,7 @@ export function Holdings({ fund }: { fund: Fund }) {
                     <td className="py-3 pl-3">
                       <span className="flex items-center gap-3">
                         <AssetMark symbol={bareSymbol(h.symbol)} kind={kindOf(h.symbol) ?? (h.symbol === "hUSDC" ? "stable" : undefined)} />
-                        <span className="font-medium">{h.symbol}</span>
+                        <span className="">{h.symbol}</span>
                       </span>
                     </td>
                     <td className="px-3 py-3 text-right">{qty.format(Number(h.balance))}</td>

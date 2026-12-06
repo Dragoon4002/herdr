@@ -45,7 +45,7 @@ function RatingRail({ verdict }: { verdict: VerdictRating }) {
       </div>
       <div className="mt-1.5 grid grid-cols-5 text-[0.7rem] text-muted-foreground">
         {SCALE.map((r, i) => (
-          <span key={r} className={cn("text-center first:text-left last:text-right", i === index && "font-medium text-foreground")}>
+          <span key={r} className={cn("text-center first:text-left last:text-right", i === index && "text-foreground")}>
             {r}
           </span>
         ))}
@@ -78,7 +78,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
                 selected === l.legend && "border-brass",
               )}
             >
-              <span className={cn("grid size-7 shrink-0 place-items-center rounded-full bg-card font-heading text-xs font-medium ring-2", SIGNAL_RING[signal])}>
+              <span className={cn("grid size-6 shrink-0 place-items-center rounded-full bg-card font-heading text-xs ring-1", SIGNAL_RING[signal])}>
                 {name[0]}
               </span>
               <span className="truncate">{name}</span>
@@ -89,7 +89,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
       </div>
       {active && (
         <blockquote aria-live="polite" className="mt-3 border-l-2 border-brass pl-3 text-sm break-words">
-          <span className="font-medium capitalize">{signalOf(active.signal)}.</span> {active.reasoning || "No reasoning recorded."}
+          <span className="capitalize">{signalOf(active.signal)}.</span> {active.reasoning || "No reasoning recorded."}
           <footer className="mt-1 text-xs text-muted-foreground">{legendName(active.legend)}, as prompted persona</footer>
         </blockquote>
       )}
@@ -128,20 +128,20 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
     <article
       ref={root}
       aria-label={`Committee verdict on ${verdict.asset}: ${verdict.verdict}`}
-      className="@container relative overflow-hidden rounded-2xl border bg-card"
+      className="@container relative overflow-hidden rounded-xl border bg-card"
     >
       <div aria-hidden className={cn("absolute inset-x-0 top-0 h-0.5", tone === "bull" ? "bg-bull" : tone === "bear" ? "bg-bear" : "bg-brass")} />
       <div className="p-4 @md:p-6">
         <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
           <div data-reveal="rating" className="min-w-0">
             <p className="text-sm text-muted-foreground">Committee verdict on {verdict.asset}</p>
-            <p className={cn("font-heading text-4xl font-normal tracking-tight break-words @md:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
+            <p className={cn("mt-1 font-heading text-4xl font-light tracking-tight break-words @md:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
           </div>
-          <dl className="grid grid-cols-2 gap-2 text-sm @lg:w-64" data-reveal="rating">
+          <dl className="grid grid-cols-2 overflow-hidden rounded-lg border text-sm @lg:w-72" data-reveal="rating">
             {stats.map(([label, value, className]) => (
-              <div key={label} className="rounded-lg bg-raised px-2.5 py-1.5">
+              <div key={label} className="border-b px-3 py-2 odd:border-r [&:nth-last-child(-n+2)]:border-b-0">
                 <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className={cn("num font-medium", className)}>{value}</dd>
+                <dd className={cn("num mt-0.5 text-base", className)}>{value}</dd>
               </div>
             ))}
           </dl>
@@ -154,7 +154,7 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
               <section
                 key={side}
                 data-reveal="case"
-                className={cn("rounded-xl border p-3.5", side === "Bull" ? "border-bull/25 bg-bull/5" : "border-bear/25 bg-bear/5")}
+                className={cn("rounded-lg border-l-2 bg-background/40 py-2.5 pr-3 pl-3.5", side === "Bull" ? "border-bull" : "border-bear")}
               >
                 <h3 className={cn("text-sm font-normal", side === "Bull" ? "text-bull" : "text-bear")}>{side} case</h3>
                 <p className="mt-1 text-sm break-words">{text}</p>
@@ -166,7 +166,7 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
       <footer data-reveal="footer" className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 @md:px-6">
         <span className="num text-xs text-muted-foreground">Decision #{verdict.decision_id}</span>
         {debateLink && (
-          <Link href={`/decisions/${verdict.decision_id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-brass hover:underline">
+          <Link href={`/decisions/${verdict.decision_id}`} className="inline-flex items-center gap-1.5 text-sm text-brass hover:underline">
             <ScrollText aria-hidden className="size-4" /> Read the full debate
           </Link>
         )}

@@ -30,7 +30,7 @@ function Chip({ token, on, onToggle }: { token: SodaxToken; on: boolean; onToggl
       )}
     >
       {on && <Check aria-hidden className="size-3.5" />}
-      <span className="font-medium">{token.symbol}</span>
+      <span className="">{token.symbol}</span>
       <span className="text-muted-foreground">{token.name}</span>
     </button>
   );

@@ -20,7 +20,7 @@ function Stats({ stats, name }: { stats: PaperStats; name: string }) {
   const short = stats.days < RECOMMENDED_PAPER_DAYS;
   return (
     <div className="rounded-lg border p-3">
-      <p className="text-sm font-medium">{name} in paper</p>
+      <p className="text-sm">{name} in paper</p>
       <dl className="mt-2 grid grid-cols-4 gap-2 text-sm">
         {[
           ["Days", String(stats.days), short],
@@ -30,7 +30,7 @@ function Stats({ stats, name }: { stats: PaperStats; name: string }) {
         ].map(([k, v, warn]) => (
           <div key={k as string}>
             <dt className="text-xs text-muted-foreground">{k}</dt>
-            <dd className={cn("num font-medium", warn && "text-bear")}>{v}</dd>
+            <dd className={cn("num", warn && "text-bear")}>{v}</dd>
           </div>
         ))}
       </dl>
@@ -78,7 +78,7 @@ export function GoLiveDialog({ trigger, stats = [] }: GoLiveDialogProps) {
           <p role="note" className="flex gap-2 rounded-lg border border-bear/40 bg-bear/10 p-3 text-sm">
             <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-bear" />
             <span>
-              <span className="font-medium">Not recommended — run in paper ≥7 days first.</span> Paper results on live prices are the cheapest
+              <span className="">Not recommended — run in paper ≥7 days first.</span> Paper results on live prices are the cheapest
               way to find a bad strategy.
             </span>
           </p>
@@ -87,7 +87,7 @@ export function GoLiveDialog({ trigger, stats = [] }: GoLiveDialogProps) {
           ))}
           <div className="space-y-1.5">
             <Label htmlFor="go-live-confirm">
-              Type <span className="font-mono font-medium">{CONFIRM_PHRASE}</span> to confirm
+              Type <span className="font-mono">{CONFIRM_PHRASE}</span> to confirm
             </Label>
             <Input id="go-live-confirm" autoComplete="off" className="h-10 font-mono" value={typed} onChange={(e) => setTyped(e.target.value)} />
           </div>

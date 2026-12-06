@@ -91,7 +91,7 @@ export function GenerateFlow({ passphrase, onReady }: { passphrase: string; onRe
   if (!backedUp) {
     return (
       <div className="max-w-xl space-y-4 rounded-xl border p-4">
-        <p className="font-medium">Back up your key before funding it</p>
+        <p className="">Back up your key before funding it</p>
         <p className="text-sm text-muted-foreground">The backup is encrypted with your master passphrase. Without both, nobody can restore this wallet, including you.</p>
         <Button variant="outline" className="h-9" onClick={() => downloadBackup(created.backup)}>
           <Download aria-hidden /> Download encrypted backup

@@ -11,7 +11,7 @@ const SUGGESTIONS = ["How does NVDA look?", "Buy $20 HBAR", "Buy $25 NVDA", "Buy
 function Intro({ onPick }: { onPick: (s: string) => void }) {
   return (
     <div className="py-6 sm:py-12">
-      <h1 className="max-w-[18ch] text-4xl font-normal sm:text-5xl">Ask the herd before you trade.</h1>
+      <h1 className="max-w-[18ch] text-3xl font-light tracking-tight sm:text-[2.75rem] sm:leading-[1.1]">Ask the herd before you trade.</h1>
       <p className="mt-3 max-w-[56ch] text-muted-foreground">
         Every question runs through analysts, a bull and a bear, three risk voices and a portfolio manager. Every trade still has to pass
         your limits.
@@ -22,7 +22,7 @@ function Intro({ onPick }: { onPick: (s: string) => void }) {
             <button
               type="button"
               onClick={() => onPick(s)}
-              className="rounded-full border bg-card px-3.5 py-1.5 text-sm transition-colors hover:border-brass hover:text-brass"
+              className="rounded-lg border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-brass/60 hover:text-foreground"
             >
               {s}
             </button>
@@ -64,7 +64,7 @@ export function ChatView() {
   };
 
   return (
-    <div className="flex min-h-[calc(100dvh-9rem)] flex-col">
+    <div className="flex min-h-[calc(100dvh-6.5rem)] flex-col">
       <div className="flex-1 space-y-6" aria-live="polite" aria-busy={isStreaming}>
         {turns.length === 0 ? (
           <Intro onPick={submit} />
@@ -74,7 +74,7 @@ export function ChatView() {
         <div ref={endRef} />
       </div>
       <form onSubmit={onSubmit} className="sticky bottom-0 mt-6 bg-gradient-to-t from-background from-70% to-transparent pt-4 pb-2">
-        <div className="flex items-end gap-2 rounded-2xl border bg-card p-2 focus-within:border-brass">
+        <div className="flex items-end gap-2 rounded-xl border bg-card p-1.5 focus-within:border-brass/60">
           <label htmlFor="chat-input" className="sr-only">
             Message the advisor
           </label>

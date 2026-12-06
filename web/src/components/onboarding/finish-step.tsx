@@ -34,7 +34,7 @@ export function FinishStep({ ownAgent, onFinish }: { ownAgent: boolean; onFinish
       <ul className="grid max-w-3xl gap-3 sm:grid-cols-3">
         {FIRST_ACTIONS.map((a) => (
           <li key={a.title} className="rounded-xl border bg-card p-4">
-            <p className="font-medium">{a.title}</p>
+            <p className="">{a.title}</p>
             <p className="mt-1 text-sm text-muted-foreground">{a.body}</p>
           </li>
         ))}

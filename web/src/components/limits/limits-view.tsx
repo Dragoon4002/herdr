@@ -36,7 +36,7 @@ function LimitRow({ name, value, pending }: { name: string; value: string; pendi
   return (
     <li className="grid gap-3 border-b px-4 py-4 last:border-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
-        <label htmlFor={inputId} className="font-medium">
+        <label htmlFor={inputId} className="">
           {meta.label}
         </label>
         <p className="mt-0.5 text-sm text-muted-foreground">{meta.help}</p>
@@ -69,7 +69,7 @@ function PendingChanges({ pending }: { pending: LimitChange[] }) {
           return (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-raised px-3 py-2.5">
               <span className="text-sm">
-                <span className="font-medium">{label}</span> {formatLimit(p.key, p.old)} → {formatLimit(p.key, p.new)}
+                <span className="">{label}</span> {formatLimit(p.key, p.old)} → {formatLimit(p.key, p.new)}
                 <span className="ml-2 text-xs text-muted-foreground">
                   asked by {p.by} {timeAgo(p.created_at)}
                 </span>

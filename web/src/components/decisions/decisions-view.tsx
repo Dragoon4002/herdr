@@ -36,15 +36,14 @@ function Row({ d }: { d: DecisionSummary }) {
   const source = parseSource(d.source);
   const Icon = SOURCE_ICON[source.kind];
   return (
-    <motion.li variants={listItem} className="relative pl-8">
-      <span aria-hidden className="absolute top-5 left-[11px] size-2.5 rounded-full border-2 border-background bg-brass" />
-      <Link href={`/decisions/${d.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3 transition-colors hover:border-brass/60">
+    <motion.li variants={listItem}>
+      <Link href={`/decisions/${d.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 transition-colors hover:bg-raised/60">
         <time dateTime={d.created_at} className="num w-12 text-sm text-muted-foreground">
           {timeLabel(d.created_at)}
         </time>
         <AssetMark symbol={d.asset} />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">{d.asset}</span>
+          <span className="block">{d.asset}</span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Icon aria-hidden className="size-3.5" /> {source.label}
           </span>
@@ -71,7 +70,7 @@ export function DecisionsView() {
             role="radio"
             aria-checked={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={cn("rounded-full border px-3 py-1 text-sm", filter === f.id ? "border-brass bg-brass/10 text-brass" : "text-muted-foreground hover:border-foreground/30")}
+            className={cn("rounded-lg border px-3 py-1 text-sm", filter === f.id ? "border-brass/50 bg-brass/10 text-brass" : "text-muted-foreground hover:text-foreground")}
           >
             {f.label}
           </button>
@@ -88,11 +87,11 @@ export function DecisionsView() {
             );
           }
           return (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {groupByDay(shown).map(([day, items]) => (
                 <section key={day} aria-label={day}>
                   <h2 className="mb-3 text-sm font-normal text-muted-foreground">{day}</h2>
-                  <motion.ol variants={stagger()} initial="initial" animate="enter" className="relative space-y-2 before:absolute before:top-2 before:bottom-2 before:left-[15px] before:w-px before:bg-border">
+                  <motion.ol variants={stagger()} initial="initial" animate="enter" className="divide-y overflow-hidden rounded-xl border bg-card">
                     {items.map((d) => (
                       <Row key={d.id} d={d} />
                     ))}

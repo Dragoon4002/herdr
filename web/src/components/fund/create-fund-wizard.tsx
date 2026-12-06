@@ -82,7 +82,7 @@ function Progress({ step, failed }: { step: number; failed: boolean }) {
             >
               {done ? <Check aria-hidden className="size-4" /> : active && !failed ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Icon aria-hidden className="size-4" />}
             </span>
-            <span className={cn("text-sm", (done || active) && "font-medium", !done && !active && "text-muted-foreground")}>{label}</span>
+            <span className={cn("text-sm", (done || active) && "", !done && !active && "text-muted-foreground")}>{label}</span>
           </li>
         );
       })}
@@ -163,7 +163,7 @@ export function CreateFundWizard({ onStarted, onFinished, onCancel }: WizardProp
             {create.isSuccess && (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-sm">
-                  <span className="font-medium">{create.data.name}</span> is live. Share the vault with investors to take deposits.
+                  <span className="">{create.data.name}</span> is live. Share the vault with investors to take deposits.
                 </p>
                 <Button onClick={onFinished}>Open fund dashboard</Button>
               </div>
@@ -192,7 +192,7 @@ export function CreateFundWizard({ onStarted, onFinished, onCancel }: WizardProp
             </div>
           </div>
           <div>
-            <p className="mb-1 text-sm font-medium">Allowed assets</p>
+            <p className="mb-1 text-sm">Allowed assets</p>
             <p className="mb-3 text-sm text-muted-foreground">The AI can only trade what you pick here. hUSDC cash is always allowed.</p>
             {tokens.isPending ? (
               <SkeletonRows rows={2} />
