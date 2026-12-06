@@ -59,11 +59,15 @@ func TestChatStreamsToolCallThenAnswer(t *testing.T) {
 	m := llmtest.New("", llmtest.ToolCall("c1", "market_price", map[string]any{"asset": "HBAR"}), llmtest.Text("HBAR is 0.09"))
 	c, _ := newChat(m, DEFAULT_TURN_LIMITS, price.tool())
 	got := turn(t, c, "price of HBAR?")
-	want := []string{EventToolCall, EventToken, EventDone}
+	want := []string{EventToolCall, EventToolCall, EventToken, EventDone}
 	if fmt.Sprint(types(got)) != fmt.Sprint(want) || price.calls != 1 {
 		t.Fatalf("events %v calls %d", types(got), price.calls)
 	}
-	if got[2].Data.(map[string]any)["session_id"] == "" {
+	start, end := got[0].Data.(map[string]any), got[1].Data.(map[string]any)
+	if start["id"] != "c1" || start["status"] != TOOL_RUNNING || end["id"] != "c1" || end["status"] != TOOL_DONE {
+		t.Fatalf("tool events %v %v", start, end)
+	}
+	if got[3].Data.(map[string]any)["session_id"] == "" {
 		t.Fatal("done must carry session id")
 	}
 }

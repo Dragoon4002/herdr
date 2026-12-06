@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -25,6 +26,10 @@ const (
 	EventProposal = "proposal"
 	EventDone     = "done"
 	EventError    = "error"
+
+	TOOL_RUNNING = "running"
+	TOOL_DONE    = "done"
+	TOOL_ERROR   = "error"
 
 	CHAT_AGENT  = "herdr"
 	SOURCE_USER = "user"
@@ -177,9 +182,12 @@ func translate(ev *session.Event, emit func(ChatEvent)) {
 		switch {
 		case p == nil || p.Thought:
 		case p.FunctionCall != nil:
-			emit(ChatEvent{Type: EventToolCall, Data: map[string]any{"name": p.FunctionCall.Name, "args": p.FunctionCall.Args}})
-		case p.FunctionResponse != nil && p.FunctionResponse.Name == TOOL_COMMITTEE:
-			emitCommittee(p.FunctionResponse.Response, emit)
+			emit(toolEvent(p.FunctionCall.ID, p.FunctionCall.Name, p.FunctionCall.Args, TOOL_RUNNING))
+		case p.FunctionResponse != nil:
+			emit(toolEvent(p.FunctionResponse.ID, p.FunctionResponse.Name, nil, toolStatus(p.FunctionResponse.Response)))
+			if p.FunctionResponse.Name == TOOL_COMMITTEE {
+				emitCommittee(p.FunctionResponse.Response, emit)
+			}
 		case p.Text != "" && ev.Author == CHAT_AGENT:
 			emit(ChatEvent{Type: EventToken, Data: map[string]any{"text": p.Text}})
 		}
@@ -208,4 +216,20 @@ func errorPayload(err error) map[string]string {
 		code = "llm_unavailable"
 	}
 	return map[string]string{"code": code, "message": err.Error()}
+}
+
+// The UI keys chips by id and swaps the running chip for its result, so both events carry the same id.
+func toolEvent(id, name string, args map[string]any, status string) ChatEvent {
+	data := map[string]any{"id": cmp.Or(id, name), "name": name, "status": status}
+	if args != nil {
+		data["args"] = args
+	}
+	return ChatEvent{Type: EventToolCall, Data: data}
+}
+
+func toolStatus(response map[string]any) string {
+	if _, failed := response["error"]; failed {
+		return TOOL_ERROR
+	}
+	return TOOL_DONE
 }

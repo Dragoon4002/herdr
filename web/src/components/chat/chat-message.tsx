@@ -14,7 +14,7 @@ const TOOL_ICON = { running: Loader2, done: Check, error: X };
 const COMMITTEE_TOOL = "committee_run";
 
 function ToolChip({ tool }: { tool: ToolCall }) {
-  const Icon = TOOL_ICON[tool.status];
+  const Icon = TOOL_ICON[tool.status] ?? Loader2;
   const arg = tool.args ? Object.values(tool.args)[0] : undefined;
   return (
     <motion.li
