@@ -29,12 +29,12 @@ const STATUS_STYLE: Record<OrderStatus, string> = {
 };
 
 function IntentStepper({ status }: { status: OrderStatus }) {
-  const reached = status === "pending" ? 1 : status === "solved" ? 2 : status === "failed" ? 1 : 0;
+  const reached = status === "pending" ? 1 : status === "solved" || status === "failed" ? 2 : 0;
   return (
     <ol aria-label={`SODAX intent: ${status}`} className="flex items-center gap-1.5 text-xs">
       {INTENT_STEPS.map((step, i) => {
         const failedHere = status === "failed" && i === 2;
-        const done = i <= reached && !failedHere;
+        const done = i < reached || status === "solved";
         return (
           <li key={step} className="flex items-center gap-1.5">
             {i > 0 && <span aria-hidden className={cn("h-px w-4", done ? "bg-bull" : "bg-border")} />}
