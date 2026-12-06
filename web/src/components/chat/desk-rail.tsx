@@ -1,7 +1,7 @@
 "use client";
 
+import { Flash } from "@/components/markets/live-price";
 import Link from "next/link";
-import { Ticker } from "@/components/motion/ticker";
 import { Panel } from "@/components/herd/panel";
 import { EventList } from "@/components/shell/event-feed";
 import { useState } from "react";
@@ -38,7 +38,7 @@ export function DeskRail() {
       <Panel>
         <p className="text-sm text-muted-foreground">Equity ({portfolio.data?.mode ?? "…"})</p>
         <p className="mt-1 font-heading text-3xl font-normal">
-          {portfolio.data ? <Ticker value={Number(portfolio.data.equity)} format={formatUsd} className="num" /> : "—"}
+          {portfolio.data ? <Flash value={Number(portfolio.data.equity)}>{formatUsd(Number(portfolio.data.equity))}</Flash> : "—"}
         </p>
         <p className={pnl >= 0 ? "num mt-1 text-sm text-bull" : "num mt-1 text-sm text-bear"}>
           {pnl >= 0 ? "Up" : "Down"} {formatUsd(Math.abs(pnl))} on open positions

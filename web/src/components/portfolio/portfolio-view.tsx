@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { Ticker } from "@/components/motion/ticker";
 import { PageHeader, Panel } from "@/components/herd/panel";
 import { EmptyBlock, QueryState } from "@/components/herd/query-state";
 import { AssetMark, Delta, ModeBadge } from "@/components/herd/signals";
@@ -125,14 +124,14 @@ function Summary({ portfolio }: { portfolio: Portfolio }) {
       <Panel>
         <p className="text-sm text-muted-foreground">Equity</p>
         <p className="mt-1 font-heading text-3xl font-normal">
-          <Ticker value={Number(portfolio.equity)} format={formatUsd} className="num" />
+          <Flash value={Number(portfolio.equity)}>{formatUsd(Number(portfolio.equity))}</Flash>
         </p>
       </Panel>
       <Panel>
         <p className="text-sm text-muted-foreground">Unrealized P&amp;L</p>
         <p className="mt-1 font-heading text-3xl font-normal">
           <Delta value={pnl}>
-            <Ticker value={pnl} format={formatUsd} />
+            <Flash value={pnl}>{formatUsd(pnl)}</Flash>
           </Delta>
         </p>
       </Panel>

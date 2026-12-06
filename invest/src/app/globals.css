@@ -134,16 +134,14 @@
   display: none;
 }
 
-@keyframes flash-up {
-  from { background-color: color-mix(in oklab, var(--positive) 28%, transparent); }
-  to { background-color: transparent; }
+@keyframes tick-up {
+  from { color: var(--positive); }
 }
-@keyframes flash-down {
-  from { background-color: color-mix(in oklab, var(--destructive) 28%, transparent); }
-  to { background-color: transparent; }
+@keyframes tick-down {
+  from { color: var(--destructive); }
 }
-.flash-up { animation: flash-up 700ms ease-out; }
-.flash-down { animation: flash-down 700ms ease-out; }
+.tick-up { animation: tick-up 900ms ease-out; }
+.tick-down { animation: tick-down 900ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

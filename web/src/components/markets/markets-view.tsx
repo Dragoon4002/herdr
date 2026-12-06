@@ -49,7 +49,7 @@ function MarketRows({ tokens }: { tokens: HToken[] }) {
               <td className="num px-4 py-4 text-right">
                 <span className="inline-flex items-center gap-1.5">
                   {t.stale && <span className="rounded bg-brass/15 px-1.5 text-xs text-brass">stale</span>}
-                  <Flash value={Number(t.price)}>${formatPrice(t.price)}</Flash>
+                  <Flash value={Number(t.price)}>{`$${formatPrice(t.price)}`}</Flash>
                 </span>
               </td>
             </tr>

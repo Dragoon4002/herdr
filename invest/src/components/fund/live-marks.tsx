@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Panel } from "@/components/fund-bits";
 import { useHyperliquidMids } from "@/hooks/use-hyperliquid-mids";
 import { formatUsd, formatUsdE8 } from "@/lib/format";
@@ -14,19 +14,29 @@ const pxFmt = new Intl.NumberFormat("en-US", {
   maximumSignificantDigits: 6,
 });
 
-// Previous value lives in state so the flash direction is known during render.
-function Flash({ value, children }: { value: number; children: ReactNode }) {
-  const [prev, setPrev] = useState(value);
-  const [dir, setDir] = useState<"up" | "down" | null>(null);
-  if (value !== prev) {
-    setDir(value > prev ? "up" : "down");
-    setPrev(value);
+// Only the digits that changed light up; the unchanged prefix stays still so the number reads steadily.
+function Flash({ value, children, className }: { value: number; children: string; className?: string }) {
+  const [prev, setPrev] = useState({ value, text: children });
+  const [change, setChange] = useState<{ at: number; up: boolean } | null>(null);
+  if (children !== prev.text) {
+    setChange({ at: commonPrefix(prev.text, children), up: value >= prev.value });
+    setPrev({ value, text: children });
   }
+  if (!change) return <span className={cn("num", className)}>{children}</span>;
   return (
-    <span key={value} className={cn("-mx-1 rounded px-1", dir === "up" && "flash-up", dir === "down" && "flash-down")}>
-      {children}
+    <span className={cn("num", className)}>
+      {children.slice(0, change.at)}
+      <span key={children} className={change.up ? "tick-up" : "tick-down"}>
+        {children.slice(change.at)}
+      </span>
     </span>
   );
+}
+
+function commonPrefix(a: string, b: string): number {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
 }
 
 function NavFigures({ fund, estimate, live }: { fund: Fund; estimate: number; live: boolean }) {
