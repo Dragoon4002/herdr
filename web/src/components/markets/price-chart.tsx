@@ -16,10 +16,17 @@ import { forecastCone, type ConePoint } from "@/lib/forecast-cone";
 import { PALETTE } from "@/lib/palette";
 
 const HORIZON_HOURS = 24;
+// Five days of hourly bars keeps the 24h cone readable instead of a sliver at the edge of a month.
+const VISIBLE_BARS = 120;
+const RIGHT_PAD_BARS = 3;
 const CHART_HEIGHT = 380;
 
 const toTime = (iso: string) => (Date.parse(iso) / 1000) as UTCTimestamp;
 const asSeries = (points: ConePoint[]) => points.map((p) => ({ time: p.time as UTCTimestamp, value: p.value }));
+
+function focus(c: IChartApi | null, bars: number, ahead: number) {
+  c?.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars - VISIBLE_BARS), to: bars + ahead + RIGHT_PAD_BARS });
+}
 
 interface PriceChartProps {
   candles: Candle[];
@@ -63,7 +70,7 @@ export default function PriceChart({ candles, forecast, livePx, label }: PriceCh
 
   useEffect(() => {
     candleSeries.current?.setData(candles.map((k) => ({ time: toTime(k.ts), open: +k.o, high: +k.h, low: +k.l, close: +k.c })));
-    chart.current?.timeScale().fitContent();
+    focus(chart.current, candles.length, 0);
   }, [candles]);
 
   useEffect(() => {
@@ -72,9 +79,9 @@ export default function PriceChart({ candles, forecast, livePx, label }: PriceCh
       coneSeries.current.forEach((s) => s.setData([]));
       return;
     }
-    const cone = forecastCone({ lastTs: last.ts, last: last.c, p5: forecast.end_p5, p50: forecast.end_p50, p95: forecast.end_p95, horizonHours: HORIZON_HOURS });
+    const cone = forecastCone({ lastTs: last.ts, last: last.c, p5: forecast.end_p5, p50: forecast.end_p50, p95: forecast.end_p95, horizonHours: HORIZON_HOURS, steps: HORIZON_HOURS });
     [cone.p5, cone.p50, cone.p95].forEach((line, i) => coneSeries.current[i]?.setData(asSeries(line)));
-    chart.current?.timeScale().fitContent();
+    focus(chart.current, candles.length, HORIZON_HOURS);
   }, [forecast, candles]);
 
   useEffect(() => {

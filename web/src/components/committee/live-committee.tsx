@@ -83,10 +83,11 @@ function RunBody({ run, waiting, asset }: { run?: CommitteeRun; waiting: boolean
     );
   }
   if (!run) return <p className="text-sm text-muted-foreground">Ask the full committee for a fresh view on {asset}. Nothing trades until you press Execute.</p>;
+  // Once settled, the verdict card links to the full debate; repeating every step here doubled the column's height.
+  if (run.state === "done") return <DecisionOutcome decisionId={run.decisionId} />;
   return (
     <div className="space-y-4">
       <CommitteeTimeline run={run} />
-      {run.state === "done" && <DecisionOutcome decisionId={run.decisionId} />}
       <Link href={`/decisions/${run.decisionId}`} className="inline-block text-sm text-brass hover:underline">
         Open decision #{run.decisionId}
       </Link>
