@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useUnlockWallet, useWallet } from "@/lib/api/queries";
-import { KillSwitch } from "./kill-switch";
 import { Logo } from "./nav";
 
 const NOT_CONFIGURED = 404;
@@ -49,10 +48,6 @@ function UnlockScreen() {
         <Button type="submit" className="h-10 w-full" disabled={unlock.isPending || !passphrase}>
           {unlock.isPending ? "Unlocking…" : "Unlock"}
         </Button>
-        {/* Paper trading runs without the wallet, so pausing must stay reachable while locked. */}
-        <div className="flex justify-center border-t pt-5">
-          <KillSwitch />
-        </div>
       </form>
     </div>
   );
