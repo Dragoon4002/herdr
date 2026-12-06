@@ -162,6 +162,16 @@ func TestBacktestRejectsBadRange(t *testing.T) {
 	}
 }
 
+func TestBacktestRejectsTooManyBars(t *testing.T) {
+	s := newServer(t)
+	minuteSpec := strings.Replace(specBody, `"timeframe":"1h"`, `"timeframe":"1m"`, 1)
+	body := `{"strategy":{"kind":"spec","spec":` + minuteSpec + `},"from":"2026-01-01T00:00:00Z","to":"2026-02-01T00:00:00Z"}`
+	var got validation
+	if code := s.call("POST", "/backtest", body, &got); code != 422 || len(got.Errors) != 1 || got.Errors[0].Path != "/to" {
+		t.Fatalf("code %d %+v", code, got)
+	}
+}
+
 func TestMonitorCRUD(t *testing.T) {
 	s := newServer(t)
 	if code := s.call("POST", "/monitors", `{"condition":{"asset":"HBAR","op":"eq","price":1},"action":{}}`, nil); code != 422 {

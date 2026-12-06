@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -43,6 +44,10 @@ func (h *handler) startBacktest(w http.ResponseWriter, r *http.Request) {
 	}
 	st, ok := h.readStrategy(w, r, in.Strategy)
 	if !ok {
+		return
+	}
+	if bars := in.To.Sub(in.From) / spec.TIMEFRAMES[st.Spec.Timeframe]; bars > spec.MAX_BARS {
+		writeValidation(w, []spec.FieldError{{Path: "/to", Message: fmt.Sprintf("range spans %d bars, max %d", bars, spec.MAX_BARS)}})
 		return
 	}
 	id, err := h.Backtests.Start(r.Context(), st, in.From, in.To)

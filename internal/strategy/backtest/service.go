@@ -17,7 +17,8 @@ const (
 	StatusDone    = "done"
 	StatusFailed  = "failed"
 
-	RUN_TIMEOUT        = 10 * time.Minute
+	RUN_TIMEOUT         = 10 * time.Minute
+	MAX_CONCURRENT_RUNS = 2
 	FAIL_WRITE_TIMEOUT = 5 * time.Second
 )
 
@@ -39,10 +40,11 @@ type Service struct {
 	base   context.Context
 	db     *pgxpool.Pool
 	engine Engine
+	slots  chan struct{}
 }
 
 func NewService(base context.Context, pool *pgxpool.Pool, engine Engine) *Service {
-	return &Service{base: base, db: pool, engine: engine}
+	return &Service{base: base, db: pool, engine: engine, slots: make(chan struct{}, MAX_CONCURRENT_RUNS)}
 }
 
 func (s *Service) Start(ctx context.Context, st Strategy, from, to time.Time) (int64, error) {
@@ -56,7 +58,15 @@ func (s *Service) Start(ctx context.Context, st Strategy, from, to time.Time) (i
 	return id, nil
 }
 
+// Queued runs wait for a slot; the timeout starts once a slot is held.
 func (s *Service) run(id int64, st Strategy, from, to time.Time) {
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-s.base.Done():
+		s.fail(id, s.base.Err())
+		return
+	}
 	ctx, cancel := context.WithTimeout(s.base, RUN_TIMEOUT)
 	defer cancel()
 	rep, err := s.engine.Run(ctx, st, from, to)

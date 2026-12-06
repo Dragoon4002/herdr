@@ -25,7 +25,10 @@ const (
 	WarnFewTrades      = "fewer than 30 trades; results are not statistically meaningful"
 )
 
-var ErrNoCandles = errors.New("backtest: no candles in range")
+var (
+	ErrNoCandles   = errors.New("backtest: no candles in range")
+	ErrTooManyBars = fmt.Errorf("backtest: more than %d bars", spec.MAX_BARS)
+)
 
 type Strategy struct {
 	Kind   string    `json:"kind"`
@@ -82,6 +85,9 @@ func (e Engine) Run(ctx context.Context, st Strategy, from, to time.Time) (Repor
 	}
 	if len(candles) == 0 {
 		return Report{}, ErrNoCandles
+	}
+	if len(candles) > spec.MAX_BARS {
+		return Report{}, ErrTooManyBars
 	}
 	signals, err := st.Signals(ctx, e.Python, candles)
 	if err != nil {
