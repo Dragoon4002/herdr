@@ -19,6 +19,8 @@ import (
 const (
 	HEDERA_RPC_KEY     = "hedera_rpc_url"
 	SODAX_KEY          = "sodax_api_key"
+	TELEGRAM_TOKEN_KEY = "telegram_bot_token"
+	TELEGRAM_CHAT_KEY  = "telegram_chat_id"
 	DEFAULT_HEDERA_RPC = "https://mainnet.hashio.io/api"
 	HEDERA_MAINNET_ID  = "0x127"
 
@@ -70,26 +72,27 @@ func (s *Store) Secret(ctx context.Context, name string) (string, bool, error) {
 }
 
 // Read per use so an onboarding change applies without restarting services.
-func (s *Store) HederaRPC(ctx context.Context) (Value, error) {
-	value, ok, err := s.Secret(ctx, HEDERA_RPC_KEY)
+func (s *Store) SecretOr(ctx context.Context, name string, envKeys ...string) (Value, error) {
+	value, ok, err := s.Secret(ctx, name)
 	if ok {
 		return Value{value, SOURCE_USER}, nil
 	}
-	if fromEnv := s.Env.FirstOf("HEDERA_MAINNET_RPC", "HASHIO_RPC_URL"); fromEnv != "" {
-		return Value{fromEnv, SOURCE_ENV}, err
-	}
-	return Value{DEFAULT_HEDERA_RPC, SOURCE_DEFAULT}, err
-}
-
-func (s *Store) SODAXKey(ctx context.Context) (Value, error) {
-	value, ok, err := s.Secret(ctx, SODAX_KEY)
-	if ok {
-		return Value{value, SOURCE_USER}, nil
-	}
-	if fromEnv := s.Env.String("SODAX_API", ""); fromEnv != "" {
+	if fromEnv := s.Env.FirstOf(envKeys...); fromEnv != "" {
 		return Value{fromEnv, SOURCE_ENV}, err
 	}
 	return Value{"", SOURCE_DEFAULT}, err
+}
+
+func (s *Store) HederaRPC(ctx context.Context) (Value, error) {
+	v, err := s.SecretOr(ctx, HEDERA_RPC_KEY, "HEDERA_MAINNET_RPC", "HASHIO_RPC_URL")
+	if v.Value == "" {
+		v.Value = DEFAULT_HEDERA_RPC
+	}
+	return v, err
+}
+
+func (s *Store) SODAXKey(ctx context.Context) (Value, error) {
+	return s.SecretOr(ctx, SODAX_KEY, "SODAX_API")
 }
 
 func CheckHederaRPC(ctx context.Context, client *http.Client, rawURL string) error {
