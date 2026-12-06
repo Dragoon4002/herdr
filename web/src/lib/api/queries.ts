@@ -167,7 +167,10 @@ export function useLimits() {
 export function useDecisions(asset?: string) {
   return useQuery({
     queryKey: [...keys.decisions, asset],
-    queryFn: ({ signal }) => api<{ decisions: DecisionSummary[] }>("orchestrator", `/decisions${qs({ asset, limit: 50 })}`, { signal }).then((r) => r.decisions),
+    queryFn: ({ signal }) =>
+      api<{ decisions: DecisionSummary[] }>("orchestrator", `/decisions${qs({ asset, limit: 50 })}`, { signal }).then((r) =>
+        r.decisions.map((d) => ({ ...d, verdict: d.verdict ?? "Running" })),
+      ),
     refetchInterval: POLL_SLOW,
   });
 }
@@ -325,6 +328,13 @@ export function useLogout() {
     onSuccess: () => qc.clear(),
   });
 }
+
+export const useRunCommittee = () =>
+  useInvalidating(
+    ({ asset, kind }: { asset: string; kind: "crypto" | "stock" }) =>
+      api<{ accepted: boolean }>("orchestrator", "/trigger", { body: { asset, kind, skip_filter: true, act: false } }),
+    [keys.events, keys.decisions],
+  );
 
 export const useExecuteDecision = () =>
   useInvalidating((id: number) => api<ExecuteResult>("orchestrator", `/decisions/${id}/execute`, { body: {} }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);

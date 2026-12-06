@@ -5,11 +5,13 @@ import { AnimatePresence, motion } from "motion/react";
 import type { ChatTurn } from "@/hooks/use-chat";
 import type { ToolCall } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { ChatCommitteeProgress } from "@/components/committee/live-committee";
 import { ExecuteDecision } from "@/components/trade/execute-decision";
 import { ProposalCard } from "./proposal-card";
 import { VerdictCard } from "./verdict-card";
 
 const TOOL_ICON = { running: Loader2, done: Check, error: X };
+const COMMITTEE_TOOL = "committee_run";
 
 function ToolChip({ tool }: { tool: ToolCall }) {
   const Icon = TOOL_ICON[tool.status];
@@ -68,6 +70,11 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
         </ul>
       )}
       {streaming && empty && <Thinking />}
+      {turn.tools
+        .filter((t) => t.name === COMMITTEE_TOOL && t.status === "running")
+        .map((t) => (
+          <ChatCommitteeProgress key={t.id} asset={String(t.args?.asset ?? "")} />
+        ))}
       {turn.text && (
         <p className="max-w-[68ch] leading-relaxed whitespace-pre-wrap">
           {turn.text}

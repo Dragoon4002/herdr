@@ -3,6 +3,7 @@
 import { ArrowLeft, Clock, Newspaper } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { LiveCommittee } from "@/components/committee/live-committee";
 import { Panel } from "@/components/herd/panel";
 import { EmptyBlock, ErrorBlock, QueryState } from "@/components/herd/query-state";
 import { AssetMark, SafeLink, VerdictPill } from "@/components/herd/signals";
@@ -199,7 +200,7 @@ export function AssetView({ asset }: { asset: string }) {
           </p>
         </div>
       </header>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel title="Hourly candles with Kronos 24h forecast" bodyClassName="p-2 sm:p-3">
           {history.isError ? (
             <ErrorBlock label="price history" error={history.error} onRetry={() => history.refetch()} />
@@ -209,9 +210,12 @@ export function AssetView({ asset }: { asset: string }) {
             <Skeleton className="h-[380px] w-full bg-raised" />
           )}
         </Panel>
-        <Panel title="Forecast">
-          <ForecastPanel forecast={forecast.data} error={forecast.error} isPending={forecast.isPending && !forecast.isError} />
-        </Panel>
+        <div className="space-y-6">
+          <Panel title="Forecast">
+            <ForecastPanel forecast={forecast.data} error={forecast.error} isPending={forecast.isPending && !forecast.isError} />
+          </Panel>
+          <LiveCommittee asset={asset} kind={isStock ? "stock" : "crypto"} />
+        </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
         {isStock ? <MarketHours ticker={asset} /> : <Derivatives asset={asset} />}

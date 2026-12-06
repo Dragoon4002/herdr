@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import type { StreamStatus } from "@/hooks/use-sse";
 import { useEventLog } from "@/lib/api/queries";
 import type { HerdrEvent } from "@/lib/api/types";
-import { describeEvent } from "@/lib/events";
+import { describeEvent, isFeedEvent } from "@/lib/events";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +56,7 @@ export function EventList({ onNavigate, limit }: { onNavigate?: () => void; limi
       {(list) => (
         <ol aria-live="polite" className="space-y-0.5">
           <AnimatePresence initial={false}>
-            {list.slice(0, limit).map((e) => (
+            {list.filter(isFeedEvent).slice(0, limit).map((e) => (
               <motion.li key={e.id} layout variants={listItem} initial="initial" animate="enter">
                 <EventRow event={e} onNavigate={onNavigate} />
               </motion.li>

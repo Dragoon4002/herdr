@@ -26,6 +26,15 @@ const committeeRun: DecisionWire = {
   created_at: "2026-12-06T08:24:20Z",
 };
 
+describe("decision state", () => {
+  it("is running until the committee fills the reserved row, and failed when it errored", () => {
+    const reserved = { ...committeeRun, verdict: null, reports: null, debate: null, action: null, risk_result: null };
+    expect(toDecision(reserved).state).toBe("running");
+    expect(toDecision({ ...reserved, verdict: "Failed", reports: { reason: "groq down" } }).state).toBe("failed");
+    expect(toDecision(committeeRun).state).toBe("done");
+  });
+});
+
 describe("toDecision", () => {
   it("maps a stored committee run onto the decision page model", () => {
     const d = toDecision(committeeRun);

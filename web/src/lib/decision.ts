@@ -45,9 +45,15 @@ function verdict(w: DecisionWire): Verdict {
   };
 }
 
+function state(w: DecisionWire): Decision["state"] {
+  if (w.verdict === "Failed") return "failed";
+  return w.verdict == null && !w.reports ? "running" : "done";
+}
+
 export function toDecision(w: DecisionWire): Decision {
   return {
     id: w.id,
+    state: state(w),
     trigger: { type: w.trigger.type ?? w.trigger.source ?? "unknown", ...(w.trigger.event_id ? { event_id: w.trigger.event_id } : {}) },
     reports: reports(w),
     debate: debate(w),

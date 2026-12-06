@@ -1,6 +1,6 @@
 export type Mode = "paper" | "live";
 export type Severity = "info" | "warn" | "critical";
-export type VerdictRating = "Buy" | "Overweight" | "Hold" | "Underweight" | "Sell" | "Skipped";
+export type VerdictRating = "Buy" | "Overweight" | "Hold" | "Underweight" | "Sell" | "Skipped" | "Running" | "Failed";
 export type TokenKind = "stock" | "stable" | "native" | "crypto";
 
 export interface ApiErrorBody {
@@ -359,6 +359,7 @@ export interface DebateTurn {
 
 export interface Decision {
   id: number;
+  state: "running" | "failed" | "done";
   trigger: { type: string; event_id?: number; detail?: string };
   reports: AnalystReport[];
   debate: DebateTurn[];

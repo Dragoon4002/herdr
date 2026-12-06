@@ -33,7 +33,16 @@ const DESCRIBERS: Record<string, Describer> = {
   "llm.unavailable": () => ({ title: "AI model unreachable; committee paused", href: "/settings" }),
   "llm.budget_exhausted": () => ({ title: "Daily AI token budget used up", href: "/settings" }),
   "agent.call": (p) => ({ title: `Connected agent ${str(p.client)} called ${str(p.tool)}` }),
+  "committee.progress": (p) => {
+    const href = `/decisions/${str(p.decision_id)}`;
+    if (p.stage === "verdict") return { title: `Committee verdict on ${str(p.asset)}: ${str(p.summary)}`, href };
+    if (p.stage === "failed") return { title: `Committee run on ${str(p.asset)} failed`, href };
+    return { title: `Committee convened on ${str(p.asset)}`, href };
+  },
 };
+
+// Per-agent committee steps live on the decision page; the feed keeps only a run's start and end.
+export const isFeedEvent = (e: HerdrEvent) => e.type !== "committee.progress" || ["start", "verdict", "failed"].includes(String(e.payload.stage));
 
 export function describeEvent(e: HerdrEvent): EventDescription {
   return DESCRIBERS[e.type]?.(e.payload) ?? { title: e.type };
