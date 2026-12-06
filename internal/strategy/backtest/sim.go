@@ -48,7 +48,7 @@ type position struct {
 	trade                       Trade
 }
 
-// SimExecutor: long-only, a signal at bar i fills at bar i+1's open, stops/targets fill intrabar.
+// sim is the backtest SimExecutor: long-only; a signal on bar i fills at bar i+1's open, stops and targets fill intrabar.
 type sim struct {
 	cfg     Config
 	cash    float64

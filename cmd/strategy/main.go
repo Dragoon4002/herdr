@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/snehendu098/herdr/internal/config"
 	"github.com/snehendu098/herdr/internal/service"
 	"github.com/snehendu098/herdr/internal/strategy/api"
 	"github.com/snehendu098/herdr/internal/strategy/backtest"
@@ -31,36 +32,51 @@ func main() {
 	}
 }
 
-func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error {
-	env := deps.Env
-	market := upstream.NewMarketData(env.Required("MARKET_DATA_URL"))
-	executor := upstream.NewExecutor(env.Required("EXECUTOR_URL"))
-	python := pysandbox.Runner{
-		Image:   env.String("PYSANDBOX_IMAGE", pysandbox.DEFAULT_IMAGE),
-		Timeout: env.Duration("PYSANDBOX_TIMEOUT", pysandbox.DEFAULT_TIMEOUT),
+type upstreams struct {
+	market   upstream.MarketData
+	executor upstream.Executor
+	python   pysandbox.Runner
+}
+
+func loadUpstreams(env *config.Env) (upstreams, error) {
+	up := upstreams{
+		market:   upstream.NewMarketData(env.Required("MARKET_DATA_URL")),
+		executor: upstream.NewExecutor(env.Required("EXECUTOR_URL")),
+		python: pysandbox.Runner{
+			Image:   env.String("PYSANDBOX_IMAGE", pysandbox.DEFAULT_IMAGE),
+			Timeout: env.Duration("PYSANDBOX_TIMEOUT", pysandbox.DEFAULT_TIMEOUT),
+		},
 	}
-	if err := env.Err(); err != nil {
+	return up, env.Err()
+}
+
+func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error {
+	up, err := loadUpstreams(deps.Env)
+	if err != nil {
 		return err
 	}
-	engine := backtest.Engine{History: market, Python: python, InitialEquity: backtest.DEFAULT_EQUITY, FeeBps: backtest.DEFAULT_FEE_BPS}
+	engine := backtest.Engine{History: up.market, Python: up.python, InitialEquity: backtest.DEFAULT_EQUITY, FeeBps: backtest.DEFAULT_FEE_BPS}
 	backtests := backtest.NewService(ctx, deps.DB, engine)
-	watcher := monitor.NewWatcher(deps.DB)
-	strategyRunner := runner.New(runner.Deps{DB: deps.DB, History: market, Python: python, Executor: executor, Tokens: market})
 	scheduler, err := startScheduler(ctx, deps, backtests)
 	if err != nil {
 		return err
 	}
+	reload := startLoops(ctx, deps, up)
+	startTelegram(ctx, deps)
+	api.Register(mux, api.Deps{DB: deps.DB, Catalog: up.market, Engine: engine, Backtests: backtests, Scheduler: scheduler, Reload: reload})
+	return nil
+}
+
+// Returns a hook that makes both loops pick up API changes immediately.
+func startLoops(ctx context.Context, deps service.Deps, up upstreams) func(context.Context) {
+	watcher := monitor.NewWatcher(deps.DB)
+	strategyRunner := runner.New(runner.Deps{DB: deps.DB, History: up.market, Python: up.python, Executor: up.executor, Tokens: up.market})
 	go supervise(ctx, "monitors", func(ctx context.Context) error { return watcher.Run(ctx, deps.Redis) })
 	go supervise(ctx, "runner", func(ctx context.Context) error { return strategyRunner.Run(ctx, deps.Redis) })
-	startTelegram(ctx, deps)
-	api.Register(mux, api.Deps{
-		DB: deps.DB, Catalog: market, Engine: engine, Backtests: backtests, Scheduler: scheduler,
-		Reload: func(ctx context.Context) {
-			_ = watcher.Reload(ctx)
-			_ = strategyRunner.Reload(ctx)
-		},
-	})
-	return nil
+	return func(ctx context.Context) {
+		_ = watcher.Reload(ctx)
+		_ = strategyRunner.Reload(ctx)
+	}
 }
 
 func startScheduler(ctx context.Context, deps service.Deps, backtests *backtest.Service) (*schedule.Scheduler, error) {
