@@ -1,0 +1,126 @@
+package hedera
+
+import (
+	"context"
+	"errors"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+
+	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
+)
+
+func TestMirrorAccountAndAssociations(t *testing.T) {
+	var hits atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/accounts/0.0.42", func(w http.ResponseWriter, _ *http.Request) {
+		if hits.Add(1) == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"account":"0.0.42","evm_address":"0xabc","balance":{"balance":1500000000}}`))
+	})
+	mux.HandleFunc("GET /api/v1/accounts/0.0.42/tokens", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"tokens":[{"token_id":"0.0.456858","balance":5000000}]}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	m := Mirror{BaseURL: srv.URL, HTTP: srv.Client()}
+	ctx := context.Background()
+
+	acct, err := m.Account(ctx, "0.0.42")
+	if err != nil || acct.Balance.Balance != 1500000000 || hits.Load() != 2 {
+		t.Fatalf("account %+v %v hits %d", acct, err, hits.Load())
+	}
+	if ok, _ := m.Associated(ctx, "0.0.42", "0.0.456858"); !ok {
+		t.Fatal("USDC should be associated")
+	}
+	if ok, _ := m.Associated(ctx, "0.0.42", "0.0.10839711"); ok {
+		t.Fatal("NVDA should not be associated")
+	}
+	if _, err := m.Account(ctx, "0.0.404"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing account err %v", err)
+	}
+}
+
+type fakeBackend struct {
+	callErr, estimateErr error
+	sent                 *types.Transaction
+	status               uint64
+}
+
+func (f *fakeBackend) CallContract(context.Context, ethereum.CallMsg, *big.Int) ([]byte, error) {
+	return []byte{1}, f.callErr
+}
+func (f *fakeBackend) EstimateGas(context.Context, ethereum.CallMsg) (uint64, error) {
+	return 100_000, f.estimateErr
+}
+func (f *fakeBackend) PendingNonceAt(context.Context, common.Address) (uint64, error) { return 7, nil }
+func (f *fakeBackend) SuggestGasPrice(context.Context) (*big.Int, error) {
+	return big.NewInt(710_000_000_000), nil
+}
+func (f *fakeBackend) SendTransaction(_ context.Context, tx *types.Transaction) error {
+	f.sent = tx
+	return nil
+}
+func (f *fakeBackend) TransactionReceipt(_ context.Context, h common.Hash) (*types.Receipt, error) {
+	return &types.Receipt{Status: f.status, TxHash: h}, nil
+}
+
+type keySigner struct{ key []byte }
+
+func (k keySigner) Address() (common.Address, error) {
+	key, _ := crypto.ToECDSA(k.key)
+	return crypto.PubkeyToAddress(key.PublicKey), nil
+}
+func (k keySigner) SignEVM(tx *types.Transaction, chainID *big.Int) (*types.Transaction, error) {
+	key, _ := crypto.ToECDSA(k.key)
+	return types.SignTx(tx, types.LatestSignerForChainID(chainID), key)
+}
+
+func signer(t *testing.T) keySigner {
+	key, err := crypto.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keySigner{key: crypto.FromECDSA(key)}
+}
+
+func TestExecuteSignsWithMarginAndChainID(t *testing.T) {
+	b := &fakeBackend{status: 1}
+	s := signer(t)
+	call := Call{To: common.HexToAddress("0x3c437a"), Data: []byte{0xde, 0xad}}
+	if _, err := Execute(context.Background(), b, s, call); err != nil {
+		t.Fatal(err)
+	}
+	if b.sent.Gas() != 115_000 || b.sent.Nonce() != 7 || b.sent.ChainId().Int64() != MAINNET_CHAIN_ID {
+		t.Fatalf("tx gas %d nonce %d chain %s", b.sent.Gas(), b.sent.Nonce(), b.sent.ChainId())
+	}
+}
+
+func TestExecuteStopsOnPreflightFailure(t *testing.T) {
+	for _, b := range []*fakeBackend{{callErr: errors.New("execution reverted")}, {estimateErr: errors.New("out of gas")}} {
+		_, err := Execute(context.Background(), b, signer(t), Call{To: common.Address{1}})
+		if !errors.Is(err, ErrPreflight) || b.sent != nil {
+			t.Fatalf("err %v sent %v", err, b.sent)
+		}
+	}
+}
+
+func TestExecuteReportsRevert(t *testing.T) {
+	b := &fakeBackend{status: 0}
+	if _, err := Execute(context.Background(), b, signer(t), Call{To: common.Address{1}}); !errors.Is(err, ErrReverted) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestTinybarToWeibar(t *testing.T) {
+	if got := TinybarToWeibar(big.NewInt(100_000_000)); got.String() != "1000000000000000000" {
+		t.Fatalf("got %s", got)
+	}
+}
