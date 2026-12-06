@@ -184,7 +184,7 @@ func translate(ev *session.Event, emit func(ChatEvent)) {
 		case p.FunctionCall != nil:
 			emit(toolEvent(p.FunctionCall.ID, p.FunctionCall.Name, p.FunctionCall.Args, TOOL_RUNNING))
 		case p.FunctionResponse != nil:
-			emit(toolEvent(p.FunctionResponse.ID, p.FunctionResponse.Name, nil, toolStatus(p.FunctionResponse.Response)))
+			emit(toolResult(p.FunctionResponse))
 			if p.FunctionResponse.Name == TOOL_COMMITTEE {
 				emitCommittee(p.FunctionResponse.Response, emit)
 			}
@@ -225,6 +225,15 @@ func toolEvent(id, name string, args map[string]any, status string) ChatEvent {
 		data["args"] = args
 	}
 	return ChatEvent{Type: EventToolCall, Data: data}
+}
+
+func toolResult(r *genai.FunctionResponse) ChatEvent {
+	status := toolStatus(r.Response)
+	ev := toolEvent(r.ID, r.Name, nil, status)
+	if r.Name == TOOL_FORECAST && status == TOOL_DONE {
+		ev.Data.(map[string]any)["result"] = r.Response
+	}
+	return ev
 }
 
 func toolStatus(response map[string]any) string {

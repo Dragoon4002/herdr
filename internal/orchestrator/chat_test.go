@@ -10,6 +10,7 @@ import (
 	"google.golang.org/adk/model"
 	"google.golang.org/adk/session"
 	"google.golang.org/adk/tool"
+	"google.golang.org/genai"
 
 	"github.com/snehendu098/herdr/internal/llm/llmtest"
 	"github.com/snehendu098/herdr/internal/orchestrator/tools"
@@ -169,5 +170,20 @@ func TestCommitteeSpendCountsAgainstTurnTokens(t *testing.T) {
 	got := turn(t, c, "run the committee on HBAR")
 	if len(m.Calls()) != 1 || !slices.Contains(types(got), EventError) {
 		t.Fatalf("model calls %d events %v", len(m.Calls()), types(got))
+	}
+}
+
+func TestToolResultCarriesForecastForCharts(t *testing.T) {
+	var got []ChatEvent
+	forecast := map[string]any{"p_up": 0.7, "end_p50": "47338"}
+	translate(&session.Event{Author: CHAT_AGENT, LLMResponse: model.LLMResponse{Content: &genai.Content{Parts: []*genai.Part{
+		{FunctionResponse: &genai.FunctionResponse{ID: "f", Name: TOOL_FORECAST, Response: forecast}},
+		{FunctionResponse: &genai.FunctionResponse{ID: "p", Name: "market_price", Response: map[string]any{"px": "1"}}},
+	}}}}, func(e ChatEvent) { got = append(got, e) })
+	if got[0].Data.(map[string]any)["result"] == nil {
+		t.Fatalf("forecast result missing: %+v", got[0])
+	}
+	if _, leaked := got[1].Data.(map[string]any)["result"]; leaked {
+		t.Fatalf("non-chart tool leaked result: %+v", got[1])
 	}
 }

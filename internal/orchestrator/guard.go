@@ -14,6 +14,9 @@ import (
 
 const TOOL_COMMITTEE = "committee_run"
 
+// The dashboard charts these tools' results, so their output rides along on the done event.
+const TOOL_FORECAST = "forecast_run"
+
 var ErrTurnBudget = errors.New("turn budget exceeded")
 
 type TurnLimits struct {
