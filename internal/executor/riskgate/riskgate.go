@@ -109,7 +109,7 @@ var checks = []rule{
 }
 
 func Evaluate(in Input) Result {
-	e := &eval{Input: in, asset: tradedAsset(in.Action)}
+	e := &eval{Input: in, asset: in.Action.TradedAsset()}
 	e.notional = e.notionalUSD()
 	result := Result{Passed: true, NotionalUSD: e.notional}
 	for _, r := range checks {
@@ -122,13 +122,6 @@ func Evaluate(in Input) Result {
 	}
 	result.NeedsApproval = !in.Approved && e.notional.Cmp(in.Limits.ApprovalAboveUSD) > 0
 	return result
-}
-
-func tradedAsset(a trade.Action) string {
-	if a.Side() == trade.Buy {
-		return a.AssetOut
-	}
-	return a.AssetIn
 }
 
 func (e *eval) isBuy() bool { return e.Action.Side() == trade.Buy }

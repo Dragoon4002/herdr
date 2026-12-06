@@ -165,6 +165,13 @@ func (a Action) AmountIn() money.Amount {
 	return money.FromUnits(units, a.Decimals)
 }
 
+func (a Action) TradedAsset() string {
+	if a.Side() == Buy {
+		return a.AssetOut
+	}
+	return a.AssetIn
+}
+
 func IsStable(asset string) bool { return slices.Contains(stableAssets, asset) }
 
 func Units(s string, decimals uint8) (money.Amount, error) {
