@@ -72,24 +72,41 @@ type hyperliquidContext struct {
 }
 
 func (h Hyperliquid) Funding(ctx context.Context, symbols []string) ([]Funding, error) {
-	var raw []json.RawMessage
-	if err := postJSON(ctx, h.HTTP, h.URL+"/info", map[string]string{"type": "metaAndAssetCtxs"}, &raw); err != nil {
+	names, contexts, err := h.assetContexts(ctx, "")
+	if err != nil {
 		return nil, fmt.Errorf("hyperliquid funding: %w", err)
+	}
+	ts := time.Now().UTC().Truncate(FUNDING_INTERVAL)
+	var rows []Funding
+	for i, name := range names {
+		if slices.Contains(symbols, name) {
+			c := contexts[i]
+			rows = append(rows, Funding{name, VenueHyperliquid, per8h(c.Funding), c.OpenInterest, c.MarkPx, c.OraclePx, ts, false})
+		}
+	}
+	return rows, nil
+}
+
+// An empty dex is the main perp universe; builder dexes such as xyz list stocks and indices.
+func (h Hyperliquid) assetContexts(ctx context.Context, dex string) ([]string, []hyperliquidContext, error) {
+	body := map[string]string{"type": "metaAndAssetCtxs"}
+	if dex != "" {
+		body["dex"] = dex
+	}
+	var raw []json.RawMessage
+	if err := postJSON(ctx, h.HTTP, h.URL+"/info", body, &raw); err != nil {
+		return nil, nil, err
 	}
 	var meta struct{ Universe []struct{ Name string } }
 	var contexts []hyperliquidContext
 	if len(raw) != 2 || json.Unmarshal(raw[0], &meta) != nil || json.Unmarshal(raw[1], &contexts) != nil {
-		return nil, fmt.Errorf("hyperliquid funding: unexpected shape")
+		return nil, nil, fmt.Errorf("unexpected metaAndAssetCtxs shape")
 	}
-	ts := time.Now().UTC().Truncate(FUNDING_INTERVAL)
-	var rows []Funding
-	for i, asset := range meta.Universe {
-		if i < len(contexts) && slices.Contains(symbols, asset.Name) {
-			c := contexts[i]
-			rows = append(rows, Funding{asset.Name, VenueHyperliquid, per8h(c.Funding), c.OpenInterest, c.MarkPx, c.OraclePx, ts, false})
-		}
+	names := make([]string, 0, len(contexts))
+	for i := range min(len(meta.Universe), len(contexts)) {
+		names = append(names, meta.Universe[i].Name)
 	}
-	return rows, nil
+	return names, contexts[:len(names)], nil
 }
 
 func per8h(hourly string) string {

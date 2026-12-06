@@ -83,45 +83,55 @@ func parseKline(row []any) (Candle, error) {
 	return Candle{TS: ts, O: values[0], H: values[1], L: values[2], C: values[3], V: values[4]}, nil
 }
 
-func syncCandles(ctx context.Context, pool *pgxpool.Pool, binance Binance, assets []string) error {
+type CandleSource interface {
+	Venue() string
+	Candles(ctx context.Context, asset, tf string, since time.Time) ([]Candle, error)
+}
+
+func (Binance) Venue() string { return VenueBinance }
+
+func syncCandles(ctx context.Context, pool *pgxpool.Pool, source CandleSource, assets []string) error {
 	var errs []error
 	for _, asset := range assets {
 		for tf := range timeframes {
-			errs = append(errs, syncSeries(ctx, pool, binance, asset, tf))
+			errs = append(errs, syncSeries(ctx, pool, source, asset, tf))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func syncSeries(ctx context.Context, pool *pgxpool.Pool, binance Binance, asset, tf string) error {
-	since, err := lastCandleTS(ctx, pool, asset, tf)
+func syncSeries(ctx context.Context, pool *pgxpool.Pool, source CandleSource, asset, tf string) error {
+	key := seriesKey{asset, source.Venue(), tf}
+	since, err := lastCandleTS(ctx, pool, key)
 	if err != nil {
 		return err
 	}
-	candles, err := binance.Candles(ctx, asset, tf, since)
+	candles, err := source.Candles(ctx, asset, tf, since)
 	if err != nil {
 		return err
 	}
-	return upsertCandles(ctx, pool, asset, tf, candles)
+	return upsertCandles(ctx, pool, key, candles)
 }
 
-func lastCandleTS(ctx context.Context, pool *pgxpool.Pool, asset, tf string) (time.Time, error) {
+type seriesKey struct{ asset, venue, tf string }
+
+func lastCandleTS(ctx context.Context, pool *pgxpool.Pool, key seriesKey) (time.Time, error) {
 	var last *time.Time
 	err := pool.QueryRow(ctx, `SELECT max(ts) FROM market.candles WHERE asset = $1 AND venue = $2 AND tf = $3`,
-		asset, VenueBinance, tf).Scan(&last)
+		key.asset, key.venue, key.tf).Scan(&last)
 	if err != nil || last == nil {
 		return time.Time{}, err
 	}
 	return last.UTC(), nil
 }
 
-func upsertCandles(ctx context.Context, pool *pgxpool.Pool, asset, tf string, candles []Candle) error {
+func upsertCandles(ctx context.Context, pool *pgxpool.Pool, key seriesKey, candles []Candle) error {
 	batch := &pgx.Batch{}
 	for _, c := range candles {
 		batch.Queue(`INSERT INTO market.candles (asset, venue, tf, ts, o, h, l, c, v)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (asset, venue, tf, ts) DO UPDATE SET o = $5, h = $6, l = $7, c = $8, v = $9`,
-			asset, VenueBinance, tf, c.TS, c.O, c.H, c.L, c.C, c.V)
+			key.asset, key.venue, key.tf, c.TS, c.O, c.H, c.L, c.C, c.V)
 	}
 	if err := pool.SendBatch(ctx, batch).Close(); err != nil {
 		return fmt.Errorf("upsert candles: %w", err)
@@ -130,10 +140,10 @@ func upsertCandles(ctx context.Context, pool *pgxpool.Pool, asset, tf string, ca
 }
 
 // Newest rows win when the range exceeds the limit; callers get them oldest-first.
-func loadCandles(ctx context.Context, pool *pgxpool.Pool, asset, tf string, from, to time.Time, limit int) ([]Candle, error) {
+func loadCandles(ctx context.Context, pool *pgxpool.Pool, key seriesKey, from, to time.Time, limit int) ([]Candle, error) {
 	rows, err := pool.Query(ctx, `SELECT ts, o::text, h::text, l::text, c::text, v::text FROM market.candles
 		WHERE asset = $1 AND venue = $2 AND tf = $3 AND ts BETWEEN $4 AND $5 ORDER BY ts DESC LIMIT $6`,
-		asset, VenueBinance, tf, from, to, limit)
+		key.asset, key.venue, key.tf, from, to, limit)
 	if err != nil {
 		return nil, fmt.Errorf("load candles: %w", err)
 	}

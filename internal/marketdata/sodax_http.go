@@ -47,6 +47,10 @@ type tokensResponse struct {
 
 func (a *API) sodaxTokens(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
+	if a.Testnet {
+		a.writeHTokenRows(w, kind)
+		return
+	}
 	if kind != "" && !slices.Contains(tokenKinds, kind) {
 		writeError(w, http.StatusBadRequest, "bad_kind", "kind must be stock|stable|native|crypto")
 		return
@@ -54,7 +58,13 @@ func (a *API) sodaxTokens(w http.ResponseWriter, r *http.Request) {
 	a.writeTokens(w, r, kind)
 }
 
-func (a *API) stocks(w http.ResponseWriter, r *http.Request) { a.writeTokens(w, r, sodax.KindStock) }
+func (a *API) stocks(w http.ResponseWriter, r *http.Request) {
+	if a.Testnet {
+		a.writeHTokenRows(w, sodax.KindStock)
+		return
+	}
+	a.writeTokens(w, r, sodax.KindStock)
+}
 
 func (a *API) writeTokens(w http.ResponseWriter, r *http.Request, kind string) {
 	tokens, err := listTokens(r.Context(), a.DB, kind)
