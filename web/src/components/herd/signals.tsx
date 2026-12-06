@@ -100,12 +100,12 @@ export function AssetMark({ symbol, kind = "crypto", size = "md" }: { symbol: st
       className={cn(
         "inline-grid shrink-0 place-items-center rounded-full bg-raised font-heading font-semibold ring-1",
         KIND_RING[kind] ?? KIND_RING.crypto,
-        size === "sm" && "size-6 text-[0.6rem]",
-        size === "md" && "size-8 text-[0.7rem]",
+        size === "sm" && "size-6 text-[0.7rem]",
+        size === "md" && "size-8 text-[0.58rem] tracking-tight",
         size === "lg" && "size-11 text-sm",
       )}
     >
-      {symbol.slice(0, 4)}
+      {size === "sm" ? symbol[0] : symbol.slice(0, 4)}
     </span>
   );
 }

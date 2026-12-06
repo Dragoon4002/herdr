@@ -104,7 +104,7 @@ export function makeCandles(asset: string, count = 240): Candle[] {
 
 export const PORTFOLIO: Portfolio = {
   mode: "paper",
-  equity: "10482.61",
+  equity: "9771.16",
   cash: [
     { asset: "USDC", amount: "6412330000", decimals: 6 },
     { asset: "HBAR", amount: "42000000000", decimals: 8 },
