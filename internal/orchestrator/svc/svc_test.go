@@ -47,7 +47,7 @@ func TestServiceErrorIsDecoded(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = io.WriteString(w, `{"error":{"code":"forecast_unavailable","message":"model not loaded"}}`)
 	})
-	_, err := NewForecast(url).Run(t.Context(), ForecastRequest{Asset: "HBAR"})
+	_, err := NewForecast(url, "").Run(t.Context(), ForecastRequest{Asset: "HBAR"})
 	var apiErr *APIError
 	if !asAPIError(err, &apiErr) || apiErr.Code != "forecast_unavailable" || apiErr.Status != 503 {
 		t.Fatalf("err %v", err)
@@ -56,6 +56,10 @@ func TestServiceErrorIsDecoded(t *testing.T) {
 
 func TestForecastRun(t *testing.T) {
 	url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		var req ForecastRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		if req.Horizon != 24 || len(req.Candles) != 1 {
@@ -63,9 +67,49 @@ func TestForecastRun(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"p_up":0.74,"last":"0.091","regime":"up","model":"Kronos-small"}`)
 	})
-	got, err := NewForecast(url).Run(t.Context(), ForecastRequest{Asset: "HBAR", TF: "1h", Candles: []Candle{{C: "1"}}, Horizon: 24})
+	got, err := NewForecast(url, "").Run(t.Context(), ForecastRequest{Asset: "HBAR", TF: "1h", Candles: []Candle{{C: "1"}}, Horizon: 24})
 	if err != nil || got.PUp != 0.74 || got.Regime != "up" {
 		t.Fatalf("got %+v err %v", got, err)
+	}
+}
+
+func TestForecastPrefersFreshLatestWithToken(t *testing.T) {
+	url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			t.Errorf("auth %q", r.Header.Get("Authorization"))
+		}
+		if r.Method != http.MethodGet || r.URL.Path != "/forecast/latest" || r.URL.Query().Get("tf") != "1h" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		_, _ = io.WriteString(w, `{"p_up":0.81,"regime":"up","as_of":"2026-12-06T00:00:00Z","stale":false}`)
+	})
+	got, err := NewForecast(url, "tok").Run(t.Context(), ForecastRequest{Asset: "HBAR", TF: "1h"})
+	if err != nil || got.PUp != 0.81 {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+}
+
+func TestForecastFallsBackToPostWhenLatestStaleOrMissing(t *testing.T) {
+	for _, latest := range []func(http.ResponseWriter){
+		func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"code":"not_ready"}}`)
+		},
+		func(w http.ResponseWriter) { _, _ = io.WriteString(w, `{"p_up":0.1,"stale":true}`) },
+	} {
+		posts := 0
+		url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				latest(w)
+				return
+			}
+			posts++
+			_, _ = io.WriteString(w, `{"p_up":0.66}`)
+		})
+		got, err := NewForecast(url, "").Run(t.Context(), ForecastRequest{Asset: "HBAR", TF: "1h"})
+		if err != nil || got.PUp != 0.66 || posts != 1 {
+			t.Fatalf("got %+v posts %d err %v", got, posts, err)
+		}
 	}
 }
 

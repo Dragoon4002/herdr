@@ -31,8 +31,9 @@ func (e *APIError) Error() string {
 func asAPIError(err error, target **APIError) bool { return errors.As(err, target) }
 
 type client struct {
-	base string
-	http *http.Client
+	base  string
+	http  *http.Client
+	token string
 }
 
 func newClient(base string) client {
@@ -65,6 +66,9 @@ func (c client) post(ctx context.Context, path string, body, out any) error {
 }
 
 func (c client) do(req *http.Request, out any) error {
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return err
