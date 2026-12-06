@@ -24,6 +24,8 @@ const (
 	DEFAULT_SODAX_LIMIT = 5
 	DEFAULT_NEWS_AGENT  = "herdr-marketdata/1.0"
 	HUB_RESTART_DELAY   = 5 * time.Second
+	// Hyperliquid weighs candleSnapshot heavily; 13 tokens x 3 timeframes each minute would crowd the rate limit.
+	HTOKEN_CANDLE_INTERVAL = 5 * time.Minute
 )
 
 type serviceConfig struct {
@@ -38,6 +40,12 @@ type serviceConfig struct {
 	newsAgent   string
 	chainlink   Chainlink
 	divergence  float64
+	testnet     bool
+	deployments Deployments
+}
+
+func DeploymentsPath(env *config.Env) string {
+	return env.String("HERDR_DEPLOYMENTS", DEFAULT_DEPLOYMENTS)
 }
 
 // The Hedera RPC and SODAX key are user settings: read per use so onboarding changes apply live.
@@ -57,6 +65,7 @@ func loadConfig(env *config.Env, store *settings.Store) serviceConfig {
 		newsAgent:   env.String("SEC_USER_AGENT", DEFAULT_NEWS_AGENT),
 		chainlink:   Chainlink{RPC: rpcURL, HTTP: client},
 		divergence:  float64(env.Int("DIVERGENCE_THRESHOLD_PCT", DEFAULT_DIVERGENCE_PCT)),
+		testnet:     env.String("HERDR_NETWORK", NetworkTestnet) == NetworkTestnet,
 	}
 }
 
@@ -89,21 +98,47 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	if err := deps.Env.Err(); err != nil {
 		return err
 	}
+	var err error
+	if cfg.deployments, err = LoadDeployments(DeploymentsPath(deps.Env)); err != nil {
+		return err
+	}
 	hub := &EventHub{DB: deps.DB, Consumer: sseConsumerName()}
 	go runEvery(ctx, HUB_RESTART_DELAY, hub.Run)
-	api := &API{DB: deps.DB, Redis: deps.Redis, SaucerSwap: cfg.saucerSwap, Sodax: cfg.sodax, Events: hub}
+	api := &API{DB: deps.DB, Redis: deps.Redis, SaucerSwap: cfg.saucerSwap, Sodax: cfg.sodax, Events: hub,
+		HTokens: cfg.deployments, Testnet: cfg.testnet}
 	api.Routes(mux)
 	startPriceWorkers(ctx, deps, cfg)
-	startCatalogWorkers(ctx, deps, cfg)
+	startHTokenWorkers(ctx, deps, cfg)
+	if !cfg.testnet {
+		startSodaxWorkers(ctx, deps, cfg)
+	}
+	startNewsWorkers(ctx, deps, cfg)
 	return nil
+}
+
+func startHTokenWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
+	feed := HTokenFeed{Hyperliquid: cfg.hyperliquid, Tokens: cfg.deployments.Tokens}
+	symbols := cfg.deployments.Symbols()
+	go pollTicks(ctx, deps.Redis, feed, symbols, CEX_TICK_INTERVAL)
+	go runEvery(ctx, HTOKEN_CANDLE_INTERVAL, func(ctx context.Context) error {
+		return syncCandles(ctx, deps.DB, feed, symbols)
+	})
+	stale := &StaleWatch{DB: deps.DB, Redis: deps.Redis, Assets: symbols, Venues: []string{VenueHyperliquid}}
+	go runEvery(ctx, STALE_CHECK_INTERVAL, stale.Run)
+}
+
+// SODAX and SaucerSwap only serve mainnet; the testnet desk prices h-tokens from Hyperliquid instead.
+func startSodaxWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
+	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
+	stockTicks := SodaxTicks{Sodax: cfg.sodax, DB: deps.DB, Limiter: sodaxLimiter(deps, cfg)}
+	go pollTicks(ctx, deps.Redis, stockTicks, cfg.stocks, STOCK_TICK_INTERVAL)
+	catalog := &Catalog{Sodax: cfg.sodax, DB: deps.DB, RetryDelay: SODAX_RETRY_DELAY, Limiter: sodaxLimiter(deps, cfg)}
+	go runEvery(ctx, CATALOG_REFRESH, catalog.Refresh)
 }
 
 func startPriceWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
 	go pollTicks(ctx, deps.Redis, cfg.binance, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.hyperliquid, cfg.assets, CEX_TICK_INTERVAL)
-	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
-	stockTicks := SodaxTicks{Sodax: cfg.sodax, DB: deps.DB, Limiter: sodaxLimiter(deps, cfg)}
-	go pollTicks(ctx, deps.Redis, stockTicks, cfg.stocks, STOCK_TICK_INTERVAL)
 	go runEvery(ctx, CANDLE_INTERVAL, func(ctx context.Context) error {
 		return syncCandles(ctx, deps.DB, cfg.binance, cfg.assets)
 	})
@@ -118,9 +153,7 @@ func startPriceWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig
 	go runEvery(ctx, STALE_CHECK_INTERVAL, stale.Run)
 }
 
-func startCatalogWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
-	catalog := &Catalog{Sodax: cfg.sodax, DB: deps.DB, RetryDelay: SODAX_RETRY_DELAY, Limiter: sodaxLimiter(deps, cfg)}
-	go runEvery(ctx, CATALOG_REFRESH, catalog.Refresh)
+func startNewsWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
 	news := &News{Feeds: cfg.newsFeeds, UserAgent: cfg.newsAgent, HTTP: &http.Client{Timeout: HTTP_TIMEOUT}, DB: deps.DB}
 	go runEvery(ctx, NEWS_INTERVAL, func(ctx context.Context) error {
 		keywords, err := newsKeywords(ctx, deps.DB, cfg.assets)
