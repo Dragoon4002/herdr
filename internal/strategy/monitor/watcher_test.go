@@ -111,6 +111,30 @@ func TestWatcherIgnoresStaleTicksAndOtherAssets(t *testing.T) {
 	}
 }
 
+func TestFailingMonitorDoesNotStarveOthers(t *testing.T) {
+	pool := testPool(t)
+	store := Store{DB: pool}
+	gone, kept := createMonitor(t, store), createMonitor(t, store)
+	w := NewWatcher(pool)
+	ctx := context.Background()
+	_ = w.Reload(ctx)
+	// Deleted after the snapshot: its write fails, the next monitor must still fire.
+	_ = store.Delete(ctx, gone.ID)
+	if err := w.HandleTick(ctx, tick("0.05")); err == nil {
+		t.Fatal("want error for the deleted monitor")
+	}
+	got := firedEvents(t, pool)
+	var payload struct {
+		MonitorID int64 `json:"monitor_id"`
+	}
+	if len(got) == 1 {
+		_ = json.Unmarshal(got[0].Payload, &payload)
+	}
+	if len(got) != 1 || payload.MonitorID != kept.ID {
+		t.Fatalf("events %+v", got)
+	}
+}
+
 func TestStoreDelete(t *testing.T) {
 	store := Store{DB: testPool(t)}
 	m := createMonitor(t, store)

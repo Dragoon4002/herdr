@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -55,12 +56,13 @@ func (w *Watcher) HandleTick(ctx context.Context, tick redisx.Tick) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	var errs []error
 	for _, m := range w.monitors {
 		if err := w.observe(ctx, m, tick, px); err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("monitor %d: %w", m.ID, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // Works on a copy so a failed write leaves the in-memory state unchanged and the tick can fire again.
@@ -86,7 +88,10 @@ func matches(c Condition, tick redisx.Tick) bool {
 
 func (w *Watcher) persist(ctx context.Context, m Monitor, tick redisx.Tick, fired bool) error {
 	return pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE strategy.monitors SET status = $2, last_fired = $3 WHERE id = $1`, m.ID, m.Status, m.LastFired)
+		tag, err := tx.Exec(ctx, `UPDATE strategy.monitors SET status = $2, last_fired = $3 WHERE id = $1`, m.ID, m.Status, m.LastFired)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = ErrNotFound
+		}
 		if err != nil || !fired {
 			return err
 		}
