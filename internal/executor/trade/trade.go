@@ -53,7 +53,7 @@ var (
 	venues           = []string{VenueSaucerSwap, VenueSaucerSwapOrderbook, VenueSodax}
 	stableAssets     = []string{"USDC", "bnUSD", "USDS"}
 	unitsPattern     = regexp.MustCompile(`^\d+$`)
-	sourcePattern    = regexp.MustCompile(`^(committee|user|rule:[\w.-]+|agent:[\w.-]+)$`)
+	sourcePattern    = regexp.MustCompile(`^(committee|user|rule:(strategy:|monitor:)?[\w.-]+|agent:[\w.-]+)$`)
 	pricePattern     = regexp.MustCompile(`^\d+(\.\d+)?$`)
 )
 
