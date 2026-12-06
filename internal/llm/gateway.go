@@ -24,6 +24,8 @@ const (
 	RETRY_FEEDBACK = "Your previous reply was invalid: %v. Reply again with only a JSON object that matches the schema."
 	// NON_STRICT_TTL re-probes native schema support daily, since providers add it over time.
 	NON_STRICT_TTL = 24 * time.Hour
+	// TOOL_USE_RETRIES resamples when the model invents a tool name; a fresh sample usually picks a real one.
+	TOOL_USE_RETRIES = 2
 )
 
 // SCHEMA_ERROR_HINTS mark a 400 as "structured output unsupported" rather than a bad prompt.
@@ -158,15 +160,32 @@ func (m *guarded) call(ctx context.Context, req *model.LLMRequest) (*model.LLMRe
 func (m *guarded) complete(ctx context.Context, req *model.LLMRequest) (*model.LLMResponse, error) {
 	key := fmt.Sprintf("%d/%s", m.binding.Conn.ID, m.binding.Model)
 	strict := responseSchema(req) != nil && !m.gw.knownNonStrict(key)
-	resp, err := m.provider.complete(ctx, req, strict)
+	resp, err := m.sample(ctx, req, strict)
 	switch {
 	case strict && (isSchemaRejection(err) || isGenerationFailure(err)):
 		m.gw.nonStrict.Store(key, m.gw.now())
-		return m.provider.complete(ctx, req, false)
+		return m.sample(ctx, req, false)
 	case isGenerationFailure(err):
-		return m.provider.complete(ctx, req, false)
+		return m.sample(ctx, req, false)
 	}
 	return resp, err
+}
+
+func (m *guarded) sample(ctx context.Context, req *model.LLMRequest, strict bool) (*model.LLMResponse, error) {
+	resp, err := m.provider.complete(ctx, req, strict)
+	for range TOOL_USE_RETRIES {
+		if !isToolUseFailure(err) {
+			break
+		}
+		resp, err = m.provider.complete(ctx, req, strict)
+	}
+	return resp, err
+}
+
+// Groq 400s when the model calls a tool absent from request.tools.
+func isToolUseFailure(err error) bool {
+	code, body := apiError(err)
+	return code == http.StatusBadRequest && strings.Contains(body, "tool_use_failed")
 }
 
 // Groq 400s a sampled answer that missed the format; JSON mode plus our own schema check is more forgiving.

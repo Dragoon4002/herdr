@@ -303,3 +303,21 @@ func TestStrictDowngradeExpires(t *testing.T) {
 		t.Fatalf("strict mode not retried after ttl: %+v", h.server.body(2)["response_format"])
 	}
 }
+
+const toolUseFailed = `{"error":{"code":"tool_use_failed","message":"tool call validation failed: attempted to call tool 'forecastOrd' which was not in request.tools"}}`
+
+func TestHallucinatedToolCallIsRetried(t *testing.T) {
+	h := newHarness(t, Connection{}, jsonReply(400, toolUseFailed), openAIText("ok"))
+	resp, err := generate(h.model(t), userText("hi"))
+	if err != nil || responseText(resp) != "ok" || h.server.calls() != 2 {
+		t.Fatalf("resp=%v err=%v calls=%d", resp, err, h.server.calls())
+	}
+}
+
+func TestHallucinatedToolCallGivesUpAfterTwoRetries(t *testing.T) {
+	h := newHarness(t, Connection{}, jsonReply(400, toolUseFailed))
+	_, err := generate(h.model(t), userText("hi"))
+	if !errors.Is(err, ErrUnavailable) || h.server.calls() != 1+TOOL_USE_RETRIES {
+		t.Fatalf("err=%v calls=%d", err, h.server.calls())
+	}
+}
