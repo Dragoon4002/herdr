@@ -198,7 +198,7 @@ Each app has its own directory and fixed dev port.
 
 - The web dev server proxies `/api/*` to the running stack. It uses `HERDR_BACKEND_URL`, default `http://localhost:8000`, so start the stack first or use `dev:mocks`.
 - Herdr Invest reads Hedera directly (JSON-RPC and mirror node) and needs MetaMask on chain 296 for transactions. Contract addresses come from `invest/src/config/deployments.json`.
-- The landing site links to Invest and the docs through `NEXT_PUBLIC_INVEST_URL` and `NEXT_PUBLIC_DOCS_URL`.
+- The landing site links to the docs through `NEXT_PUBLIC_DOCS_URL`; "Run the desk" and "Open Herdr Invest" open the guides there, since both apps are self-hosted per fund.
 
 ## Tests and checks
 

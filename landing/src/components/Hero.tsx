@@ -42,8 +42,8 @@ export default function Hero() {
           trade but never withdraw, and every decision is recorded on-chain.
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Button href={links.invest}>Open Herdr Invest</Button>
-          <Button href={links.github} variant="ghost" external>
+          <Button href={links.investGuide}>Open Herdr Invest</Button>
+          <Button href={links.runDesk} variant="ghost">
             Run the desk
           </Button>
         </div>

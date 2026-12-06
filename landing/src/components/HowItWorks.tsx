@@ -1,4 +1,4 @@
-import { ArrowRight, LockKeyhole, ScrollText, DoorOpen } from "lucide-react";
+import { LockKeyhole, ScrollText, DoorOpen } from "lucide-react";
 import { Reveal, SectionHead } from "./ui";
 
 const steps = [
@@ -29,7 +29,6 @@ export default function HowItWorks() {
                 <h3 className="mt-10 text-xl text-foreground">{s.title}</h3>
                 <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{s.desc}</p>
               </div>
-              {i < 2 && <ArrowRight className="absolute -right-3.5 top-1/2 z-10 hidden h-5 w-5 -translate-y-1/2 text-primary md:block" aria-hidden />}
             </Reveal>
           ))}
         </div>
