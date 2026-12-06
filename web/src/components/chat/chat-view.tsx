@@ -213,7 +213,7 @@ export function ChatView({
           )}
           <div ref={endRef} />
         </div>
-        <div className="sticky bottom-0 mt-2 bg-gradient-to-t from-background from-75% to-transparent pt-4 pb-2">
+        <div className="sticky bottom-0 z-20 mt-2 bg-gradient-to-t from-background from-75% to-transparent pt-4 pb-2">
           {!atBottom && (
             <button
               type="button"

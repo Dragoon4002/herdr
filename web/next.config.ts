@@ -10,7 +10,14 @@ const nextConfig: NextConfig = {
   output: IS_DEV ? undefined : "export",
   // gzip in the dev proxy buffers SSE, so live events and ticks never reach the page.
   compress: false,
-  ...(IS_DEV && !MOCKS_ENABLED && { rewrites: async () => [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }] }),
+  // Mirrors Caddy: ids not prerendered get the "_" shell, which reads the real id from the URL.
+  ...(IS_DEV && {
+    rewrites: async () => [
+      ...(MOCKS_ENABLED ? [] : [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }]),
+      { source: "/decisions/:id((?!_$)[^/]+)", destination: "/decisions/_" },
+      { source: "/markets/:asset((?!_$)[^/]+)", destination: "/markets/_" },
+    ],
+  }),
   images: { unoptimized: true },
   agentRules: false,
   experimental: { agentUpgrade: false },
