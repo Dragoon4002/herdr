@@ -57,24 +57,45 @@ type quoteResponse struct {
 
 func (q MarketQuoter) QuoteOut(ctx context.Context, a trade.Action) (*money.Amount, error) {
 	query := url.Values{"venue": {a.Venue}, "in": {a.AssetIn}, "out": {a.AssetOut}, "amount": {a.Amount}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, q.BaseURL+"/quote?"+query.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := q.HTTP.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("engine: quote: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("engine: quote status %d", resp.StatusCode)
-	}
 	var body quoteResponse
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, fmt.Errorf("engine: decode quote: %w", err)
+	if err := q.get(ctx, "/quote?"+query.Encode(), &body); err != nil {
+		return nil, err
 	}
 	amount, err := trade.Units(body.AmountOut, body.DecimalsOut)
 	return &amount, err
+}
+
+// Market Data owns the SODAX session calendar; a missing flag is an error so the gate fails closed.
+func (q MarketQuoter) StockMarketOpen(ctx context.Context) (bool, error) {
+	var body struct {
+		MarketOpen *bool `json:"market_open"`
+	}
+	if err := q.get(ctx, "/stocks", &body); err != nil {
+		return false, err
+	}
+	if body.MarketOpen == nil {
+		return false, errors.New("engine: market data sent no market_open flag")
+	}
+	return *body.MarketOpen, nil
+}
+
+func (q MarketQuoter) get(ctx context.Context, path string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, q.BaseURL+path, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := q.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("engine: market data %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("engine: market data %s status %d", path, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("engine: decode %s: %w", path, err)
+	}
+	return nil
 }
 
 var errNoPrice = errors.New("engine: no fresh price")

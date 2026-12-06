@@ -3,12 +3,15 @@
 import { ArrowLeft, ShieldCheck, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { VerdictCard } from "@/components/chat/verdict-card";
+import { CommitteeTimeline } from "@/components/committee/committee-timeline";
+import { DecisionOutcome } from "@/components/committee/live-committee";
 import { Panel } from "@/components/herd/panel";
 import { QueryState } from "@/components/herd/query-state";
 import { HashScanLink, VerdictPill } from "@/components/herd/signals";
 import { ActionFacts } from "@/components/trade/action-summary";
 import { RiskChecks } from "@/components/trade/risk-checks";
-import { useDecision, useHcsRecords } from "@/lib/api/queries";
+import { useDecision, useEventLog, useHcsRecords } from "@/lib/api/queries";
+import { runFor } from "@/lib/committee";
 import type { Decision, DebateTurn } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +88,16 @@ function Transcript({ decision }: { decision: Decision }) {
   );
 }
 
+function LiveRun({ decision }: { decision: Decision }) {
+  const events = useEventLog();
+  const run = runFor(events.data ?? [], decision.id);
+  return (
+    <Panel title="The committee is deliberating">
+      {run ? <CommitteeTimeline run={run} /> : <p className="text-sm text-muted-foreground">Waiting for the first analyst to report…</p>}
+    </Panel>
+  );
+}
+
 function Outcome({ decision }: { decision: Decision }) {
   const risk = decision.risk_result;
   return (
@@ -143,20 +156,24 @@ export function DecisionDetail({ id }: { id: string }) {
               <h1 className="text-3xl font-semibold">
                 Decision #{d.id}: {d.verdict.asset}
               </h1>
-              <VerdictPill verdict={d.verdict.verdict} />
+              <VerdictPill verdict={d.state === "running" ? "Running" : d.verdict.verdict} />
               <p className="w-full text-muted-foreground">
                 Started by {TRIGGER_TEXT[d.trigger.type] ?? d.trigger.type}
                 {d.trigger.detail && <>: “{d.trigger.detail}”</>}
               </p>
             </header>
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
-              <Transcript decision={d} />
-              <div className="space-y-6">
-                <VerdictCard verdict={d.verdict} debateLink={false} />
-                <Outcome decision={d} />
-                <Proof decision={d} />
+            {d.state === "running" ? (
+              <LiveRun decision={d} />
+            ) : (
+              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+                <Transcript decision={d} />
+                <div className="space-y-6">
+                  {d.action && !d.risk_result ? <DecisionOutcome decisionId={d.id} debateLink={false} /> : <VerdictCard verdict={d.verdict} debateLink={false} />}
+                  <Outcome decision={d} />
+                  <Proof decision={d} />
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </QueryState>

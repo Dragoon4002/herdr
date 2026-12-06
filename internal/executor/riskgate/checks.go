@@ -60,6 +60,14 @@ func checkSODAXKey(e *eval) string {
 	return ""
 }
 
+// Tokenized stocks only mint and burn while SODAX's session is open, in paper and live alike.
+func checkMarketHours(e *eval) string {
+	if e.Action.IsStockType() && !e.StockMarketOpen {
+		return fail("US stock market closed — tokenized stocks trade Mon 02:00 – Sat 02:00 Berlin")
+	}
+	return ""
+}
+
 func checkFreshness(e *eval) string {
 	for _, asset := range []string{e.Action.AssetIn, e.Action.AssetOut} {
 		if _, ok := e.price(asset); !ok {
@@ -176,9 +184,9 @@ func checkOracle(e *eval) string {
 	return ""
 }
 
-// User-authored rules are deterministic and carry their own filters; the p_up gate guards AI-originated buys.
+// Humans and user-authored rules decide for themselves; the p_up gate guards AI-originated buys only.
 func checkForecast(e *eval) string {
-	if !e.isBuy() || e.Limits.ForecastPUpMin.Sign() == 0 || e.Action.Forecast == trade.FORECAST_OFF || strings.HasPrefix(e.Action.Source, "rule:") {
+	if !e.isBuy() || e.Limits.ForecastPUpMin.Sign() == 0 || e.Action.Forecast == trade.FORECAST_OFF || !isAISource(e.Action.Source) {
 		return ""
 	}
 	if e.Action.PUp == "" {
@@ -189,6 +197,10 @@ func checkForecast(e *eval) string {
 		return fail("forecast p_up %s below minimum %s", e.Action.PUp, e.Limits.ForecastPUpMin.FloatString(2))
 	}
 	return ""
+}
+
+func isAISource(source string) bool {
+	return source == "committee" || strings.HasPrefix(source, "agent:")
 }
 
 func mustPrice(s string) *big.Rat {

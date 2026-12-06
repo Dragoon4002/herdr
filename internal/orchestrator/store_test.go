@@ -3,12 +3,15 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/snehendu098/herdr/internal/db"
 	"github.com/snehendu098/herdr/internal/db/dbtest"
+	"github.com/snehendu098/herdr/internal/events"
+
 	"github.com/snehendu098/herdr/internal/orchestrator/svc"
 )
 
@@ -26,7 +29,33 @@ func setupDB(t *testing.T) (*Store, *pgxpool.Pool) {
 	return NewStore(pool), pool
 }
 
+func TestReservedDecisionIsRunningUntilFinished(t *testing.T) {
+	s, pool := setupDB(t)
+	ctx := t.Context()
+	id, err := s.SaveDecision(ctx, Decision{Trigger: json.RawMessage(`{}`), Source: "user", Asset: "HBAR", InputsHash: "h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Decision(ctx, id); err != nil || d.Verdict != nil {
+		t.Fatalf("reserved %+v %v", d, err)
+	}
+	finished := Decision{ID: id, Verdict: "Hold", Reports: map[string]any{"trader": "wait"}, Debate: []map[string]any{{"side": "bull"}}}
+	if got, err := s.SaveDecision(ctx, finished); err != nil || got != id {
+		t.Fatalf("finish %d %v", got, err)
+	}
+	d, err := s.Decision(ctx, id)
+	if err != nil || *d.Verdict != "Hold" || d.Source != "user" || !strings.Contains(string(d.Reports), "wait") {
+		t.Fatalf("finished %+v %v", d, err)
+	}
+	s.Notify(ctx, events.CommitteeProgress, map[string]any{"decision_id": id})
+	var depth int
+	if err := pool.QueryRow(ctx, `SELECT depth FROM shared.events WHERE type = $1`, events.CommitteeProgress).Scan(&depth); err != nil || depth < 1 {
+		t.Fatalf("progress depth %d %v", depth, err)
+	}
+}
+
 func TestDecisionRoundTrip(t *testing.T) {
+
 	s, _ := setupDB(t)
 	ctx := t.Context()
 	id, err := s.SaveDecision(ctx, Decision{

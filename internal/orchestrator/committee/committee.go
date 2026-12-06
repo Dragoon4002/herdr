@@ -41,6 +41,7 @@ type Input struct {
 	Memory    string
 	Portfolio string
 	Profile   string
+	Progress  Progress
 }
 
 type Turn struct {
@@ -84,11 +85,8 @@ type transcript struct {
 }
 
 func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
-	if rounds <= 0 {
-		rounds = DEFAULT_DEBATE_ROUNDS
-	}
-	rounds = min(rounds, MAX_DEBATE_ROUNDS)
-	root, err := build(m, rounds, in.Kind)
+	steps := newTracker(in.Progress)
+	root, err := build(m, clampRounds(rounds), in.Kind, steps.started)
 	if err != nil {
 		return Result{}, fmt.Errorf("committee: build: %w", err)
 	}
@@ -97,7 +95,7 @@ func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	tr, err := execute(ctx, root, sessions, created.Session.ID(), in.Asset)
+	tr, err := execute(ctx, root, sessions, created.Session.ID(), in.Asset, steps)
 	if err != nil {
 		return Result{}, fmt.Errorf("committee: %w", err)
 	}
@@ -108,7 +106,14 @@ func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 	return collect(got.Session.State(), in.Kind, tr)
 }
 
-func execute(ctx context.Context, root agent.Agent, sessions session.Service, sessionID, asset string) (transcript, error) {
+func clampRounds(rounds int) int {
+	if rounds <= 0 {
+		return DEFAULT_DEBATE_ROUNDS
+	}
+	return min(rounds, MAX_DEBATE_ROUNDS)
+}
+
+func execute(ctx context.Context, root agent.Agent, sessions session.Service, sessionID, asset string, steps *tracker) (transcript, error) {
 	r, err := runner.New(runner.Config{AppName: APP_NAME, Agent: root, SessionService: sessions})
 	if err != nil {
 		return transcript{}, err
@@ -120,6 +125,7 @@ func execute(ctx context.Context, root agent.Agent, sessions session.Service, se
 			return transcript{}, err
 		}
 		tr.debate = appendTurn(tr.debate, ev)
+		steps.finished(ev)
 		if u := ev.UsageMetadata; u != nil {
 			tr.tokens += int64(u.PromptTokenCount + u.CandidatesTokenCount)
 		}

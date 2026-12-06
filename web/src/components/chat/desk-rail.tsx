@@ -4,8 +4,28 @@ import Link from "next/link";
 import { Ticker } from "@/components/motion/ticker";
 import { Panel } from "@/components/herd/panel";
 import { EventList } from "@/components/shell/event-feed";
-import { useApprovals, usePortfolio } from "@/lib/api/queries";
+import { useState } from "react";
+import { LiveCommittee } from "@/components/committee/live-committee";
+import { useApprovals, usePortfolio, useTokens } from "@/lib/api/queries";
 import { formatUsd } from "@/lib/format";
+
+function DeskCommittee() {
+  const tokens = useTokens();
+  const [asset, setAsset] = useState("HBAR");
+  const options = (tokens.data ?? []).filter((t) => t.kind === "native" || t.kind === "crypto" || t.kind === "stock");
+  const kind = options.find((t) => t.symbol === asset)?.kind === "stock" ? "stock" : "crypto";
+  const picker = (
+    <label className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+      Asset
+      <select value={asset} onChange={(e) => setAsset(e.target.value)} className="h-8 rounded-md border bg-raised px-2 text-foreground">
+        {(options.some((t) => t.symbol === asset) ? options : [{ symbol: asset }, ...options]).map((t) => (
+          <option key={t.symbol}>{t.symbol}</option>
+        ))}
+      </select>
+    </label>
+  );
+  return <LiveCommittee asset={asset} kind={kind} picker={picker} />;
+}
 
 export function DeskRail() {
   const portfolio = usePortfolio();
@@ -35,6 +55,7 @@ export function DeskRail() {
           <p className="mt-0.5 text-sm text-muted-foreground">Above your approval threshold. They expire if you do nothing.</p>
         </Link>
       )}
+      <DeskCommittee />
       <Panel title="Latest activity" bodyClassName="p-2">
         <EventList limit={5} />
       </Panel>

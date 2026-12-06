@@ -55,6 +55,8 @@ type Engine struct {
 	Now    func() time.Time
 	// Read per proposal so a key saved in settings applies without restart; nil means always set.
 	SODAXKey func(context.Context) (string, error)
+	// Nil or failing means unknown, and unknown counts as closed.
+	StockMarketOpen func(context.Context) (bool, error)
 	// Proposals are serialised so two concurrent trades cannot both pass the daily cap or balance check.
 	mu sync.Mutex
 }

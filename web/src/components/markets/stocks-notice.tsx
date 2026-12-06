@@ -14,6 +14,8 @@ import {
 import { useStored } from "@/hooks/use-stored";
 import { PREF } from "@/lib/prefs";
 
+export const MARKET_CLOSED_TEXT = "US stock market closed — tokenized stocks trade Mon 02:00 – Sat 02:00 Berlin";
+
 export function useStocksNotice() {
   const [ackAt, setAckAt] = useStored<string | null>(PREF.stocksNoticeAck, null);
   const [pending, setPending] = useState<(() => void) | null>(null);

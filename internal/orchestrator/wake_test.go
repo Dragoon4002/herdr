@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
+
 	"time"
 
 	"github.com/snehendu098/herdr/internal/events"
@@ -12,13 +14,29 @@ import (
 )
 
 type fakeRunner struct {
+	mu      sync.Mutex
 	verdict string
 	tokens  int64
 	reqs    []Request
 }
 
+func (r *fakeRunner) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.reqs)
+}
+
+func (r *fakeRunner) last() Request {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.reqs[len(r.reqs)-1]
+}
+
 func (r *fakeRunner) Run(_ context.Context, req Request) (Outcome, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.reqs = append(r.reqs, req)
+
 	out := Outcome{Asset: req.Asset, Committee: &committee.Result{Tokens: r.tokens}}
 	out.Verdict.Verdict = r.verdict
 	return out, nil

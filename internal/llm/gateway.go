@@ -159,11 +159,20 @@ func (m *guarded) complete(ctx context.Context, req *model.LLMRequest) (*model.L
 	key := fmt.Sprintf("%d/%s", m.binding.Conn.ID, m.binding.Model)
 	strict := responseSchema(req) != nil && !m.gw.knownNonStrict(key)
 	resp, err := m.provider.complete(ctx, req, strict)
-	if strict && isSchemaRejection(err) {
+	switch {
+	case strict && (isSchemaRejection(err) || isGenerationFailure(err)):
 		m.gw.nonStrict.Store(key, m.gw.now())
+		return m.provider.complete(ctx, req, false)
+	case isGenerationFailure(err):
 		return m.provider.complete(ctx, req, false)
 	}
 	return resp, err
+}
+
+// Groq 400s a sampled answer that missed the format; JSON mode plus our own schema check is more forgiving.
+func isGenerationFailure(err error) bool {
+	code, body := apiError(err)
+	return code == http.StatusBadRequest && (strings.Contains(body, "json_validate_failed") || strings.Contains(body, "failed_generation"))
 }
 
 func (g *Gateway) knownNonStrict(key string) bool {
@@ -196,8 +205,24 @@ func (m *guarded) unavailable(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return err
 	}
+	if detail := providerMessage(err); detail != "" {
+		err = fmt.Errorf("%w: %s", err, detail)
+	}
 	m.gw.notify(ctx, events.LLMUnavailable, m.payload(map[string]any{"error": err.Error()}))
 	return fmt.Errorf("%w: %v", ErrUnavailable, err)
+}
+
+// The SDK's error string drops the body, which is the only place the provider says what went wrong.
+func providerMessage(err error) string {
+	_, dump := apiError(err)
+	_, body, _ := strings.Cut(dump, "\r\n\r\n")
+	var parsed struct {
+		Error struct{ Code, Message string } `json:"error"`
+	}
+	if json.Unmarshal([]byte(body), &parsed) != nil || parsed.Error.Message == "" {
+		return ""
+	}
+	return strings.TrimPrefix(parsed.Error.Code+": "+parsed.Error.Message, ": ")
 }
 
 func (m *guarded) payload(extra map[string]any) map[string]any {

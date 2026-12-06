@@ -130,25 +130,21 @@ func (s *SaucerSwap) allPools(ctx context.Context) ([]ssPool, error) {
 	})
 }
 
-// Symbols repeat (old and new WHBAR are both "HBAR"); the one with V2 pools is canonical.
+// Symbols repeat and anyone can mint one ("BTC" is ByteCoin, old WHBAR is also "HBAR"); only V2-pooled tokens count.
 func (s *SaucerSwap) token(ctx context.Context, symbol string) (ssToken, error) {
 	tokens, err := s.allTokens(ctx)
 	if err != nil {
 		return ssToken{}, err
 	}
-	var match *ssToken
-	for i := range tokens {
-		if tokens[i].Symbol == symbol && (match == nil || tokens[i].InV2Pools) {
-			match = &tokens[i]
+	for _, tok := range tokens {
+		if tok.Symbol == symbol && tok.InV2Pools {
+			return tok, nil
 		}
 	}
-	if match == nil {
-		return ssToken{}, fmt.Errorf("%w: saucerswap has no token %s", errUnsupportedPair, symbol)
-	}
-	return *match, nil
+	return ssToken{}, fmt.Errorf("%w: saucerswap has no token %s", errUnsupportedPair, symbol)
 }
 
-// Assets SaucerSwap does not list (BTC) are skipped; upstream failures are returned.
+// Assets SaucerSwap does not pool (BTC) are skipped; upstream failures are returned.
 func (s *SaucerSwap) Ticks(ctx context.Context, assets []string) ([]redisx.Tick, error) {
 	now := time.Now().UTC()
 	var ticks []redisx.Tick

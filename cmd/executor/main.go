@@ -89,6 +89,7 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 
 func build(ctx context.Context, cfg envConfig, deps service.Deps) (api.Core, error) {
 	client := &http.Client{Timeout: HTTP_TIMEOUT}
+	quoter := engine.MarketQuoter{BaseURL: cfg.marketURL, HTTP: client}
 	mirror := hedera.Mirror{BaseURL: cfg.mirrorURL, HTTP: client}
 	w := wallet.New(deps.DB, mirror)
 	sodaxBase := &sodax.Client{BaseURL: cfg.sodaxURL, HTTP: client}
@@ -96,7 +97,7 @@ func build(ctx context.Context, cfg envConfig, deps service.Deps) (api.Core, err
 	live := &engine.Live{Wallet: w, Mirror: mirror, SodaxBase: sodaxBase, DB: deps.DB,
 		Background: ctx, SettleTimeout: cfg.settleTimeout, RPCURL: valueOf(deps.Settings.HederaRPC), SODAXKey: sodaxKey}
 	eng := &engine.Engine{DB: deps.DB, Prices: engine.RedisPrices{Client: deps.Redis, Now: time.Now},
-		Quotes: engine.MarketQuoter{BaseURL: cfg.marketURL, HTTP: client}, Live: live,
+		Quotes: quoter, StockMarketOpen: quoter.StockMarketOpen, Live: live,
 		Audit: &audit.Log{DB: deps.DB, Publisher: live.AuditPublisher},
 		Cfg:   engine.Config{PriceVenues: cfg.priceVenues, OracleVenues: cfg.oracleVenues}, Now: time.Now, SODAXKey: sodaxKey}
 	return api.Core{Engine: eng, Wallet: w, Live: live, Settings: deps.Settings, SodaxBase: sodaxBase}, nil

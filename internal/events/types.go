@@ -20,6 +20,7 @@ const (
 	LLMUnavailable        = "llm.unavailable"
 	LLMBudgetExhausted    = "llm.budget_exhausted"
 	AgentCall             = "agent.call"
+	CommitteeProgress     = "committee.progress"
 )
 
 const (

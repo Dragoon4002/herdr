@@ -167,16 +167,21 @@ export function useLimits() {
 export function useDecisions(asset?: string) {
   return useQuery({
     queryKey: [...keys.decisions, asset],
-    queryFn: ({ signal }) => api<{ decisions: DecisionSummary[] }>("orchestrator", `/decisions${qs({ asset, limit: 50 })}`, { signal }).then((r) => r.decisions),
+    queryFn: ({ signal }) =>
+      api<{ decisions: DecisionSummary[] }>("orchestrator", `/decisions${qs({ asset, limit: 50 })}`, { signal }).then((r) =>
+        r.decisions.map((d) => ({ ...d, verdict: d.verdict ?? "Running" })),
+      ),
     refetchInterval: POLL_SLOW,
   });
 }
 
+// A running decision is polled so the page settles even if the stream drops the run's last event.
 export function useDecision(id: string) {
   return useQuery({
     queryKey: [...keys.decisions, "detail", id],
     enabled: !!id && id !== "_",
     queryFn: ({ signal }) => api<DecisionWire>("orchestrator", `/decisions/${id}`, { signal }).then(toDecision),
+    refetchInterval: (q) => (q.state.data?.state === "running" ? POLL_FAST : false),
   });
 }
 
@@ -190,7 +195,7 @@ export function useHcsRecords(decisionId: number) {
 export function useEventLog() {
   return useQuery({
     queryKey: keys.events,
-    queryFn: ({ signal }) => api<{ events: HerdrEvent[] }>("strategy", "/events?limit=50", { signal }).then((r) => r.events),
+    queryFn: ({ signal }) => api<{ events: HerdrEvent[] }>("strategy", "/events?latest=1&limit=200", { signal }).then((r) => r.events),
   });
 }
 
@@ -325,6 +330,13 @@ export function useLogout() {
     onSuccess: () => qc.clear(),
   });
 }
+
+export const useRunCommittee = () =>
+  useInvalidating(
+    ({ asset, kind }: { asset: string; kind: "crypto" | "stock" }) =>
+      api<{ accepted: boolean }>("orchestrator", "/trigger", { body: { asset, kind, skip_filter: true, act: false } }),
+    [keys.events, keys.decisions],
+  );
 
 export const useExecuteDecision = () =>
   useInvalidating((id: number) => api<ExecuteResult>("orchestrator", `/decisions/${id}/execute`, { body: {} }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);

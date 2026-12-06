@@ -192,6 +192,24 @@ func TestPriceVenueRules(t *testing.T) {
 	}
 }
 
+func TestStockPriceCarriesMarketHours(t *testing.T) {
+	pool, rdb := setupDB(t), redistest.Start(t)
+	tick := redisx.Tick{Asset: "NVDA", Venue: VenueSodax, Px: "180", TS: time.Now().UTC(), Src: SRC_REST}
+	if err := redisx.PublishTick(context.Background(), rdb, tick); err != nil {
+		t.Fatal(err)
+	}
+	mux := newMux(&API{DB: pool, Redis: rdb})
+	var stock priceResponse
+	if code := getBody(t, mux, "/price?asset=NVDA", &stock); code != http.StatusOK || stock.MarketOpen == nil || *stock.MarketOpen != stockMarketOpen(time.Now()) {
+		t.Fatalf("stock %d %+v", code, stock)
+	}
+	seedCandles(t, pool, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), 1)
+	var crypto priceResponse
+	if getBody(t, mux, "/price?asset=HBAR", &crypto); crypto.MarketOpen != nil {
+		t.Fatalf("crypto has market hours: %+v", crypto)
+	}
+}
+
 func TestPriceUnknownAsset(t *testing.T) {
 	pool, rdb := setupDB(t), redistest.Start(t)
 	var body errorBody

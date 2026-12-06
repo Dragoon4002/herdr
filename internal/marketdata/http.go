@@ -22,7 +22,7 @@ import (
 
 const DEFAULT_HISTORY_SPAN = 30 * 24 * time.Hour
 
-var priceVenues = []string{VenueBinance, VenueHyperliquid, VenueSaucerSwap}
+var priceVenues = []string{VenueBinance, VenueHyperliquid, VenueSaucerSwap, VenueSodax}
 
 var (
 	errUnsupportedPair = errors.New("pair unsupported")
@@ -80,10 +80,21 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 }
 
 type priceResponse struct {
-	Asset string `json:"asset"`
-	Venue string `json:"venue"`
-	Px    string `json:"px"`
+	Asset      string `json:"asset"`
+	Venue      string `json:"venue"`
+	Px         string `json:"px"`
+	MarketOpen *bool  `json:"market_open,omitempty"`
 	freshness
+}
+
+// Only stocks are priced on SODAX, so the venue tells us when the session calendar applies.
+func newPriceResponse(asset, venue, px string, fresh freshness) priceResponse {
+	res := priceResponse{Asset: asset, Venue: venue, Px: px, freshness: fresh}
+	if venue == VenueSodax {
+		open := stockMarketOpen(time.Now())
+		res.MarketOpen = &open
+	}
+	return res
 }
 
 func (a *API) price(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +113,7 @@ func (a *API) price(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, v := range venues {
 		if tick, err := redisx.LatestPrice(r.Context(), a.Redis, v, asset); err == nil {
-			writeJSON(w, http.StatusOK, priceResponse{asset, v, tick.Px, freshness{v, tick.TS.UTC(), false}})
+			writeJSON(w, http.StatusOK, newPriceResponse(asset, v, tick.Px, freshness{v, tick.TS.UTC(), false}))
 			return
 		}
 	}
@@ -120,7 +131,7 @@ func (a *API) stalePrice(w http.ResponseWriter, r *http.Request, asset, venue st
 		writeError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, priceResponse{asset, venue, candle.C, freshness{venue, candle.TS, true}})
+	writeJSON(w, http.StatusOK, newPriceResponse(asset, venue, candle.C, freshness{venue, candle.TS, true}))
 }
 
 type historyResponse struct {

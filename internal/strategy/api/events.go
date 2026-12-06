@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -37,24 +39,32 @@ func eventLimit(raw string) int {
 }
 
 func (h *handler) listEvents(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+	list, err := h.queryEvents(r.Context(), r.URL.Query())
+	if err != nil {
+		writeInternal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": list})
+}
+
+// latest=1 is the dashboard's tail (newest first); without it the list is an ascending cursor from since_id.
+func (h *handler) queryEvents(ctx context.Context, q url.Values) ([]eventView, error) {
 	sinceID, _ := strconv.ParseInt(q.Get("since_id"), 10, 64)
-	rows, err := h.DB.Query(r.Context(), `SELECT id, ts, source, type, severity, payload, cause_id, depth
-		FROM shared.events WHERE id > $1 AND ($2 = '' OR type = $2) ORDER BY id LIMIT $3`,
+	order := "ASC"
+	if q.Get("latest") == "1" {
+		order = "DESC"
+	}
+	rows, err := h.DB.Query(ctx, `SELECT id, ts, source, type, severity, payload, cause_id, depth
+		FROM shared.events WHERE id > $1 AND ($2 = '' OR type = $2) ORDER BY id `+order+` LIMIT $3`,
 		sinceID, q.Get("type"), eventLimit(q.Get("limit")))
 	if err != nil {
-		writeInternal(w, err)
-		return
+		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[eventView])
-	if err != nil {
-		writeInternal(w, err)
-		return
-	}
 	for i := range list {
 		list[i].TS = list[i].TS.UTC()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"events": append([]eventView{}, list...)})
+	return append([]eventView{}, list...), err
 }
 
 func (h *handler) upsertSchedule(w http.ResponseWriter, r *http.Request) {

@@ -3,7 +3,9 @@
 import { ArrowLeft, Clock, Newspaper } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { LiveCommittee } from "@/components/committee/live-committee";
 import { Panel } from "@/components/herd/panel";
+import { SMALL_TRADE_HINT } from "@/components/trade/risk-checks";
 import { EmptyBlock, ErrorBlock, QueryState } from "@/components/herd/query-state";
 import { AssetMark, SafeLink, VerdictPill } from "@/components/herd/signals";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +16,7 @@ import type { Forecast } from "@/lib/api/types";
 import { formatPct, formatPrice, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { LivePrice } from "./live-price";
+import { MARKET_CLOSED_TEXT } from "./stocks-notice";
 
 const PriceChart = dynamic(() => import("./price-chart"), { ssr: false, loading: () => <Skeleton className="h-[380px] w-full bg-raised" /> });
 
@@ -111,9 +114,10 @@ function MarketHours({ ticker }: { ticker: string }) {
           <div className="space-y-2 text-sm">
             <p className={cn("flex items-center gap-2", p.market_open ? "text-bull" : "text-brass")}>
               <Clock aria-hidden className="size-4" />
-              {p.market_open ? "US market open" : "US market closed: expect a gap at the open"}
+              {p.market_open ? "US stock market open: tokenized stocks are trading" : MARKET_CLOSED_TEXT}
             </p>
-            <p className="text-muted-foreground">Tokenized {ticker} trades on Hedera around the clock; its oracle price follows the US session.</p>
+            <p className="text-muted-foreground">The risk gate blocks {ticker} trades while the market is closed, in paper and live.</p>
+            <p className="text-muted-foreground">{SMALL_TRADE_HINT}</p>
           </div>
         )}
       </QueryState>
@@ -199,7 +203,7 @@ export function AssetView({ asset }: { asset: string }) {
           </p>
         </div>
       </header>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel title="Hourly candles with Kronos 24h forecast" bodyClassName="p-2 sm:p-3">
           {history.isError ? (
             <ErrorBlock label="price history" error={history.error} onRetry={() => history.refetch()} />
@@ -209,9 +213,12 @@ export function AssetView({ asset }: { asset: string }) {
             <Skeleton className="h-[380px] w-full bg-raised" />
           )}
         </Panel>
-        <Panel title="Forecast">
-          <ForecastPanel forecast={forecast.data} error={forecast.error} isPending={forecast.isPending && !forecast.isError} />
-        </Panel>
+        <div className="space-y-6">
+          <Panel title="Forecast">
+            <ForecastPanel forecast={forecast.data} error={forecast.error} isPending={forecast.isPending && !forecast.isError} />
+          </Panel>
+          <LiveCommittee asset={asset} kind={isStock ? "stock" : "crypto"} />
+        </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
         {isStock ? <MarketHours ticker={asset} /> : <Derivatives asset={asset} />}

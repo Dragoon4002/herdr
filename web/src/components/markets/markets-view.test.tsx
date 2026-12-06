@@ -11,7 +11,7 @@ describe("MarketsView", () => {
 
     await user.click(screen.getByRole("tab", { name: "Stocks" }));
     expect(await screen.findByRole("link", { name: /NVDA/ })).toHaveAttribute("href", "/markets/NVDA");
-    expect(await screen.findByText(/US markets are closed/)).toBeInTheDocument();
+    expect(await screen.findByText(/US stock market closed — tokenized stocks trade Mon 02:00 – Sat 02:00 Berlin/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Stables" }));
     expect(await screen.findByRole("link", { name: /USDC/ })).toBeInTheDocument();

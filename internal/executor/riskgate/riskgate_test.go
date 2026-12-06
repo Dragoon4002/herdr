@@ -4,6 +4,7 @@ import (
 	"math/big"
 	"math/rand/v2"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,6 +137,32 @@ func TestRuleStrategiesSkipForecastButAgentsDoNot(t *testing.T) {
 	in.Action.Source = "agent:mcp"
 	if r := Evaluate(in); r.Passed || r.FailedCheck != ForecastFilter {
 		t.Fatalf("agent buy without p_up passed: %+v", r)
+	}
+}
+
+func TestUserBuysSkipForecastButCommitteeDoesNot(t *testing.T) {
+	in := baseInput()
+	in.Action.PUp, in.Action.Source = "0.10", "user"
+	if r := Evaluate(in); !r.Passed {
+		t.Fatalf("user buy: %s %s", r.FailedCheck, r.Reason)
+	}
+	in.Action.Source = "committee"
+	if r := Evaluate(in); r.Passed || r.FailedCheck != ForecastFilter {
+		t.Fatalf("committee buy below p_up passed: %+v", r)
+	}
+}
+
+func TestStockTradesNeedAnOpenMarket(t *testing.T) {
+	in := baseInput()
+	in.Action = trade.Action{Type: trade.StockSwap, Venue: trade.VenueSodax, AssetIn: "USDC", AssetOut: "NVDA",
+		Amount: "10000000", Decimals: 6, Stop: "170", Source: "user"}
+	r := Evaluate(in)
+	if r.Passed || r.FailedCheck != MarketClosed || !strings.Contains(r.Reason, "Mon 02:00") {
+		t.Fatalf("closed market: %+v", r)
+	}
+	in.StockMarketOpen = true
+	if r := Evaluate(in); !r.Passed {
+		t.Fatalf("open market: %s %s", r.FailedCheck, r.Reason)
 	}
 }
 

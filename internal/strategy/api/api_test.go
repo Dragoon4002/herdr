@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/snehendu098/herdr/internal/db"
 	"github.com/snehendu098/herdr/internal/db/dbtest"
@@ -42,6 +43,7 @@ type testServer struct {
 	t   *testing.T
 	srv *httptest.Server
 	ctx context.Context
+	db  *pgxpool.Pool
 }
 
 func newServer(t *testing.T) *testServer { return newServerWith(t, history{}) }
@@ -67,7 +69,7 @@ func newServerWith(t *testing.T, hist backtest.HistoryFetcher) *testServer {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &testServer{t: t, srv: srv, ctx: ctx}
+	return &testServer{t: t, srv: srv, ctx: ctx, db: pool}
 }
 
 func (s *testServer) call(method, path, body string, out any) int {
@@ -240,6 +242,26 @@ func TestMonitorCRUD(t *testing.T) {
 	}
 	if code := s.call("GET", "/monitors/"+itoa(m.ID), "", nil); code != 404 {
 		t.Fatalf("get after delete %d", code)
+	}
+}
+
+func TestLatestEventsAreTheNewestFirst(t *testing.T) {
+	s := newServer(t)
+	err := pgx.BeginFunc(context.Background(), s.db, func(tx pgx.Tx) error {
+		for _, typ := range []string{events.DataStale, events.DataDivergence} {
+			if _, err := events.Publish(context.Background(), tx, events.Draft{Source: "marketdata", Type: typ}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct{ Events []struct{ Type string } }
+	s.call("GET", "/events?latest=1&limit=2", "", &got)
+	if len(got.Events) != 2 || got.Events[0].Type != events.DataDivergence || got.Events[1].Type != events.DataStale {
+		t.Fatalf("latest %+v", got)
 	}
 }
 
