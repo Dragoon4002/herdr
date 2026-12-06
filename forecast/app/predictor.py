@@ -7,13 +7,15 @@ import numpy as np
 import pandas as pd
 
 from app.config import Settings
-from app.models import Candle, ForecastRequest
+from app.models import KRONOS_MAX_CONTEXT, Candle, ForecastRequest
 from app.summary import summarize_paths
 
 SIGNIFICANT_DIGITS = 8
 
 
 class PathSampler(Protocol):
+    device: str
+
     def sample(
         self, candles: list[Candle], horizon: int, paths: int, temperature: float, top_p: float
     ) -> tuple[np.ndarray, np.ndarray]: ...
@@ -35,6 +37,18 @@ def format_price(value: float) -> str:
     )
 
 
+def resolve_device(requested: str) -> str:
+    if requested != "auto":
+        return requested
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 class KronosSampler:
     def __init__(self, settings: Settings):
         import torch
@@ -43,10 +57,12 @@ class KronosSampler:
 
         self._torch = torch
         self._seed = settings.seed
+        self.device = resolve_device(settings.device)
         tokenizer = KronosTokenizer.from_pretrained(settings.tokenizer_id).eval()
         model = Kronos.from_pretrained(settings.model_id).eval()
+        # Callers trim context per request; the predictor only needs the model's hard limit.
         self._predictor = KronosPredictor(
-            model, tokenizer, device=settings.device, max_context=settings.max_context
+            model, tokenizer, device=self.device, max_context=KRONOS_MAX_CONTEXT
         )
 
     def sample(
@@ -82,11 +98,16 @@ class ForecastService:
         # One inference at a time keeps CPU/GPU memory bounded; cache hits queue behind it.
         self._lock = threading.Lock()
 
+    @property
+    def device(self) -> str:
+        return self._sampler.device
+
     def forecast(self, req: ForecastRequest) -> dict[str, Any]:
         key = (
             req.asset,
             req.tf,
             req.candles[-1].ts,
+            len(req.candles),
             req.horizon,
             req.paths,
             req.temperature,
