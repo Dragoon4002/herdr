@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowRight, ChevronDown, Scale } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { hashscan } from "@/config/chain";
@@ -31,6 +32,8 @@ function TradeLine({ trade }: { trade: TradeMsg }) {
     </div>
   );
 }
+
+const COLLAPSED_COUNT = 3;
 
 function DecisionCard({ d, trade }: { d: DecisionMsg; trade?: TradeMsg }) {
   return (
@@ -92,6 +95,9 @@ function FeedSkeleton() {
 export function DecisionFeed({ topic }: { topic: string }) {
   const { data: items, isPending, error, refetch } = useDecisionFeed(topic);
   const reduce = useReducedMotion();
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? items : items?.slice(0, COLLAPSED_COUNT);
+  const hidden = (items?.length ?? 0) - COLLAPSED_COUNT;
   const live = (
     <span className="flex items-center gap-2 text-sm text-muted-foreground">
       <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-bull/60 motion-reduce:hidden" /><span className="relative size-2 rounded-full bg-bull" /></span>
@@ -111,7 +117,7 @@ export function DecisionFeed({ topic }: { topic: string }) {
       ) : (
         <ol className="relative ml-1 border-l pl-6" aria-live="polite" aria-relevant="additions">
           <AnimatePresence initial={false}>
-            {items.map((item) => (
+            {shown!.map((item) => (
               <motion.li
                 key={item.seq}
                 className="relative pb-7 last:pb-0"
@@ -124,6 +130,12 @@ export function DecisionFeed({ topic }: { topic: string }) {
             ))}
           </AnimatePresence>
         </ol>
+      )}
+      {hidden > 0 && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)} className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-full border py-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
+          {expanded ? "Show less" : `Show ${hidden} more`}
+          <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", expanded && "rotate-180")} />
+        </button>
       )}
     </Panel>
   );
