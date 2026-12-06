@@ -41,8 +41,8 @@ var chainlinkFeeds = map[string]string{
 var errNoFeed = errors.New("chainlink: no feed for asset")
 
 type Chainlink struct {
-	RPCURL string
-	HTTP   *http.Client
+	RPC  Setting
+	HTTP *http.Client
 }
 
 func (c Chainlink) Price(ctx context.Context, asset string) (float64, time.Time, error) {
@@ -50,7 +50,7 @@ func (c Chainlink) Price(ctx context.Context, asset string) (float64, time.Time,
 	if !ok {
 		return 0, time.Time{}, errNoFeed
 	}
-	result, err := ethCall(ctx, c.HTTP, c.RPCURL, feed, LATEST_ROUND_DATA)
+	result, err := ethCall(ctx, c.HTTP, c.RPC, feed, LATEST_ROUND_DATA)
 	if err != nil {
 		return 0, time.Time{}, err
 	}

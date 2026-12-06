@@ -22,7 +22,7 @@ func fakeChainlink(t *testing.T) Chainlink {
 		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":"` + hbarRoundData + `"}`))
 	}))
 	t.Cleanup(srv.Close)
-	return Chainlink{RPCURL: srv.URL, HTTP: srv.Client()}
+	return Chainlink{RPC: staticSetting(srv.URL), HTTP: srv.Client()}
 }
 
 func TestChainlinkPrice(t *testing.T) {

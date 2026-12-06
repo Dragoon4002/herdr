@@ -37,7 +37,7 @@ func fakeQuoter(t *testing.T, amountOut int64) (*Quoter, *[]string) {
 		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":"` + result + `"}`))
 	}))
 	t.Cleanup(srv.Close)
-	return &Quoter{RPCURL: srv.URL, Address: QUOTER_V2_ADDRESS, HTTP: srv.Client()}, &calls
+	return &Quoter{RPC: staticSetting(srv.URL), Address: QUOTER_V2_ADDRESS, HTTP: srv.Client()}, &calls
 }
 
 func TestSaucerSwapTicks(t *testing.T) {
@@ -146,5 +146,30 @@ func TestSaucerSwapCacheDoesNotBlockWaitersPastTheirDeadline(t *testing.T) {
 	}
 	if hits.Load() != 1 {
 		t.Fatalf("upstream hits %d want 1 shared load", hits.Load())
+	}
+}
+
+func staticSetting(value string) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) { return value, nil }
+}
+
+func TestQuoterReadsRPCPerCallAndNeverLeaksIt(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"contract is blacklisted"}`))
+	}))
+	t.Cleanup(srv.Close)
+	rpc := srv.URL + "/v1/secret-key-1"
+	quoter := &Quoter{RPC: func(context.Context) (string, error) { return rpc, nil }, Address: QUOTER_V2_ADDRESS, HTTP: srv.Client()}
+	_, err := quoter.QuoteExactInputSingle(context.Background(), "0x1", "0x2", big.NewInt(1), 1500)
+	if err == nil || strings.Contains(err.Error(), "secret-key") || !strings.Contains(err.Error(), "blacklisted") {
+		t.Fatalf("err %v", err)
+	}
+	rpc = srv.URL + "/v1/secret-key-2"
+	_, _ = quoter.QuoteExactInputSingle(context.Background(), "0x1", "0x2", big.NewInt(1), 1500)
+	if len(paths) != 2 || paths[1] != "/v1/secret-key-2" {
+		t.Fatalf("rpc not re-read per call: %v", paths)
 	}
 }

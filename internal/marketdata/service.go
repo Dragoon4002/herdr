@@ -7,9 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/snehendu098/herdr/internal/config"
 	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/service"
+	"github.com/snehendu098/herdr/internal/settings"
 	"github.com/snehendu098/herdr/internal/sodax"
 )
 
@@ -21,16 +24,15 @@ const (
 	SODAX_RETRY_DELAY   = 500 * time.Millisecond
 	DEFAULT_SODAX_LIMIT = 5
 	DEFAULT_NEWS_AGENT  = "herdr-marketdata/1.0"
-	DEFAULT_HASHIO_URL  = "https://mainnet.hashio.io/api"
 	HUB_RESTART_DELAY   = 5 * time.Second
 )
 
-type settings struct {
+type serviceConfig struct {
 	assets      []string
 	binance     Binance
 	hyperliquid Hyperliquid
 	saucerSwap  *SaucerSwap
-	sodax       *sodax.Client
+	sodax       SodaxSource
 	sodaxLimit  int
 	newsFeeds   []string
 	newsAgent   string
@@ -38,19 +40,21 @@ type settings struct {
 	divergence  float64
 }
 
-func loadSettings(env *config.Env) settings {
+// The Hedera RPC and SODAX key are user settings: read per use so onboarding changes apply live.
+func loadConfig(env *config.Env, pool *pgxpool.Pool) serviceConfig {
 	client := &http.Client{Timeout: HTTP_TIMEOUT}
-	rpcURL := env.String("HASHIO_RPC_URL", DEFAULT_HASHIO_URL)
-	return settings{
+	rpcURL := func(ctx context.Context) (string, error) { return settings.HederaRPC(ctx, pool, env) }
+	sodaxKey := func(ctx context.Context) (string, error) { return settings.SODAXKey(ctx, pool, env) }
+	return serviceConfig{
 		assets:      strings.Split(env.String("MARKET_ASSETS", "HBAR,BTC,ETH"), ","),
 		binance:     loadBinance(env, client),
 		hyperliquid: Hyperliquid{URL: env.String("HYPERLIQUID_API_URL", "https://api.hyperliquid.xyz"), HTTP: client},
 		saucerSwap:  loadSaucerSwap(env, client, rpcURL),
-		sodax:       loadSodax(env, client),
+		sodax:       SodaxSource{BaseURL: env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL), HTTP: client, Key: sodaxKey},
 		sodaxLimit:  env.Int("SODAX_RATE_LIMIT_PER_SEC", DEFAULT_SODAX_LIMIT),
 		newsFeeds:   strings.Split(env.String("NEWS_FEEDS", strings.Join(defaultFeeds, ",")), ","),
 		newsAgent:   env.String("SEC_USER_AGENT", DEFAULT_NEWS_AGENT),
-		chainlink:   Chainlink{RPCURL: rpcURL, HTTP: client},
+		chainlink:   Chainlink{RPC: rpcURL, HTTP: client},
 		divergence:  float64(env.Int("DIVERGENCE_THRESHOLD_PCT", DEFAULT_DIVERGENCE_PCT)),
 	}
 }
@@ -63,25 +67,17 @@ func loadBinance(env *config.Env, client *http.Client) Binance {
 	}
 }
 
-func loadSaucerSwap(env *config.Env, client *http.Client, rpcURL string) *SaucerSwap {
+func loadSaucerSwap(env *config.Env, client *http.Client, rpcURL Setting) *SaucerSwap {
 	return &SaucerSwap{
 		URL:    env.String("SAUCERSWAP_API_URL", "https://api.saucerswap.finance"),
 		APIKey: env.String("SAUCERSWAP_API_KEY", ""),
 		HTTP:   client,
-		Quoter: &Quoter{RPCURL: rpcURL, Address: QUOTER_V2_ADDRESS, HTTP: client},
-	}
-}
-
-func loadSodax(env *config.Env, client *http.Client) *sodax.Client {
-	return &sodax.Client{
-		BaseURL: env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL),
-		APIKey:  env.FirstOf("SODAX_API", "SODAX_API_KEY"),
-		HTTP:    client,
+		Quoter: &Quoter{RPC: rpcURL, Address: QUOTER_V2_ADDRESS, HTTP: client},
 	}
 }
 
 func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error {
-	cfg := loadSettings(deps.Env)
+	cfg := loadConfig(deps.Env, deps.DB)
 	if err := deps.Env.Err(); err != nil {
 		return err
 	}
@@ -94,7 +90,7 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	return nil
 }
 
-func startPriceWorkers(ctx context.Context, deps service.Deps, cfg settings) {
+func startPriceWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
 	go pollTicks(ctx, deps.Redis, cfg.binance, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.hyperliquid, cfg.assets, CEX_TICK_INTERVAL)
 	go pollTicks(ctx, deps.Redis, cfg.saucerSwap, cfg.assets, DEX_TICK_INTERVAL)
@@ -112,7 +108,7 @@ func startPriceWorkers(ctx context.Context, deps service.Deps, cfg settings) {
 	go runEvery(ctx, STALE_CHECK_INTERVAL, stale.Run)
 }
 
-func startCatalogWorkers(ctx context.Context, deps service.Deps, cfg settings) {
+func startCatalogWorkers(ctx context.Context, deps service.Deps, cfg serviceConfig) {
 	limiter := redisx.RateLimiter{Client: deps.Redis, Provider: VenueSodax, Limit: int64(cfg.sodaxLimit), Window: time.Second}
 	catalog := &Catalog{Sodax: cfg.sodax, DB: deps.DB, RetryDelay: SODAX_RETRY_DELAY, Limiter: limiter}
 	go runEvery(ctx, CATALOG_REFRESH, catalog.Refresh)

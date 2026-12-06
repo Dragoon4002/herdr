@@ -18,7 +18,6 @@ import (
 	"github.com/snehendu098/herdr/internal/events"
 	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/redisx/redistest"
-	"github.com/snehendu098/herdr/internal/sodax"
 )
 
 const (
@@ -32,6 +31,8 @@ type fakeSodax struct {
 	mu           sync.Mutex
 	ethHasPath   bool
 	outage       atomic.Bool
+	key          atomic.Value
+	keysSeen     sync.Map
 	rateLimited  atomic.Int32
 	inFlight     atomic.Int32
 	maxInFlight  atomic.Int32
@@ -40,6 +41,7 @@ type fakeSodax struct {
 
 func (f *fakeSodax) quote(w http.ResponseWriter, r *http.Request) {
 	defer f.track()()
+	f.keysSeen.Store(r.Header.Get("x-api-key"), true)
 	var req struct{ TokenSrc, TokenDst, Amount string }
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	f.mu.Lock()
@@ -61,6 +63,11 @@ func (f *fakeSodax) quote(w http.ResponseWriter, r *http.Request) {
 	default:
 		_, _ = w.Write([]byte(`{"quotedAmount":"12345"}`))
 	}
+}
+
+func (f *fakeSodax) currentKey(context.Context) (string, error) {
+	key, _ := f.key.Load().(string)
+	return key, nil
 }
 
 func (f *fakeSodax) track() func() {
@@ -85,7 +92,7 @@ func newCatalogFixture(t *testing.T) (*Catalog, *fakeSodax, *pgxpool.Pool) {
 	t.Cleanup(srv.Close)
 	pool := setupDB(t)
 	catalog := &Catalog{
-		Sodax:      &sodax.Client{BaseURL: srv.URL, HTTP: srv.Client()},
+		Sodax:      SodaxSource{BaseURL: srv.URL, HTTP: srv.Client(), Key: fake.currentKey},
 		DB:         pool,
 		Limiter:    redisx.RateLimiter{Client: redistest.Start(t), Provider: "sodax", Limit: 1000, Window: time.Second},
 		RetryDelay: time.Millisecond,
@@ -209,5 +216,23 @@ func TestCatalogOutageKeepsPreviousStatuses(t *testing.T) {
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM shared.events`).Scan(&published)
 	if published != 0 {
 		t.Fatalf("outage published %d events", published)
+	}
+}
+
+func TestCatalogReadsSodaxKeyPerCall(t *testing.T) {
+	catalog, fake, _ := newCatalogFixture(t)
+	ctx := context.Background()
+	fake.key.Store("key-one")
+	if err := catalog.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	fake.key.Store("key-two")
+	if err := catalog.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"key-one", "key-two"} {
+		if _, ok := fake.keysSeen.Load(key); !ok {
+			t.Errorf("quote never sent with %s", key)
+		}
 	}
 }

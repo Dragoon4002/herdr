@@ -33,7 +33,7 @@ type API struct {
 	DB          *pgxpool.Pool
 	Redis       *redis.Client
 	SaucerSwap  *SaucerSwap
-	Sodax       *sodax.Client
+	Sodax       SodaxSource
 	Events      *EventHub
 	MaxStreams  int32
 	PingEvery   time.Duration

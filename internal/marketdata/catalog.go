@@ -29,7 +29,7 @@ const (
 var hubs = []string{HUB_USDC, HUB_HBAR}
 
 type Catalog struct {
-	Sodax      *sodax.Client
+	Sodax      SodaxSource
 	DB         *pgxpool.Pool
 	Limiter    redisx.RateLimiter
 	RetryDelay time.Duration
