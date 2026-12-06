@@ -60,9 +60,11 @@ export function useHyperliquidMids(coins: string[]): Record<string, number> {
 
 // Off-chain marks for every holding; the on-chain oracle is only needed at settlement.
 export function useLiveFund(fund: Fund) {
-  const mids = useHyperliquidMids(fund.holdings.filter((h) => h.balance > 0n).map((h) => sourceOf(h.symbol)).filter(Boolean));
+  const sources = fund.holdings.filter((h) => h.balance > 0n).map((h) => sourceOf(h.symbol)).filter(Boolean);
+  const mids = useHyperliquidMids(sources);
   const { marks, navEstimate } = liveMarks(fund, mids);
   const byPx = new Map(marks.map((m) => [m.symbol, m.valueUsd]));
   const holdings = fund.holdings.map((h) => ({ ...h, valueUsd: BigInt(Math.round((byPx.get(h.symbol) ?? 0) * 1e8)) }));
-  return { holdings, navUsd: navEstimate, live: Object.keys(mids).length > 0 };
+  // A cash-only fund needs no market prices, so it is live immediately.
+  return { holdings, navUsd: navEstimate, live: sources.every((src) => src in mids) };
 }

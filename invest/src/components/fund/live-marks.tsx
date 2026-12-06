@@ -49,18 +49,14 @@ function NavFigures({ estimate, live }: { estimate: number; live: boolean }) {
 }
 
 export function LiveMarks({ fund }: { fund: Fund }) {
-  const mids = useHyperliquidMids(
-    fund.holdings
-      .filter((h) => h.balance > 0n)
-      .map((h) => sourceOf(h.symbol))
-      .filter(Boolean),
-  );
+  const sources = fund.holdings.filter((h) => h.balance > 0n).map((h) => sourceOf(h.symbol)).filter(Boolean);
+  const mids = useHyperliquidMids(sources);
   const { marks, navEstimate } = liveMarks(fund, mids);
   const rows = marks.filter((m) => m.valueUsd > 0 || m.oracleUsd > 0);
   if (!rows.length) return null;
   return (
     <Panel title="Marked to market" id="live-marks" action={<span className="text-sm text-muted-foreground">Live Hyperliquid prices</span>}>
-      <NavFigures estimate={navEstimate} live={Object.keys(mids).length > 0} />
+      <NavFigures estimate={navEstimate} live={sources.every((src) => src in mids)} />
       <div className="-mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6">
         <table className="num w-full min-w-[420px] text-sm">
           <thead>
