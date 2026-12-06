@@ -19,7 +19,7 @@ const (
 
 	RUN_TIMEOUT         = 10 * time.Minute
 	MAX_CONCURRENT_RUNS = 2
-	FAIL_WRITE_TIMEOUT = 5 * time.Second
+	FAIL_WRITE_TIMEOUT  = 5 * time.Second
 )
 
 var ErrNotFound = errors.New("backtest: not found")
