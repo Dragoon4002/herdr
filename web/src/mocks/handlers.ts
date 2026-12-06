@@ -27,10 +27,11 @@ function freshDb() {
       account_id: "0.0.4821337",
       evm_address: "0x3f5ce5fbfe3e9af3971dd833d26ba9b5c936f0be",
       locked: false,
-      balances: [
-        { asset: "HBAR", amount: "4200000000000", decimals: 8 },
-        { asset: "USDC", amount: "18400000", decimals: 6 },
-      ],
+      created_via: "imported",
+      balances: {
+        HBAR: { amount: "4200000000000", decimals: 8 },
+        USDC: { amount: "18400000", decimals: 6 },
+      },
     } as Wallet,
     approvals: clone(F.APPROVALS),
     orders: clone(F.ORDERS),
@@ -459,10 +460,17 @@ export const handlers = [
   http.post(api("/executor/wallet/import"), async ({ request }) => {
     const { private_key } = (await request.json()) as { private_key: string };
     if (!/^(0x)?[0-9a-f]{64}$/i.test(private_key.trim())) return err(422, "invalid_key", "That is not a 32-byte ECDSA private key (64 hex characters).");
-    return HttpResponse.json(db.wallet);
+    const { balances: _b, ...info } = db.wallet;
+    return HttpResponse.json(info);
   }),
   http.post(api("/executor/wallet/generate"), () =>
-    HttpResponse.json({ ...db.wallet, account_id: null, balances: [], backup: "herdr-backup-v1:Zm9vYmFyLWVuY3J5cHRlZC1rZXk=" }),
+    HttpResponse.json({
+      account_id: "",
+      evm_address: db.wallet.evm_address,
+      locked: false,
+      created_via: "generated",
+      backup: { version: 1, evm_address: db.wallet.evm_address, key_ciphertext: "Zm9vYmFyLWVuY3J5cHRlZC1rZXk=", kdf_params: { kdf: "argon2id" } },
+    }),
   ),
   http.post(api("/executor/wallet/unlock"), async ({ request }) => {
     const { passphrase } = (await request.json()) as { passphrase: string };

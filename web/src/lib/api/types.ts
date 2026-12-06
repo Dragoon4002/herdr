@@ -276,10 +276,18 @@ export interface GoLiveResult {
 }
 
 export interface Wallet {
-  account_id: string | null;
+  account_id: string;
   evm_address: string;
   locked: boolean;
-  balances: CashBalance[];
+  created_via?: "imported" | "generated";
+  balances?: Record<string, { amount: string; decimals: number }> | null;
+}
+
+export interface WalletBackup {
+  version: number;
+  evm_address: string;
+  key_ciphertext: string;
+  kdf_params: Record<string, unknown>;
 }
 
 export interface HcsRecord {

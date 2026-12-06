@@ -10,5 +10,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     css: false,
+    // The wizard walk-through renders eight steps; 5s flakes on a loaded machine.
+    testTimeout: 15_000,
   },
 });

@@ -1,4 +1,11 @@
+import type { CashBalance, Wallet } from "./api/types";
+
 const DECIMAL_RE = /^(-?)(\d+)(?:\.(\d+))?$/;
+
+export const walletBalances = (w: Wallet): CashBalance[] =>
+  Object.entries(w.balances ?? {})
+    .map(([asset, b]) => ({ asset, ...b }))
+    .sort((a, b) => a.asset.localeCompare(b.asset));
 
 export function fromUnits(amount: string, decimals: number): string {
   const negative = amount.startsWith("-");

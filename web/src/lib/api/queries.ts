@@ -38,6 +38,7 @@ import type {
   TokenKind,
   ValidationError,
   Wallet,
+  WalletBackup,
 } from "./types";
 
 const qs = (params: Record<string, string | number | undefined>) => {
@@ -285,7 +286,7 @@ export const useImportWallet = () =>
   useInvalidating((body: { private_key: string; passphrase: string }) => api<Wallet>("executor", "/wallet/import", { body }), [keys.wallet]);
 
 export const useGenerateWallet = () =>
-  useInvalidating((body: { passphrase: string }) => api<Wallet & { backup: string }>("executor", "/wallet/generate", { body }), [keys.wallet]);
+  useInvalidating((body: { passphrase: string }) => api<Wallet & { backup: WalletBackup }>("executor", "/wallet/generate", { body }), [keys.wallet]);
 
 export const useUnlockWallet = () => useInvalidating((passphrase: string) => api<Wallet>("executor", "/wallet/unlock", { body: { passphrase } }), [keys.wallet]);
 
