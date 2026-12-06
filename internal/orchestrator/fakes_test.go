@@ -58,18 +58,26 @@ var errForecastDown = errors.New("forecast_unavailable")
 func svcNews(id string) svc.NewsItem { return svc.NewsItem{ID: id, Title: id} }
 
 type fakeExec struct {
-	mu       sync.Mutex
-	proposed []svc.Action
+	mu         sync.Mutex
+	proposed   []svc.Action
+	proposeErr error
+	callErr    error
 }
 
 func (e *fakeExec) Propose(_ context.Context, a svc.Action) (svc.ProposeResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.proposed = append(e.proposed, a)
+	if e.proposeErr != nil {
+		return svc.ProposeResult{}, e.proposeErr
+	}
 	return svc.ProposeResult{Result: "executed", Risk: json.RawMessage(`{"passed":true,"mode":"paper"}`)}, nil
 }
 
 func (e *fakeExec) Call(context.Context, string, any) (json.RawMessage, error) {
+	if e.callErr != nil {
+		return nil, e.callErr
+	}
 	return json.RawMessage(`{"equity":"100"}`), nil
 }
 

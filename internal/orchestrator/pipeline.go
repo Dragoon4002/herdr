@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"sync"
 	"time"
@@ -96,7 +97,7 @@ func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	key := snap.cacheKey()
+	key := fmt.Sprintf("%s|act=%t|skip=%t", snap.cacheKey(), req.Act, req.SkipFilter)
 	if out, ok := p.cache.get(key); ok {
 		out.Cached = true
 		return out, nil
@@ -105,8 +106,15 @@ func (p *Pipeline) Run(ctx context.Context, req Request) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	p.cache.put(key, out)
+	if !out.failedToAct(req) {
+		p.cache.put(key, out)
+	}
 	return out, nil
+}
+
+// failedToAct keeps a failed proposal retryable instead of replaying it from cache.
+func (o Outcome) failedToAct(req Request) bool {
+	return req.Act && o.Action != nil && o.Proposal == nil
 }
 
 func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outcome, error) {

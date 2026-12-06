@@ -139,3 +139,26 @@ func TestCommitteeResultIsCachedPerCandleAndNews(t *testing.T) {
 		t.Fatalf("new news should bust cache, runs %d", h.committee.runs)
 	}
 }
+
+func TestCacheSeparatesActAndSkipFilter(t *testing.T) {
+	h := newPipeline("Buy", fakeForecast{pUp: 0.8})
+	_, _ = h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "user", SkipFilter: true})
+	out, err := h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "rule:1", Act: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Cached || len(h.exec.proposed) != 1 {
+		t.Fatalf("act run served from non-act cache: cached %v proposed %d", out.Cached, len(h.exec.proposed))
+	}
+}
+
+func TestFailedProposalIsNotCached(t *testing.T) {
+	h := newPipeline("Buy", fakeForecast{pUp: 0.8})
+	h.exec.proposeErr = errForecastDown
+	_, _ = h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "rule:1", Act: true})
+	h.exec.proposeErr = nil
+	out, _ := h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "rule:1", Act: true})
+	if out.Cached || out.Proposal == nil || h.committee.runs != 2 {
+		t.Fatalf("retry served stale failure: %+v runs %d", out, h.committee.runs)
+	}
+}
