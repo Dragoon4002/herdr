@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Panel } from "@/components/fund-bits";
 import { useHyperliquidMids } from "@/hooks/use-hyperliquid-mids";
-import { formatUsd, formatUsdE8 } from "@/lib/format";
+import { formatUsd } from "@/lib/format";
 import { liveMarks, sourceOf } from "@/lib/live-marks";
 import type { Fund } from "@/lib/reads";
 import { cn } from "@/lib/utils";
@@ -39,17 +39,11 @@ function commonPrefix(a: string, b: string): number {
   return i;
 }
 
-function NavFigures({ fund, estimate, live }: { fund: Fund; estimate: number; live: boolean }) {
+function NavFigures({ estimate, live }: { estimate: number; live: boolean }) {
   return (
-    <dl className="num grid grid-cols-2 gap-4 pb-4">
-      <div>
-        <dt className="text-sm text-muted-foreground">Live estimate (Hyperliquid)</dt>
-        <dd className="mt-1 text-2xl font-light">{live ? <Flash value={estimate}>{formatUsd(estimate)}</Flash> : "Connecting…"}</dd>
-      </div>
-      <div>
-        <dt className="text-sm text-muted-foreground">On-chain NAV (oracle)</dt>
-        <dd className="mt-1 text-2xl font-light">{formatUsdE8(fund.navUsd)}</dd>
-      </div>
+    <dl className="num pb-4">
+      <dt className="text-sm text-muted-foreground">Net asset value</dt>
+      <dd className="mt-1 text-2xl font-light">{live ? <Flash value={estimate}>{formatUsd(estimate)}</Flash> : "Connecting…"}</dd>
     </dl>
   );
 }
@@ -65,8 +59,8 @@ export function LiveMarks({ fund }: { fund: Fund }) {
   const rows = marks.filter((m) => m.valueUsd > 0 || m.oracleUsd > 0);
   if (!rows.length) return null;
   return (
-    <Panel title="Marked to market" id="live-marks" action={<span className="text-sm text-muted-foreground">Estimate only; settlement uses the oracle</span>}>
-      <NavFigures fund={fund} estimate={navEstimate} live={Object.keys(mids).length > 0} />
+    <Panel title="Marked to market" id="live-marks" action={<span className="text-sm text-muted-foreground">Live Hyperliquid prices</span>}>
+      <NavFigures estimate={navEstimate} live={Object.keys(mids).length > 0} />
       <div className="-mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6">
         <table className="num w-full min-w-[420px] text-sm">
           <thead>
@@ -80,9 +74,6 @@ export function LiveMarks({ fund }: { fund: Fund }) {
               <th scope="col" className="py-2 text-right font-normal">
                 Live value
               </th>
-              <th scope="col" className="py-2 text-right font-normal">
-                Oracle value
-              </th>
             </tr>
           </thead>
           <tbody>
@@ -95,7 +86,6 @@ export function LiveMarks({ fund }: { fund: Fund }) {
                 <td className="py-2.5 text-right">
                   <Flash value={m.valueUsd}>{formatUsd(m.valueUsd)}</Flash>
                 </td>
-                <td className="py-2.5 text-right text-muted-foreground">{formatUsd(m.oracleUsd)}</td>
               </tr>
             ))}
           </tbody>
