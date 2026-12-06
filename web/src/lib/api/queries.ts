@@ -18,6 +18,7 @@ import type {
   AgentToken,
   Approval,
   Backtest,
+  CompiledDraft,
   DecisionSummary,
   DecisionWire,
   HcsRecord,
@@ -32,8 +33,8 @@ import type {
   Limits,
   LlmConnection,
   LlmConnectionInput,
-  LlmRoleBinding,
   LlmModelsQuery,
+  LlmRoleBinding,
   LlmTestResult,
   ModeState,
   NewsItem,
@@ -45,6 +46,7 @@ import type {
   SodaxToken,
   Strategy,
   StrategyDraft,
+  StrategySpec,
   TokenKind,
   ValidationError,
   Wallet,
@@ -236,8 +238,6 @@ export function useLlmRoles() {
   });
 }
 
-export function useAgentTokens() {
-  return useQuery({
 // Own key root so connection invalidations don't re-list every provider.
 export function useLlmModels(query: LlmModelsQuery | null) {
   return useQuery<string[]>({
@@ -250,6 +250,8 @@ export function useLlmModels(query: LlmModelsQuery | null) {
   });
 }
 
+export function useAgentTokens() {
+  return useQuery({
     queryKey: keys.agentTokens,
     queryFn: ({ signal }) => api<{ tokens: AgentToken[] }>("orchestrator", "/agent-tokens", { signal }).then((r) => r.tokens),
   });
@@ -287,7 +289,14 @@ export const useChangeLimits = () =>
 
 export const useConfirmLimit = () => useInvalidating((id: number) => api<LimitChange>("executor", `/limits/pending/${id}/confirm`, { body: {} }), [keys.limits]);
 
-export const useDraftStrategy = () => useMutation({ mutationFn: (prompt: string) => api<StrategyDraft>("orchestrator", "/strategies/draft", { body: { prompt } }) });
+// The draft response carries valid/errors; the strict strategy API rejects them, so only {kind, spec} becomes the draft.
+export const useDraftStrategy = () =>
+  useMutation({
+    mutationFn: async (prompt: string): Promise<CompiledDraft> => {
+      const res = await api<{ spec: StrategySpec; valid: boolean; errors?: ValidationError[] }>("orchestrator", "/strategies/draft", { body: { prompt } });
+      return { draft: { kind: "spec", spec: res.spec }, valid: res.valid, errors: res.errors ?? [] };
+    },
+  });
 
 export const useValidateStrategy = () =>
   useMutation({ mutationFn: (draft: StrategyDraft) => api<{ valid: boolean; errors: ValidationError[] }>("strategy", "/strategies/validate", { body: draft }) });

@@ -23,6 +23,22 @@ describe("StrategyBuilder", () => {
     await vi.waitFor(() => expect(db.strategies.length).toBe(before + 1));
   });
 
+  it("shows draft validation errors and offers no backtest", async () => {
+    const { user } = renderWithClient(<StrategyBuilder />);
+    await user.type(screen.getByLabelText("Describe the strategy"), "nonsense");
+    await user.click(screen.getByRole("button", { name: "Turn into rules" }));
+    expect(await screen.findByText("entry needs a condition")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run backtest" })).not.toBeInTheDocument();
+  });
+
+  it("sends python source with its metadata", async () => {
+    const { user } = renderWithClient(<StrategyBuilder />);
+    await user.click(screen.getByRole("tab", { name: "Python" }));
+    await user.click(screen.getByRole("button", { name: "Use this" }));
+    await user.click(screen.getByRole("button", { name: "Run backtest" }));
+    expect(await screen.findByText("Sharpe", {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
   it("rejects malformed JSON specs", async () => {
     const { user } = renderWithClient(<StrategyBuilder />);
     await user.click(screen.getByRole("tab", { name: "JSON spec" }));

@@ -134,9 +134,17 @@ export interface Strategy {
   paper_stats?: PaperStats;
 }
 
+export type PythonMeta = Pick<StrategySpec, "assets" | "venue" | "timeframe" | "sizing" | "filters" | "require_committee">;
+
 export type StrategyDraft =
   | { kind: "spec"; spec: StrategySpec }
-  | { kind: "python"; source: string };
+  | { kind: "python"; spec: PythonMeta; source: string };
+
+export interface CompiledDraft {
+  draft: { kind: "spec"; spec: StrategySpec };
+  valid: boolean;
+  errors: ValidationError[];
+}
 
 export interface ValidationError {
   path: string;
@@ -423,7 +431,10 @@ export interface LlmConnection {
   max_concurrency: number;
   daily_token_budget?: number;
   unlimited: boolean;
+  has_key: boolean;
 }
+
+export type LlmModelsQuery = { connection_id: number } | { type: LlmType; base_url: string; api_key: string };
 
 export interface LlmConnectionInput {
   name: string;
@@ -431,11 +442,8 @@ export interface LlmConnectionInput {
   base_url: string;
   api_key: string;
   extra_params?: Record<string, unknown>;
-  has_key: boolean;
   max_concurrency?: number;
   daily_token_budget?: number;
-export type LlmModelsQuery = { connection_id: number } | { type: LlmType; base_url: string; api_key: string };
-
 }
 
 export type LlmRole = "default" | "deep" | "quick" | "chat" | "compiler";

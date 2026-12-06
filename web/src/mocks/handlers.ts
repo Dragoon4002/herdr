@@ -380,13 +380,14 @@ export const handlers = [
   http.post(api("/orchestrator/strategies/draft"), async ({ request }) => {
     const { prompt } = (await request.json()) as { prompt: string };
     await sleep(900);
-    return HttpResponse.json({ kind: "spec", spec: strategyFromEnglish(prompt) });
+    return HttpResponse.json({ kind: "spec", spec: strategyFromEnglish(prompt), valid: !prompt.includes("nonsense"), errors: prompt.includes("nonsense") ? [{ path: "/spec/entry", message: "entry needs a condition" }] : [] });
   }),
   http.post(api("/strategy/strategies/validate"), async ({ request }) => {
     const body = (await request.json()) as { kind: string; source?: string; spec?: unknown };
     if (body.kind === "python" && !body.source?.includes("def on_bar")) {
-      return HttpResponse.json({ valid: false, errors: [{ path: "source", message: "Define on_bar(ctx)." }] });
+      return HttpResponse.json({ valid: false, errors: [{ path: "/source", message: "source must define a top-level on_bar(history)" }] });
     }
+    if (!body.spec) return HttpResponse.json({ valid: false, errors: [{ path: "/spec", message: "missing properties: 'assets', 'venue', 'timeframe', 'sizing'" }] });
     return HttpResponse.json({ valid: true, errors: [] });
   }),
   http.post(api("/strategy/strategies"), async ({ request }) => {
@@ -576,8 +577,8 @@ export const handlers = [
   http.get(api("/orchestrator/llm/connections"), () => HttpResponse.json({ connections: db.llm })),
   http.post(api("/orchestrator/llm/connections"), async ({ request }) => {
     const body = (await request.json()) as Omit<LlmConnectionInput, "api_key"> & { api_key?: string };
-    delete body.api_key;
     const hasKey = !!body.api_key;
+    delete body.api_key;
     if (!body.name || !["openai", "anthropic"].includes(body.type)) return err(400, "invalid_connection", "name and type (openai|anthropic) are required");
     await sleep(300);
     const id = db.nextId++;
@@ -589,7 +590,6 @@ export const handlers = [
     if (!db.llm.some((c) => c.id === Number(params.id))) return err(404, "not_found", "connection not found");
     return HttpResponse.json({ tools: true, json: true, latency_ms: 640 });
   }),
-  http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json({ roles: db.roles })),
   http.post(api("/orchestrator/llm/models"), async ({ request }) => {
     const body = (await request.json()) as LlmModelsQuery;
     await sleep(200);
@@ -598,6 +598,7 @@ export const handlers = [
     } else if (body.api_key === "bad") return err(422, "invalid_api_key", "the provider rejected that API key");
     return HttpResponse.json({ models: F.LLM_MODELS });
   }),
+  http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json({ roles: db.roles })),
   http.post(api("/orchestrator/llm/roles"), async ({ request }) => {
     const binding = (await request.json()) as LlmRoleBinding;
     if (!binding.role || !binding.model || !binding.connection_id) return err(400, "invalid_role", "role, connection_id and model are required");
