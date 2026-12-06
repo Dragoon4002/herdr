@@ -48,7 +48,8 @@ func addBounds(out map[string]any, s *genai.Schema) {
 }
 
 func addProperties(out map[string]any, s *genai.Schema) {
-	if s.Type != genai.TypeObject {
+	// Property-less objects stay free-form (e.g. indicator maps); closing them would force {}.
+	if s.Type != genai.TypeObject || len(s.Properties) == 0 {
 		return
 	}
 	props := map[string]any{}
