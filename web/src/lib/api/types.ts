@@ -208,7 +208,26 @@ export interface Action {
   source: string;
 }
 
-export type OrderStatus = "open" | "pending" | "solved" | "filled" | "failed" | "cancelled";
+// Executor ledger statuses (internal/executor/ledger/orders.go).
+export type OrderStatus = "submitted" | "open" | "stale" | "filled" | "failed" | "cancelled" | "moved" | "denied" | "pending_approval" | "unknown";
+
+export interface OrderWire {
+  id: number;
+  venue: Action["venue"];
+  type: ActionType;
+  side: "buy" | "sell";
+  asset_in: string;
+  asset_out: string;
+  amount: string;
+  decimals: number;
+  price: string | null;
+  status: OrderStatus;
+  venue_ref: string | null;
+  mode: Mode;
+  decision_id: number | null;
+  source: string;
+  created_at: string;
+}
 
 export interface Order {
   id: string;
@@ -250,11 +269,12 @@ export interface Approval {
 }
 
 export interface LimitChange {
-  id: string;
+  id: number;
   key: string;
-  from: string;
-  to: string;
+  old: string | null;
+  new: string;
   by: string;
+  status: string;
   created_at: string;
 }
 

@@ -16,25 +16,29 @@ import type { Order, OrderStatus } from "@/lib/api/types";
 import { formatPrice, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const OPEN: OrderStatus[] = ["open", "pending"];
+const OPEN: OrderStatus[] = ["open", "stale", "submitted", "pending_approval", "unknown"];
 const INTENT_STEPS = ["Submitted", "Solving", "Settled"] as const;
 
 const STATUS_STYLE: Record<OrderStatus, string> = {
   open: "text-sky",
-  pending: "text-brass",
-  solved: "text-bull",
+  stale: "text-brass",
+  submitted: "text-brass",
+  pending_approval: "text-brass",
+  unknown: "text-brass",
   filled: "text-bull",
   failed: "text-bear",
+  denied: "text-bear",
   cancelled: "text-muted-foreground",
+  moved: "text-muted-foreground",
 };
 
 function IntentStepper({ status }: { status: OrderStatus }) {
-  const reached = status === "pending" ? 1 : status === "solved" || status === "failed" ? 2 : 0;
+  const reached = status === "submitted" || status === "unknown" ? 1 : status === "filled" || status === "failed" ? 2 : 0;
   return (
     <ol aria-label={`SODAX intent: ${status}`} className="flex items-center gap-1.5 text-xs">
       {INTENT_STEPS.map((step, i) => {
         const failedHere = status === "failed" && i === 2;
-        const done = i < reached || status === "solved";
+        const done = i < reached || status === "filled";
         return (
           <li key={step} className="flex items-center gap-1.5">
             {i > 0 && <span aria-hidden className={cn("h-px w-4", done ? "bg-bull" : "bg-border")} />}
@@ -44,7 +48,7 @@ function IntentStepper({ status }: { status: OrderStatus }) {
                 className={cn(
                   "grid size-4 place-items-center rounded-full border",
                   done && "border-bull bg-bull/20",
-                  i === reached && status === "pending" && "animate-pulse border-brass",
+                  i === reached && status === "submitted" && "animate-pulse border-brass",
                   failedHere && "border-bear bg-bear/20",
                 )}
               >
@@ -76,7 +80,7 @@ function OrderRow({ order }: { order: Order }) {
           {order.filled_px && <span className="num">at {formatPrice(order.filled_px)}</span>}
         </p>
       </div>
-      {isIntent ? <IntentStepper status={order.status} /> : <span className={cn("text-sm font-medium capitalize", STATUS_STYLE[order.status])}>{order.status}</span>}
+      {isIntent ? <IntentStepper status={order.status} /> : <span className={cn("text-sm font-medium capitalize", STATUS_STYLE[order.status])}>{order.status.replace("_", " ")}</span>}
       <ModeBadge mode={order.mode} className="h-6" />
       <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
         {order.tx_id && order.mode === "live" && <HashScanLink href={`https://hashscan.io/mainnet/transaction/${encodeURIComponent(order.tx_id)}`} label="Transaction" />}

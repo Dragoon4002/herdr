@@ -42,13 +42,13 @@ function LimitRow({ name, value, pending }: { name: string; value: string; pendi
         <p className="mt-0.5 text-sm text-muted-foreground">{meta.help}</p>
         {pending && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-brass">
-            <Clock aria-hidden className="size-3.5" /> Loosening to {formatLimit(name, pending.to)} is waiting for confirmation
+            <Clock aria-hidden className="size-3.5" /> Loosening to {formatLimit(name, pending.new)} is waiting for confirmation
           </p>
         )}
       </div>
       <form onSubmit={submit} className="flex items-center gap-2">
         <Input id={inputId} inputMode="decimal" className="num h-9 w-28 text-right" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <span className="w-4 text-sm text-muted-foreground">{meta.unit === "p" ? "" : meta.unit}</span>
+        <span className="w-8 text-sm text-muted-foreground">{meta.unit === "p" ? "" : meta.unit}</span>
         <Button type="submit" variant={!dirty ? "ghost" : loosening ? "outline" : "default"} className="h-9 w-28" disabled={!dirty || change.isPending}>
           {!dirty ? "Saved" : loosening ? "Request" : "Tighten"}
         </Button>
@@ -69,7 +69,7 @@ function PendingChanges({ pending }: { pending: LimitChange[] }) {
           return (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-raised px-3 py-2.5">
               <span className="text-sm">
-                <span className="font-medium">{label}</span> {formatLimit(p.key, p.from)} → {formatLimit(p.key, p.to)}
+                <span className="font-medium">{label}</span> {formatLimit(p.key, p.old)} → {formatLimit(p.key, p.new)}
                 <span className="ml-2 text-xs text-muted-foreground">
                   asked by {p.by} {timeAgo(p.created_at)}
                 </span>
@@ -77,8 +77,8 @@ function PendingChanges({ pending }: { pending: LimitChange[] }) {
               <Button
                 size="sm"
                 disabled={confirm.isPending}
-                aria-label={`Confirm ${label} ${formatLimit(p.key, p.to)}`}
-                onClick={() => confirm.mutate(p.id, { onSuccess: () => toast.success(`${label} is now ${formatLimit(p.key, p.to)}.`), onError: (e) => toast.error(errorMessage(e)) })}
+                aria-label={`Confirm ${label} ${formatLimit(p.key, p.new)}`}
+                onClick={() => confirm.mutate(p.id, { onSuccess: () => toast.success(`${label} is now ${formatLimit(p.key, p.new)}.`), onError: (e) => toast.error(errorMessage(e)) })}
               >
                 Confirm
               </Button>

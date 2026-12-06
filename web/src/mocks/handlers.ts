@@ -16,6 +16,7 @@ import type {
   Strategy,
   Wallet,
 } from "@/lib/api/types";
+import { isLoosening } from "@/lib/prefs";
 import * as F from "./fixtures";
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -140,9 +141,9 @@ function propose(action: Action) {
 
 function fill(action: Action): Order {
   const order: Order = {
-    id: `ord_${(db.nextId++).toString(16)}`,
+    id: String(db.nextId++),
     mode: db.mode.current,
-    status: action.venue === "sodax" ? "solved" : "filled",
+    status: "filled",
     action,
     created_at: new Date().toISOString(),
     filled_px: String(F.PRICES[action.asset_out] ?? 1),
@@ -398,7 +399,7 @@ export const handlers = [
   http.get(api("/executor/portfolio"), () => HttpResponse.json({ ...F.PORTFOLIO, mode: db.mode.current })),
   http.get(api("/executor/orders"), ({ request }) => {
     const status = new URL(request.url).searchParams.get("status");
-    return HttpResponse.json({ orders: status ? db.orders.filter((o) => o.status === status) : db.orders });
+    return HttpResponse.json({ orders: (status ? db.orders.filter((o) => o.status === status) : db.orders).map(F.toWireOrder) });
   }),
   http.post(api("/executor/orders/:id/cancel"), ({ params }) => {
     const order = db.orders.find((o) => o.id === params.id);
@@ -420,22 +421,24 @@ export const handlers = [
   http.get(api("/executor/limits"), () => HttpResponse.json(db.limits)),
   http.post(api("/executor/limits"), async ({ request }) => {
     const { changes, by } = (await request.json()) as { changes: Record<string, string>; by: string };
-    const looser = (key: string, v: string) => (key === "forecast_p_up_gte" ? Number(v) < Number(db.limits.limits[key]) : Number(v) > Number(db.limits.limits[key]));
+    const unknown = Object.keys(changes).find((k) => !(k in F.LIMIT_DEFAULTS));
+    if (unknown) return err(400, "invalid_limit", `policy: invalid limit: unknown key "${unknown}"`);
+    const applied: Record<string, string> = {};
     for (const [key, value] of Object.entries(changes)) {
-      if (looser(key, value)) {
-        db.limits.pending.push({ id: `lc_${db.nextId++}`, key, from: db.limits.limits[key], to: value, by, created_at: new Date().toISOString() });
+      if (isLoosening(key, db.limits.limits[key], value)) {
+        db.limits.pending.push({ id: db.nextId++, key, old: db.limits.limits[key], new: value, by, status: "pending", created_at: new Date().toISOString() });
       } else {
-        db.limits.limits[key] = value;
+        db.limits.limits[key] = applied[key] = value;
       }
     }
-    return HttpResponse.json(db.limits);
+    return HttpResponse.json({ applied, pending: db.limits.pending });
   }),
   http.post(api("/executor/limits/pending/:id/confirm"), ({ params }) => {
-    const change = db.limits.pending.find((p) => p.id === params.id);
+    const change = db.limits.pending.find((p) => p.id === Number(params.id));
     if (!change) return err(404, "not_found", "Pending change not found");
-    db.limits.limits[change.key] = change.to;
-    db.limits.pending = db.limits.pending.filter((p) => p.id !== params.id);
-    return HttpResponse.json(db.limits);
+    db.limits.limits[change.key] = change.new;
+    db.limits.pending = db.limits.pending.filter((p) => p.id !== change.id);
+    return HttpResponse.json({ ...change, status: "confirmed" });
   }),
   http.get(api("/executor/mode"), () => HttpResponse.json(db.mode)),
   http.post(api("/executor/mode"), async ({ request }) => {
@@ -447,7 +450,7 @@ export const handlers = [
   }),
   http.post(api("/executor/pause"), () => {
     db.mode.paused = true;
-    const cancelled = db.orders.filter((o) => o.status === "open" || o.status === "pending");
+    const cancelled = db.orders.filter((o) => o.status === "open" || o.status === "submitted");
     cancelled.forEach((o) => (o.status = "cancelled"));
     pushEvent({ source: "executor", type: "risk.breach", severity: "critical", payload: { check: "paused", cancelled: cancelled.length }, cause_id: null, depth: 0 });
     return HttpResponse.json({ paused: true, cancelled: cancelled.length });

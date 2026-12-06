@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toDecision } from "@/lib/decision";
+import { toOrder } from "@/lib/orders";
 import { api } from "./client";
 import type {
   TelegramState,
@@ -23,6 +24,7 @@ import type {
   GoLiveResult,
   HerdrEvent,
   History,
+  LimitChange,
   Limits,
   LlmConnection,
   LlmConnectionInput,
@@ -31,6 +33,7 @@ import type {
   ModeState,
   NewsItem,
   Order,
+  OrderWire,
   Portfolio,
   Price,
   ProposeResult,
@@ -144,7 +147,7 @@ export function usePortfolio(mode?: string) {
 export function useOrders(status?: string) {
   return useQuery({
     queryKey: [...keys.orders, status],
-    queryFn: ({ signal }) => api<{ orders: Order[] }>("executor", `/orders${qs({ status })}`, { signal }).then((r) => r.orders),
+    queryFn: ({ signal }) => api<{ orders: OrderWire[] }>("executor", `/orders${qs({ status })}`, { signal }).then((r) => r.orders.map(toOrder)),
     refetchInterval: POLL_FAST,
   });
 }
@@ -256,9 +259,9 @@ export const useGoLive = () =>
 export const useBackToPaper = () => useInvalidating(() => api<GoLiveResult>("executor", "/mode", { body: { mode: "paper" } }), [keys.mode, keys.portfolio]);
 
 export const useChangeLimits = () =>
-  useInvalidating((changes: Record<string, string>) => api<Limits>("executor", "/limits", { body: { changes, by: "user" } }), [keys.limits]);
+  useInvalidating((changes: Record<string, string>) => api<{ applied: Record<string, string>; pending: LimitChange[] }>("executor", "/limits", { body: { changes, by: "user" } }), [keys.limits]);
 
-export const useConfirmLimit = () => useInvalidating((id: string) => api<Limits>("executor", `/limits/pending/${id}/confirm`, { body: {} }), [keys.limits]);
+export const useConfirmLimit = () => useInvalidating((id: number) => api<LimitChange>("executor", `/limits/pending/${id}/confirm`, { body: {} }), [keys.limits]);
 
 export const useDraftStrategy = () => useMutation({ mutationFn: (prompt: string) => api<StrategyDraft>("strategy", "/strategies/draft", { body: { prompt } }) });
 

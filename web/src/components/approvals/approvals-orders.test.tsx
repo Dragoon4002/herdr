@@ -31,10 +31,10 @@ describe("OrdersView", () => {
   it("separates open orders from history and tracks SODAX intents", async () => {
     const { user } = renderWithClient(<OrdersView />);
     expect(await screen.findByRole("tab", { name: "Open (2)" })).toBeInTheDocument();
-    expect(screen.getByLabelText("SODAX intent: pending")).toBeInTheDocument();
+    expect(screen.getByLabelText("SODAX intent: submitted")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Cancel Limit buy HBAR/ }));
-    await waitFor(() => expect(db.orders.find((o) => o.id === "ord_7f3a")?.status).toBe("cancelled"));
+    await waitFor(() => expect(db.orders.find((o) => o.id === "101")?.status).toBe("cancelled"));
     await user.click(screen.getByRole("tab", { name: /History/ }));
-    expect(await screen.findByLabelText("SODAX intent: solved")).toBeInTheDocument();
+    expect(await screen.findByLabelText("SODAX intent: filled")).toBeInTheDocument();
   });
 });

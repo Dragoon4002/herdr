@@ -11,6 +11,7 @@ import type {
   LlmRoleBinding,
   NewsItem,
   Order,
+  OrderWire,
   Portfolio,
   SodaxToken,
   Strategy,
@@ -131,17 +132,36 @@ const swap = (asset_in: string, asset_out: string, amount: string, decimals: num
 
 export const ORDERS: Order[] = [
   {
-    id: "ord_7f3a",
+    id: "101",
     mode: "paper",
     status: "open",
     action: { ...swap("USDC", "HBAR", "40000000", 6, "saucerswap_orderbook"), type: "limit_place", price: "0.2702" },
     created_at: ago(3),
   },
-  { id: "ord_7f2c", mode: "paper", status: "pending", action: swap("USDC", "AAPL", "25000000", 6, "sodax"), created_at: ago(0.2) },
-  { id: "ord_7e91", mode: "paper", status: "solved", action: swap("USDC", "NVDA", "20000000", 6, "sodax"), created_at: ago(5), filled_px: "183.95", tx_id: "0.0.4821337@1765020001.112" },
-  { id: "ord_7e10", mode: "paper", status: "filled", action: swap("USDC", "HBAR", "20000000", 6), created_at: ago(9), filled_px: "0.2741", tx_id: "0.0.4821337@1765005601.880" },
-  { id: "ord_7d55", mode: "paper", status: "failed", action: swap("HBAR", "SAUCE", "50000000000", 8), created_at: ago(26) },
+  { id: "102", mode: "paper", status: "submitted", action: swap("USDC", "AAPL", "25000000", 6, "sodax"), created_at: ago(0.2) },
+  { id: "103", mode: "paper", status: "filled", action: swap("USDC", "NVDA", "20000000", 6, "sodax"), created_at: ago(5), filled_px: "183.95", tx_id: "0.0.4821337@1765020001.112" },
+  { id: "104", mode: "paper", status: "filled", action: swap("USDC", "HBAR", "20000000", 6), created_at: ago(9), filled_px: "0.2741", tx_id: "0.0.4821337@1765005601.880" },
+  { id: "105", mode: "paper", status: "failed", action: swap("HBAR", "SAUCE", "50000000000", 8), created_at: ago(26) },
 ];
+
+// Executor GET /orders rows are flat ledger records (internal/executor/ledger.Order).
+export const toWireOrder = (o: Order): OrderWire => ({
+  id: Number(o.id) || 0,
+  venue: o.action.venue,
+  type: o.action.type,
+  side: o.action.asset_in === "USDC" ? "buy" : "sell",
+  asset_in: o.action.asset_in,
+  asset_out: o.action.asset_out,
+  amount: o.action.amount,
+  decimals: o.action.decimals,
+  price: o.action.price ?? null,
+  status: o.status,
+  venue_ref: o.tx_id ?? null,
+  mode: o.mode,
+  decision_id: o.action.decision_id ?? null,
+  source: o.action.source,
+  created_at: o.created_at,
+});
 
 export const APPROVALS: Approval[] = [
   {
@@ -273,7 +293,7 @@ export function makeDecision(summary: DecisionSummary): DecisionWire {
 export const EVENTS: HerdrEvent[] = [
   { id: 1031, ts: ago(0.1), source: "executor", type: "approval.pending", severity: "warn", payload: { approval_id: "apr_19", asset: "NVDA", usd: "250" }, cause_id: null, depth: 0 },
   { id: 1030, ts: ago(0.4), source: "strategy", type: "strategy.signal", severity: "info", payload: { strategy_id: "str_hbar_mr", asset: "HBAR", side: "buy" }, cause_id: null, depth: 0 },
-  { id: 1029, ts: ago(5), source: "executor", type: "order.filled", severity: "info", payload: { order_id: "ord_7e91", asset: "NVDA", px: "183.95", decision_id: 40 }, cause_id: 1027, depth: 1 },
+  { id: 1029, ts: ago(5), source: "executor", type: "order.filled", severity: "info", payload: { order_id: 103, asset: "NVDA", px: "183.95", decision_id: 40 }, cause_id: 1027, depth: 1 },
   { id: 1028, ts: ago(9), source: "marketdata", type: "data.stale", severity: "warn", payload: { venue: "sodax", asset: "TSLA", age_s: 95 }, cause_id: null, depth: 0 },
   { id: 1027, ts: ago(12), source: "executor", type: "risk.breach", severity: "critical", payload: { check: "max_position", asset: "TSLA", decision_id: 37 }, cause_id: null, depth: 0 },
   { id: 1026, ts: ago(16), source: "strategy", type: "monitor.fired", severity: "info", payload: { monitor_id: "mon_hbar_dip", asset: "HBAR", condition: "px < 0.27" }, cause_id: null, depth: 0 },
@@ -320,18 +340,24 @@ export const STRATEGIES: Strategy[] = [
   },
 ];
 
-export const LIMITS: Limits = {
-  limits: {
-    risk_per_trade_pct: "1",
-    max_position_pct: "20",
-    per_trade_usd: "20",
-    daily_cap_usd: "50",
-    approval_above_usd: "20",
-    drawdown_kill_pct: "10",
-    forecast_p_up_gte: "0.70",
-  },
-  pending: [],
+// Executor policy defaults (internal/executor/policy/limits.go).
+export const LIMIT_DEFAULTS: Record<string, string> = {
+  risk_per_trade_bps: "100",
+  max_position_bps: "2000",
+  per_trade_usd: "20",
+  per_day_usd: "50",
+  drawdown_kill_bps: "1000",
+  approval_above_usd: "20",
+  slippage_bps: "100",
+  oracle_deviation_bps: "200",
+  forecast_p_up_min: "0.70",
+  cooldown_sec: "1800",
+  approval_ttl_sec: "900",
+  chase_max_moves: "3",
+  chase_max_distance_bps: "300",
 };
+
+export const LIMITS: Limits = { limits: { ...LIMIT_DEFAULTS }, pending: [] };
 
 export const LLM_CONNECTIONS: LlmConnection[] = [
   { id: 1, name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", extra_params: { reasoning_format: "hidden" }, tls_mode: "verify", max_concurrency: 3, unlimited: false },
