@@ -539,3 +539,20 @@ func TestLoginUnlocksWalletWithSamePassphrase(t *testing.T) {
 		t.Fatalf("unlock calls %v", len(got))
 	}
 }
+
+func TestDraftStrategyCompilesPlainEnglish(t *testing.T) {
+	a := newAPI(t)
+	a.server.Chat.Compile = func(_ context.Context, text string) (CompileResult, error) {
+		if text != "buy HBAR when RSI < 30" {
+			t.Fatalf("text %q", text)
+		}
+		return CompileResult{Spec: json.RawMessage(`{"assets":["HBAR"]}`), Validation: svc.Validation{Valid: true}}, nil
+	}
+	status, out, raw := a.do("POST", "/strategies/draft", PRINCIPAL_HUMAN, map[string]any{"prompt": "buy HBAR when RSI < 30"})
+	if status != http.StatusOK || out["kind"] != "spec" || out["valid"] != true || out["spec"] == nil {
+		t.Fatalf("status %d body %s", status, raw)
+	}
+	if status, _, _ := a.do("POST", "/strategies/draft", PRINCIPAL_HUMAN, map[string]any{"prompt": " "}); status != http.StatusBadRequest {
+		t.Fatalf("blank prompt status %d", status)
+	}
+}

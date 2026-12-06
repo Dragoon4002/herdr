@@ -52,6 +52,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	routes.HandleFunc("GET /decisions/{id}", s.decision)
 	routes.HandleFunc("POST /decisions/{id}/execute", humanOnly(s.execute))
 	routes.HandleFunc("POST /trigger", s.trigger)
+	routes.HandleFunc("POST /strategies/draft", humanOnly(s.draftStrategy))
 	routes.HandleFunc("GET /inbox", s.inbox)
 	routes.HandleFunc("POST /inbox/{event_id}/ack", s.ack)
 	routes.HandleFunc("GET /llm/usage", s.usage)

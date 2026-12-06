@@ -274,7 +274,7 @@ export const useChangeLimits = () =>
 
 export const useConfirmLimit = () => useInvalidating((id: number) => api<LimitChange>("executor", `/limits/pending/${id}/confirm`, { body: {} }), [keys.limits]);
 
-export const useDraftStrategy = () => useMutation({ mutationFn: (prompt: string) => api<StrategyDraft>("strategy", "/strategies/draft", { body: { prompt } }) });
+export const useDraftStrategy = () => useMutation({ mutationFn: (prompt: string) => api<StrategyDraft>("orchestrator", "/strategies/draft", { body: { prompt } }) });
 
 export const useValidateStrategy = () =>
   useMutation({ mutationFn: (draft: StrategyDraft) => api<{ valid: boolean; errors: ValidationError[] }>("strategy", "/strategies/validate", { body: draft }) });

@@ -376,7 +376,7 @@ export const handlers = [
     s.status = "stopped";
     return HttpResponse.json(s);
   }),
-  http.post(api("/strategy/strategies/draft"), async ({ request }) => {
+  http.post(api("/orchestrator/strategies/draft"), async ({ request }) => {
     const { prompt } = (await request.json()) as { prompt: string };
     await sleep(900);
     return HttpResponse.json({ kind: "spec", spec: strategyFromEnglish(prompt) });
