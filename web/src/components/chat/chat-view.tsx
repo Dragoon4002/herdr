@@ -1,30 +1,48 @@
 "use client";
 
-import { ArrowUp, Square } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { useChat } from "@/hooks/use-chat";
+import { ArrowDown, CornerDownRight, Gavel, MessageCircle } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useChat, type ChatTurn } from "@/hooks/use-chat";
 import { ChatMessage } from "./chat-message";
+import { Composer } from "./composer";
 
-const SUGGESTIONS = ["How does NVDA look?", "Buy $20 HBAR", "Buy $25 NVDA", "Buy $500 TSLA", "Should I add HBAR here?"];
+const STARTERS = [
+  {
+    icon: MessageCircle,
+    title: "Ask the herd",
+    body: "Prices, positions, risk. Answers come from live Hyperliquid data and your fund.",
+    prompt: "How does NVDA look right now?",
+    className: "bg-gradient-to-br from-brass/35 via-brass/15 to-brass/5 border-brass/20",
+  },
+  {
+    icon: Gavel,
+    title: "Convene the committee",
+    body: "Analysts, a bull and a bear, three risk voices and a PM debate one token.",
+    prompt: "Run the full committee on hBTC",
+    className: "bg-gradient-to-br from-white/[0.06] to-transparent",
+  },
+];
 
-function Intro({ onPick }: { onPick: (s: string) => void }) {
+function Hero({ onSend, streaming, onStop }: { onSend: (m: string) => void; streaming: boolean; onStop: () => void }) {
   return (
-    <div className="py-6 sm:py-12">
-      <h1 className="max-w-[18ch] text-3xl font-light tracking-tight sm:text-[2.75rem] sm:leading-[1.1]">Ask the herd before you trade.</h1>
-      <p className="mt-3 max-w-[56ch] text-muted-foreground">
-        Every question runs through analysts, a bull and a bear, three risk voices and a portfolio manager. Every trade still has to pass
-        your limits.
-      </p>
-      <ul aria-label="Suggested questions" className="mt-6 flex flex-wrap gap-2">
-        {SUGGESTIONS.map((s) => (
-          <li key={s}>
+    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-3xl flex-col items-center justify-center pb-16">
+      {/* eslint-disable-next-line @next/next/no-img-element -- static export serves the mark as-is */}
+      <img src="/herdr-mark.png" alt="" width={40} height={40} className="mb-6 size-10 opacity-90" />
+      <h1 className="mb-10 text-center text-3xl font-light tracking-tight sm:text-[2.6rem]">What should the herd look at?</h1>
+      <Composer className="w-full" placeholder="Ask about a token, or tell Herdr what to buy" streaming={streaming} onSend={onSend} onStop={onStop} />
+      <ul className="mt-8 grid w-full gap-3 sm:grid-cols-2">
+        {STARTERS.map(({ icon: Icon, title, body, prompt, className }) => (
+          <li key={title}>
             <button
               type="button"
-              onClick={() => onPick(s)}
-              className="rounded-lg border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-brass/60 hover:text-foreground"
+              onClick={() => onSend(prompt)}
+              className={`h-full w-full rounded-2xl border p-5 text-left transition-colors hover:border-white/20 ${className}`}
             >
-              {s}
+              <span className="flex items-center gap-2 text-[1.05rem]">
+                <Icon aria-hidden className="size-4" />
+                {title}
+              </span>
+              <span className="mt-1.5 block text-sm leading-relaxed text-muted-foreground">{body}</span>
             </button>
           </li>
         ))}
@@ -33,9 +51,29 @@ function Intro({ onPick }: { onPick: (s: string) => void }) {
   );
 }
 
-export function ChatView() {
+function followUps(turns: ChatTurn[]): string[] {
+  const asset = turns.findLast((t) => t.verdict)?.verdict?.asset;
+  if (!asset) return ["What is the fund holding right now?", "Which token looks strongest today?", "Run the full committee on hETH"];
+  return [`What is the bear case on ${asset}?`, `Size a $250 position in ${asset}`, `How did ${asset} trade this week?`];
+}
+
+function FollowUps({ items, onPick }: { items: string[]; onPick: (s: string) => void }) {
+  return (
+    <ul aria-label="Follow-up questions" className="divide-y border-t">
+      {items.map((s) => (
+        <li key={s}>
+          <button type="button" onClick={() => onPick(s)} className="flex w-full items-center gap-3 py-3.5 text-left text-[0.95rem] text-muted-foreground transition-colors hover:text-foreground">
+            <CornerDownRight aria-hidden className="size-4 shrink-0" />
+            {s}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ChatView({ rail }: { rail?: ReactNode }) {
   const { turns, isStreaming, send, stop } = useChat();
-  const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -43,63 +81,36 @@ export function ChatView() {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns]);
 
-  const submit = (text: string) => {
-    const message = text.trim();
-    if (!message || isStreaming) return;
-    setDraft("");
+  const onSend = (message: string) => {
     send(message);
     inputRef.current?.focus();
   };
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    submit(draft);
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      submit(draft);
-    }
-  };
+  if (turns.length === 0) return <Hero onSend={onSend} streaming={isStreaming} onStop={stop} />;
 
   return (
-    <div className="flex min-h-[calc(100dvh-6.5rem)] flex-col">
-      <div className="flex-1 space-y-6" aria-live="polite" aria-busy={isStreaming}>
-        {turns.length === 0 ? (
-          <Intro onPick={submit} />
-        ) : (
-          turns.map((t, i) => <ChatMessage key={t.id} turn={t} streaming={isStreaming && i === turns.length - 1} />)
-        )}
-        <div ref={endRef} />
-      </div>
-      <form onSubmit={onSubmit} className="sticky bottom-0 mt-6 bg-gradient-to-t from-background from-70% to-transparent pt-4 pb-2">
-        <div className="flex items-end gap-2 rounded-xl border bg-card p-1.5 focus-within:border-brass/60">
-          <label htmlFor="chat-input" className="sr-only">
-            Message the advisor
-          </label>
-          <textarea
-            id="chat-input"
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="Ask about an asset, or tell Herdr what to buy"
-            className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:outline-none"
-          />
-          {isStreaming ? (
-            <Button type="button" size="icon" variant="outline" className="size-10" onClick={stop} aria-label="Stop response">
-              <Square aria-hidden />
-            </Button>
-          ) : (
-            <Button type="submit" size="icon" className="size-10" disabled={!draft.trim()} aria-label="Send message">
-              <ArrowUp aria-hidden />
-            </Button>
-          )}
+    <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col">
+        <div className="flex-1 space-y-10 pt-4" aria-live="polite" aria-busy={isStreaming}>
+          {turns.map((t, i) => (
+            <ChatMessage key={t.id} turn={t} streaming={isStreaming && i === turns.length - 1} />
+          ))}
+          {!isStreaming && <FollowUps items={followUps(turns)} onPick={onSend} />}
+          <div ref={endRef} />
         </div>
-        <p className="mt-1.5 px-2 text-xs text-muted-foreground">Enter to send, Shift+Enter for a new line.</p>
-      </form>
+        <div className="sticky bottom-0 mt-6 bg-gradient-to-t from-background from-75% to-transparent pt-6 pb-4">
+          <button
+            type="button"
+            onClick={() => endRef.current?.scrollIntoView({ behavior: "smooth" })}
+            aria-label="Scroll to latest"
+            className="mx-auto mb-3 grid size-8 place-items-center rounded-full border bg-card text-muted-foreground hover:text-foreground"
+          >
+            <ArrowDown aria-hidden className="size-4" />
+          </button>
+          <Composer ref={inputRef} placeholder="Ask a follow-up" streaming={isStreaming} onSend={onSend} onStop={stop} />
+        </div>
+      </div>
+      {rail && <div className="hidden xl:block">{rail}</div>}
     </div>
   );
 }

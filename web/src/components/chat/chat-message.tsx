@@ -21,7 +21,7 @@ function ToolChip({ tool }: { tool: ToolCall }) {
       layout
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs"
+      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-muted-foreground"
     >
       <Wrench aria-hidden className="size-3 text-muted-foreground" />
       <span className="font-mono">{tool.name}</span>
@@ -53,13 +53,14 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
   if (turn.role === "user") {
     return (
       <div className="flex justify-end">
-        <p className="max-w-[80%] rounded-xl rounded-br-sm bg-raised px-3.5 py-2 break-words whitespace-pre-wrap">{turn.text}</p>
+        <p className="max-w-[80%] rounded-2xl bg-raised px-5 py-3 text-[1.05rem] break-words whitespace-pre-wrap">{turn.text}</p>
       </div>
     );
   }
   const empty = !turn.text && !turn.tools.length && !turn.error;
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">{streaming ? "Working" : turn.error ? "Stopped" : "Finished"}</p>
       {turn.tools.length > 0 && (
         <ul aria-label="Tools used" className="flex flex-wrap gap-1.5">
           <AnimatePresence>
@@ -76,7 +77,7 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
           <ChatCommitteeProgress key={t.id} asset={String(t.args?.asset ?? "")} />
         ))}
       {turn.text && (
-        <p className="max-w-[68ch] leading-relaxed whitespace-pre-wrap">
+        <p className="font-serif text-[1.2rem] leading-[1.7] whitespace-pre-wrap text-foreground/95">
           {turn.text}
           {streaming && !turn.verdict && !turn.proposal && <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse bg-brass" />}
         </p>

@@ -1,6 +1,5 @@
 "use client";
 
-import { Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useUnlockWallet, useWallet } from "@/lib/api/queries";
+import { KillSwitch } from "./kill-switch";
 import { Logo } from "./nav";
 
 const NOT_CONFIGURED = 404;
@@ -22,15 +22,13 @@ function UnlockScreen() {
   };
 
   return (
-    <div className="grid min-h-[60dvh] place-items-center">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl border bg-card p-6">
+    <div className="grid min-h-dvh place-items-center px-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-7 rounded-2xl border bg-card p-7">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-normal">
-            <Lock aria-hidden className="size-5 text-brass" /> Herdr is locked
-          </h1>
+          <h1 className="text-2xl font-light">Herdr is locked</h1>
           <p className="mt-1 text-sm text-muted-foreground">Enter your master passphrase to unlock the wallet and resume the agent.</p>
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-3">
           <Label htmlFor="unlock-passphrase">Master passphrase</Label>
           <Input
             id="unlock-passphrase"
@@ -51,6 +49,10 @@ function UnlockScreen() {
         <Button type="submit" className="h-10 w-full" disabled={unlock.isPending || !passphrase}>
           {unlock.isPending ? "Unlocking…" : "Unlock"}
         </Button>
+        {/* Paper trading runs without the wallet, so pausing must stay reachable while locked. */}
+        <div className="flex justify-center border-t pt-5">
+          <KillSwitch />
+        </div>
       </form>
     </div>
   );
@@ -67,7 +69,7 @@ export function WalletGate({ children }: { children: ReactNode }) {
 
   if (wallet.isPending || notConfigured) {
     return (
-      <div role="status" aria-label="Loading Herdr" className="grid min-h-[60dvh] place-items-center">
+      <div role="status" aria-label="Loading Herdr" className="grid min-h-dvh place-items-center">
         <Logo className="animate-pulse" />
       </div>
     );

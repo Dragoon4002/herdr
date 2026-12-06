@@ -42,7 +42,7 @@ export function LoginForm() {
           <h1 className="text-2xl font-normal">Sign in</h1>
           <p className="mt-1 text-sm text-muted-foreground">Use the master passphrase you set during setup.</p>
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-3">
           <Label htmlFor="login-passphrase">Master passphrase</Label>
           <Input
             id="login-passphrase"

@@ -20,7 +20,6 @@ import { EventFeed } from "./event-feed";
 import { KillSwitch } from "./kill-switch";
 import { Logo, NavList } from "./nav";
 import { SignOutButton } from "./sign-out";
-import { WalletGate } from "./wallet-gate";
 
 function MobileNav() {
   const [open, setOpen] = useState(false);
@@ -122,7 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             animate="enter"
             className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-6 sm:px-6 lg:px-8"
           >
-            <WalletGate>{children}</WalletGate>
+            {children}
           </motion.main>
         </div>
       </div>
