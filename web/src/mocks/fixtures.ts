@@ -7,6 +7,7 @@ import type {
   HerdrEvent,
   Limits,
   LlmConnection,
+  LlmRoleBinding,
   NewsItem,
   Order,
   Portfolio,
@@ -344,9 +345,11 @@ export const LIMITS: Limits = {
 };
 
 export const LLM_CONNECTIONS: LlmConnection[] = [
-  { id: "llm_or", provider: "OpenRouter", base_url: "https://openrouter.ai/api/v1", models: ["anthropic/claude-sonnet-4.5", "openai/gpt-5-mini", "qwen/qwen3-235b"], status: "ok" },
-  { id: "llm_ollama", provider: "Ollama", base_url: "http://ollama:11434/v1", models: ["qwen3:14b", "llama3.3:8b"], status: "untested" },
+  { id: 1, name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", extra_params: { reasoning_format: "hidden" }, tls_mode: "verify", max_concurrency: 3, unlimited: false },
+  { id: 2, name: "Ollama", type: "openai", base_url: "http://ollama:11434/v1", extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: true },
 ];
+
+export const LLM_ROLES: LlmRoleBinding[] = [{ role: "default", connection_id: 1, model: "qwen/qwen3-32b" }];
 
 export const AGENT_TOKENS: AgentToken[] = [
   { id: "tok_1", name: "Laptop Claude Code", client: "claude-code", scopes: ["read", "analyze", "intent"], created_at: ago(50), last_used_at: ago(0.5) },

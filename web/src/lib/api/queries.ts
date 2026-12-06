@@ -23,7 +23,8 @@ import type {
   History,
   Limits,
   LlmConnection,
-  LlmRoles,
+  LlmConnectionInput,
+  LlmRoleBinding,
   LlmTestResult,
   ModeState,
   NewsItem,
@@ -204,7 +205,10 @@ export function useLlmConnections() {
 }
 
 export function useLlmRoles() {
-  return useQuery({ queryKey: [...keys.llm, "roles"], queryFn: ({ signal }) => api<LlmRoles>("orchestrator", "/llm/roles", { signal }) });
+  return useQuery({
+    queryKey: [...keys.llm, "roles"],
+    queryFn: ({ signal }) => api<{ roles: LlmRoleBinding[] }>("orchestrator", "/llm/roles", { signal }).then((r) => r.roles),
+  });
 }
 
 export function useAgentTokens() {
@@ -260,12 +264,16 @@ export const useCreateStrategy = () =>
 export const useStopStrategy = () => useInvalidating((id: string) => api<Strategy>("strategy", `/strategies/${id}`, { method: "DELETE" }), [keys.strategies]);
 
 export const useAddLlmConnection = () =>
-  useInvalidating((body: { provider: string; base_url: string; api_key: string }) => api<LlmConnection>("orchestrator", "/llm/connections", { body }), [keys.llm]);
+  useInvalidating((body: LlmConnectionInput) => api<{ id: number }>("orchestrator", "/llm/connections", { body }), [keys.llm]);
 
 export const useTestLlmConnection = () =>
-  useInvalidating((id: string) => api<LlmTestResult>("orchestrator", `/llm/connections/${id}/test`, { body: {} }), [keys.llm]);
+  useMutation({ mutationFn: ({ id, model }: { id: number; model: string }) => api<LlmTestResult>("orchestrator", `/llm/connections/${id}/test`, { body: { model } }) });
 
-export const useSaveLlmRoles = () => useInvalidating((roles: LlmRoles) => api<LlmRoles>("orchestrator", "/llm/roles", { body: roles }), [keys.llm]);
+export const useSaveLlmRoles = () =>
+  useInvalidating(
+    (bindings: LlmRoleBinding[]) => Promise.all(bindings.map((body) => api<LlmRoleBinding>("orchestrator", "/llm/roles", { body }))),
+    [keys.llm],
+  );
 
 export const useCreateAgentToken = () =>
   useInvalidating((body: Pick<AgentToken, "name" | "client" | "scopes">) => api<AgentToken>("orchestrator", "/agent-tokens", { body }), [keys.agentTokens]);

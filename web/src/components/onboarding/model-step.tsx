@@ -6,72 +6,158 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/client";
-import { useAddLlmConnection, useSaveLlmRoles, useTestLlmConnection } from "@/lib/api/queries";
-import type { LlmConnection, LlmTestResult } from "@/lib/api/types";
+import { useAddLlmConnection, useLlmConnections, useLlmRoles, useSaveLlmRoles, useTestLlmConnection } from "@/lib/api/queries";
+import type { LlmConnectionInput, LlmType } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { FieldError, StepFrame } from "./step-frame";
 
-export const PROVIDERS = [
-  { id: "openai", name: "OpenAI-compatible", base_url: "https://api.openai.com/v1", needsKey: true },
-  { id: "openrouter", name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", needsKey: true },
-  { id: "anthropic", name: "Anthropic API", base_url: "https://api.anthropic.com/v1", needsKey: true },
-  { id: "ollama", name: "Ollama on this machine", base_url: "http://ollama:11434/v1", needsKey: false },
+export interface Preset {
+  id: string;
+  name: string;
+  type: LlmType;
+  base_url: string;
+  model: string;
+  extra: string;
+  concurrency: number;
+  needsKey: boolean;
+}
+
+export const PRESETS: Preset[] = [
+  { id: "groq", name: "Groq", type: "openai", base_url: "https://api.groq.com/openai/v1", model: "qwen/qwen3-32b", extra: '{"reasoning_format":"hidden"}', concurrency: 3, needsKey: true },
+  { id: "openai", name: "OpenAI", type: "openai", base_url: "https://api.openai.com/v1", model: "gpt-5-mini", extra: "", concurrency: 4, needsKey: true },
+  { id: "openrouter", name: "OpenRouter", type: "openai", base_url: "https://openrouter.ai/api/v1", model: "qwen/qwen3-235b-a22b", extra: "", concurrency: 4, needsKey: true },
+  { id: "anthropic", name: "Anthropic", type: "anthropic", base_url: "https://api.anthropic.com", model: "claude-sonnet-4-5", extra: "", concurrency: 4, needsKey: true },
+  { id: "ollama", name: "Ollama", type: "openai", base_url: "http://ollama:11434/v1", model: "qwen3:14b", extra: "", concurrency: 1, needsKey: false },
 ];
 
-export function ConnectForm({ onConnected }: { onConnected: (c: LlmConnection) => void }) {
+export interface Connected {
+  id: number;
+  name: string;
+  model: string;
+}
+
+function parseExtra(raw: string): Record<string, unknown> | undefined {
+  if (!raw.trim()) return undefined;
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("Extra params must be a JSON object");
+  return parsed as Record<string, unknown>;
+}
+
+function toInput(p: Preset, form: FormState): LlmConnectionInput {
+  const budget = Number(form.budget);
+  return {
+    name: form.name,
+    type: p.type,
+    base_url: form.base_url,
+    api_key: form.api_key,
+    extra_params: parseExtra(form.extra),
+    max_concurrency: Number(form.concurrency) || 1,
+    ...(budget > 0 ? { daily_token_budget: budget } : {}),
+  };
+}
+
+interface FormState {
+  name: string;
+  base_url: string;
+  api_key: string;
+  model: string;
+  extra: string;
+  concurrency: string;
+  budget: string;
+}
+
+const fromPreset = (p: Preset): FormState => ({ name: p.name, base_url: p.base_url, api_key: "", model: p.model, extra: p.extra, concurrency: String(p.concurrency), budget: "" });
+
+function Field({ id, label, hint, wide, children }: { id: string; label: string; hint?: string; wide?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={cn("space-y-1.5", wide && "sm:col-span-2")}>
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function PresetSelect({ value, onChange }: { value: string; onChange: (p: Preset) => void }) {
+  return (
+    <Field id="llm-provider" label="Provider">
+      <Select value={value} onValueChange={(id) => onChange(PRESETS.find((p) => p.id === id)!)}>
+        <SelectTrigger id="llm-provider" className="h-10 w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {PRESETS.map((p) => (
+            <SelectItem key={p.id} value={p.id}>
+              {p.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+export function ConnectForm({ onConnected }: { onConnected: (c: Connected) => void }) {
   const add = useAddLlmConnection();
-  const [providerId, setProviderId] = useState(PROVIDERS[1].id);
-  const provider = PROVIDERS.find((p) => p.id === providerId)!;
-  const [baseUrl, setBaseUrl] = useState(provider.base_url);
-  const [apiKey, setApiKey] = useState("");
+  const [preset, setPreset] = useState(PRESETS[0]);
+  const [form, setForm] = useState(() => fromPreset(PRESETS[0]));
+  const [parseError, setParseError] = useState("");
+  const set = (k: keyof FormState) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    add.mutate({ provider: provider.name, base_url: baseUrl, api_key: apiKey }, { onSuccess: onConnected });
+    let input: LlmConnectionInput;
+    try {
+      input = toInput(preset, form);
+    } catch (err) {
+      return setParseError(errorMessage(err));
+    }
+    setParseError("");
+    add.mutate(input, { onSuccess: ({ id }) => onConnected({ id, name: form.name, model: form.model }) });
   };
 
   return (
     <form onSubmit={submit} className="grid max-w-xl gap-4 sm:grid-cols-2">
-      <div className="space-y-1.5">
-        <Label htmlFor="llm-provider">Provider</Label>
-        <Select
-          value={providerId}
-          onValueChange={(id) => {
-            setProviderId(id);
-            setBaseUrl(PROVIDERS.find((p) => p.id === id)!.base_url);
-          }}
-        >
-          <SelectTrigger id="llm-provider" className="h-10 w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PROVIDERS.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="llm-url">Base URL</Label>
-        <Input id="llm-url" type="url" className="h-10" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} required />
-      </div>
-      {provider.needsKey && (
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="llm-key">API key</Label>
-          <Input id="llm-key" type="password" autoComplete="off" className="h-10" value={apiKey} onChange={(e) => setApiKey(e.target.value)} required />
-        </div>
+      <PresetSelect
+        value={preset.id}
+        onChange={(p) => {
+          setPreset(p);
+          setForm(fromPreset(p));
+        }}
+      />
+      <Field id="llm-name" label="Name">
+        <Input id="llm-name" className="h-10" value={form.name} onChange={set("name")} required />
+      </Field>
+      <Field id="llm-url" label="Base URL" wide>
+        <Input id="llm-url" type="url" className="h-10" value={form.base_url} onChange={set("base_url")} required />
+      </Field>
+      {preset.needsKey && (
+        <Field id="llm-key" label="API key" hint="Stored encrypted in the vault, never shown again." wide>
+          <Input id="llm-key" type="password" autoComplete="off" className="h-10" value={form.api_key} onChange={set("api_key")} required />
+        </Field>
       )}
-      {add.isError && (
+      <Field id="llm-model" label="Model" wide>
+        <Input id="llm-model" className="h-10 font-mono" value={form.model} onChange={set("model")} required />
+      </Field>
+      <Field id="llm-extra" label="Extra params (JSON)" hint="Sent with every request, e.g. reasoning settings." wide>
+        <Textarea id="llm-extra" className="font-mono" rows={2} value={form.extra} onChange={set("extra")} />
+      </Field>
+      <Field id="llm-concurrency" label="Max concurrent calls">
+        <Input id="llm-concurrency" type="number" min={1} className="h-10" value={form.concurrency} onChange={set("concurrency")} />
+      </Field>
+      <Field id="llm-budget" label="Daily token budget" hint="Blank = 200,000 tokens a day.">
+        <Input id="llm-budget" type="number" min={1} className="h-10" value={form.budget} onChange={set("budget")} />
+      </Field>
+      {(parseError || add.isError) && (
         <div className="sm:col-span-2">
-          <FieldError id="llm-error">{errorMessage(add.error)}</FieldError>
+          <FieldError id="llm-error">{parseError || errorMessage(add.error)}</FieldError>
         </div>
       )}
       <div className="sm:col-span-2">
         <Button type="submit" variant="outline" className="h-10" disabled={add.isPending}>
-          {add.isPending ? "Finding models…" : "Connect and find models"}
+          {add.isPending ? "Connecting…" : "Connect"}
         </Button>
       </div>
     </form>
@@ -88,64 +174,80 @@ function TestLine({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
-export function RolePicker({ connection, onSaved }: { connection: LlmConnection; onSaved: () => void }) {
+function ModelInput({ id, label, hint, value, onChange }: { id: string; label: string; hint: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <Field id={id} label={label} hint={hint}>
+      <Input id={id} className="h-10 font-mono" value={value} onChange={(e) => onChange(e.target.value)} required />
+    </Field>
+  );
+}
+
+// Unbound roles fall back to "default", so the deep model there covers the committee and the compiler.
+export function RolePicker({ connection, onSaved }: { connection: Connected; onSaved: () => void }) {
   const test = useTestLlmConnection();
   const save = useSaveLlmRoles();
-  const [deep, setDeep] = useState(connection.models[0]);
-  const [quick, setQuick] = useState(connection.models.at(-1)!);
-  const result = test.data as LlmTestResult | undefined;
-
-  const pick = (id: string, label: string, value: string, set: (v: string) => void, hint: string) => (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={set}>
-        <SelectTrigger id={id} className="h-10 w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {connection.models.map((m) => (
-            <SelectItem key={m} value={m}>
-              {m}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
+  const [deep, setDeep] = useState(connection.model);
+  const [quick, setQuick] = useState(connection.model);
+  const result = test.data;
+  const passed = !!result && result.tools && result.json;
+  const bind = (role: "default" | "quick" | "chat", model: string) => ({ role, connection_id: connection.id, model });
 
   return (
     <div className="max-w-xl space-y-4 rounded-xl border p-4">
       <p className="text-sm">
-        Connected to <span className="font-semibold">{connection.provider}</span>. Found {connection.models.length} models.
+        Pick models on <span className="font-semibold">{connection.name}</span>.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        {pick("role-deep", "Deep model", deep, setDeep, "Committee, debate and portfolio manager.")}
-        {pick("role-quick", "Quick model", quick, setQuick, "Chat replies, parsing, summaries.")}
+        <ModelInput id="role-deep" label="Deep model" hint="Committee, debate and portfolio manager." value={deep} onChange={setDeep} />
+        <ModelInput id="role-quick" label="Quick model" hint="Chat replies, analysts, summaries." value={quick} onChange={setQuick} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" className="h-9" disabled={test.isPending} onClick={() => test.mutate(connection.id)}>
+        <Button type="button" variant="outline" className="h-9" disabled={test.isPending} onClick={() => test.mutate({ id: connection.id, model: deep })}>
           {test.isPending ? "Testing…" : "Test tool calls and JSON"}
         </Button>
         {result && (
           <ul aria-label="Model test results" className="flex flex-wrap gap-x-4">
-            <TestLine ok={result.tool_call} label="Tool call" />
+            <TestLine ok={result.tools} label="Tool call" />
             <TestLine ok={result.json} label="JSON output" />
           </ul>
         )}
+        {result?.error && <FieldError id="test-error">{result.error}</FieldError>}
         {test.isError && <FieldError id="test-error">{errorMessage(test.error)}</FieldError>}
       </div>
-      <Button type="button" className="h-10" disabled={!result?.ok || save.isPending} onClick={() => save.mutate({ deep, quick }, { onSuccess: onSaved })}>
+      <Button
+        type="button"
+        className="h-10"
+        disabled={!passed || save.isPending}
+        onClick={() => save.mutate([bind("default", deep), bind("quick", quick), bind("chat", quick)], { onSuccess: onSaved })}
+      >
         {save.isPending ? "Saving…" : "Use these models"}
       </Button>
-      {!result?.ok && <p className="text-xs text-muted-foreground">Run the test first. Models that fail either check can’t run the committee.</p>}
+      {!passed && <p className="text-xs text-muted-foreground">Run the test first. Models that fail either check can’t run the committee.</p>}
+    </div>
+  );
+}
+
+function ExistingModel({ onContinue }: { onContinue: () => void }) {
+  const roles = useLlmRoles();
+  const connections = useLlmConnections();
+  const binding = roles.data?.find((r) => r.role === "default");
+  const conn = connections.data?.find((c) => c.id === binding?.connection_id);
+  if (!binding || !conn) return null;
+  return (
+    <div className="flex max-w-xl flex-wrap items-center justify-between gap-3 rounded-xl border border-bull/40 bg-bull/5 p-4">
+      <p className="flex items-center gap-2 text-sm">
+        <CheckCircle2 aria-hidden className="size-4 text-bull" /> {conn.name} · <span className="font-mono">{binding.model}</span> is connected
+      </p>
+      <Button className="h-9" onClick={onContinue}>
+        Use it
+      </Button>
     </div>
   );
 }
 
 export function ModelStep({ onDone }: { onDone: (ownAgent: boolean) => void }) {
   const [choice, setChoice] = useState<"herdr" | "own">("herdr");
-  const [connection, setConnection] = useState<LlmConnection | null>(null);
+  const [connection, setConnection] = useState<Connected | null>(null);
 
   const option = (value: "herdr" | "own", Icon: typeof Bot, title: string, body: string) => (
     <label
@@ -182,6 +284,7 @@ export function ModelStep({ onDone }: { onDone: (ownAgent: boolean) => void }) {
         {option("herdr", Bot, "Herdr runs its own committee", "Bring an API key or a local model.")}
         {option("own", Terminal, "I’ll use my own agent", "Claude Code, Codex or opencode on this machine does the thinking. Add a model later.")}
       </fieldset>
+      {choice === "herdr" && <ExistingModel onContinue={() => onDone(false)} />}
       {choice === "herdr" && (connection ? <RolePicker connection={connection} onSaved={() => onDone(false)} /> : <ConnectForm onConnected={setConnection} />)}
     </StepFrame>
   );

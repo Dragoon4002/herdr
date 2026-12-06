@@ -341,24 +341,43 @@ export interface Decision {
   hcs: HcsRecord[];
 }
 
+export type LlmType = "openai" | "anthropic";
+
 export interface LlmConnection {
-  id: string;
-  provider: string;
+  id: number;
+  name: string;
+  type: LlmType;
   base_url: string;
-  models: string[];
-  status?: "ok" | "failed" | "untested";
+  extra_params: Record<string, unknown> | null;
+  tls_mode: string;
+  max_concurrency: number;
+  daily_token_budget?: number;
+  unlimited: boolean;
 }
 
-export interface LlmRoles {
-  deep: string;
-  quick: string;
+export interface LlmConnectionInput {
+  name: string;
+  type: LlmType;
+  base_url: string;
+  api_key: string;
+  extra_params?: Record<string, unknown>;
+  max_concurrency?: number;
+  daily_token_budget?: number;
+}
+
+export type LlmRole = "default" | "deep" | "quick" | "chat" | "compiler";
+
+export interface LlmRoleBinding {
+  role: LlmRole;
+  connection_id: number;
+  model: string;
 }
 
 export interface LlmTestResult {
-  ok: boolean;
-  tool_call: boolean;
+  tools: boolean;
   json: boolean;
-  message?: string;
+  latency_ms: number;
+  error?: string;
 }
 
 export interface AgentToken {

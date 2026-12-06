@@ -9,6 +9,8 @@ import type {
   ForecastSettings,
   DecisionSummary,
   HerdrEvent,
+  LlmConnectionInput,
+  LlmRoleBinding,
   Mode,
   Order,
   Strategy,
@@ -37,7 +39,7 @@ function freshDb() {
     strategies: clone(F.STRATEGIES),
     limits: clone(F.LIMITS),
     llm: clone(F.LLM_CONNECTIONS),
-    roles: { deep: "anthropic/claude-sonnet-4.5", quick: "openai/gpt-5-mini" },
+    roles: clone(F.LLM_ROLES),
     tokens: clone(F.AGENT_TOKENS),
     backtests: new Map<string, number>(),
     nextId: 2000,
@@ -501,26 +503,27 @@ export const handlers = [
   }),
   http.get(api("/orchestrator/llm/connections"), () => HttpResponse.json({ connections: db.llm })),
   http.post(api("/orchestrator/llm/connections"), async ({ request }) => {
-    const body = (await request.json()) as { provider: string; base_url: string };
-    await sleep(600);
-    const conn = { id: `llm_${db.nextId++}`, provider: body.provider, base_url: body.base_url, models: ["qwen3:14b", "gpt-5-mini", "claude-sonnet-4.5"], status: "untested" as const };
-    db.llm.push(conn);
-    return HttpResponse.json(conn);
+    const { api_key: _key, ...body } = (await request.json()) as LlmConnectionInput;
+    if (!body.name || !["openai", "anthropic"].includes(body.type)) return err(400, "invalid_connection", "name and type (openai|anthropic) are required");
+    await sleep(300);
+    const id = db.nextId++;
+    db.llm.push({ extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: false, ...body, id });
+    return HttpResponse.json({ id }, { status: 201 });
   }),
   http.post(api("/orchestrator/llm/connections/:id/test"), async ({ params }) => {
-    await sleep(900);
-    const conn = db.llm.find((c) => c.id === params.id);
-    if (!conn) return err(404, "not_found", "Connection not found");
-    conn.status = "ok";
-    return HttpResponse.json({ ok: true, tool_call: true, json: true });
+    await sleep(600);
+    if (!db.llm.some((c) => c.id === Number(params.id))) return err(404, "not_found", "connection not found");
+    return HttpResponse.json({ tools: true, json: true, latency_ms: 640 });
   }),
-  http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json(db.roles)),
+  http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json({ roles: db.roles })),
   http.post(api("/orchestrator/llm/roles"), async ({ request }) => {
-    db.roles = (await request.json()) as typeof db.roles;
-    return HttpResponse.json(db.roles);
+    const binding = (await request.json()) as LlmRoleBinding;
+    if (!binding.role || !binding.model || !binding.connection_id) return err(400, "invalid_role", "role, connection_id and model are required");
+    db.roles = [...db.roles.filter((r) => r.role !== binding.role), binding];
+    return HttpResponse.json(binding);
   }),
   http.get(api("/orchestrator/llm/usage"), () =>
-    HttpResponse.json({ rows: [{ connection: "OpenRouter", role: "deep", input_tokens: 182_400, output_tokens: 21_300, budget: 1_000_000 }, { connection: "OpenRouter", role: "quick", input_tokens: 96_000, output_tokens: 8_400, budget: 1_000_000 }] }),
+    HttpResponse.json({ rows: [{ connection: "Groq", role: "deep", input_tokens: 182_400, output_tokens: 21_300, budget: 1_000_000 }, { connection: "Groq", role: "quick", input_tokens: 96_000, output_tokens: 8_400, budget: 1_000_000 }] }),
   ),
   http.get(api("/orchestrator/forecast/settings"), () => HttpResponse.json(db.forecast)),
   http.put(api("/orchestrator/forecast/settings"), async ({ request }) => {
