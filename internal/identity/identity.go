@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -47,7 +48,13 @@ type Service struct {
 	mu    sync.Mutex
 }
 
-func DisplayName(fundName string) string { return "Herdr " + fundName + " AI" }
+// Funds are often already named "Herdr ...", so the brand prefix is only added when missing.
+func DisplayName(fundName string) string {
+	if strings.HasPrefix(strings.ToLower(fundName), "herdr") {
+		return fundName + " AI"
+	}
+	return "Herdr " + fundName + " AI"
+}
 
 // Ensure is idempotent per fund name: a stored identity is returned without touching the network.
 func (s *Service) Ensure(ctx context.Context, fundName string) (string, string, error) {

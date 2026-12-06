@@ -52,7 +52,7 @@ func announceSetupCode(ctx context.Context, auth *Auth) error {
 	if err != nil || code == "" {
 		return err
 	}
-	slog.Warn("first-run setup code: " + code + " — enter it at http://localhost:3000/setup")
+	slog.Warn("first-run setup code: " + code + " — enter it at http://localhost:8000/setup")
 	return nil
 }
 

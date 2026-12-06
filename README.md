@@ -6,7 +6,7 @@ Self-hosted AI fund on Hedera. A committee of LLM agents debates every trade; a 
 
 ```bash
 cp .env.example .env   # optional keys
-make up                # http://localhost:3000
+make up                # http://localhost:8000
 ```
 
 Requires Docker. Optional profiles: `ollama` (local LLM), `gpu` (forecasting on CUDA).
