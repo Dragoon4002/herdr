@@ -17,6 +17,7 @@ import { useMode } from "@/lib/api/queries";
 import { EventFeed } from "./event-feed";
 import { KillSwitch } from "./kill-switch";
 import { Logo, NavList } from "./nav";
+import { SignOutButton } from "./sign-out";
 import { WalletGate } from "./wallet-gate";
 
 function MobileNav() {
@@ -75,7 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <nav aria-label="Main" className="flex-1">
             <NavList />
           </nav>
-          <p className="px-2 text-xs text-muted-foreground">Self-hosted on Hedera mainnet</p>
+          <SignOutButton className="h-9 justify-start px-3 text-muted-foreground" />
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:px-6">

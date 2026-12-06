@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Action } from "@/lib/api/types";
 import { NVDA_VERDICT } from "@/mocks/fixtures";
+import { db } from "@/mocks/handlers";
 import { renderWithClient } from "@/test/render";
 import { ProposalCard } from "./proposal-card";
 import { VerdictCard } from "./verdict-card";
@@ -34,29 +35,36 @@ describe("VerdictCard", () => {
   });
 });
 
+function proposalFor(asset_out: string, amount: string, summary: string) {
+  const id = db.nextDecisionId++;
+  db.decisions.unshift({ id, asset: asset_out, verdict: "Buy", source: "committee", created_at: new Date().toISOString(), mode: "paper" });
+  db.decisionActions.set(id, { ...action(asset_out, amount), decision_id: id });
+  return { action: action(asset_out, amount), summary, decision_id: id };
+}
+
 describe("ProposalCard", () => {
   it("executes a small trade", async () => {
-    const { user } = renderWithClient(<ProposalCard proposal={{ action: action("HBAR", "20000000"), summary: "Buy $20 of HBAR" }} />);
-    await user.click(screen.getByRole("button", { name: /approve and send/i }));
+    const { user } = renderWithClient(<ProposalCard proposal={proposalFor("HBAR", "20000000", "Buy $20 of HBAR")} />);
+    await user.click(screen.getByRole("button", { name: /execute trade/i }));
     expect(await screen.findByText(/Executed/)).toBeInTheDocument();
   });
 
   it("holds a large trade for approval", async () => {
-    const { user } = renderWithClient(<ProposalCard proposal={{ action: action("NVDA", "25000000"), summary: "Buy $25 of NVDA" }} />);
-    await user.click(screen.getByRole("button", { name: /approve and send/i }));
+    const { user } = renderWithClient(<ProposalCard proposal={proposalFor("NVDA", "25000000", "Buy $25 of NVDA")} />);
+    await user.click(screen.getByRole("button", { name: /execute trade/i }));
     expect(await screen.findByText(/Held for approval/)).toBeInTheDocument();
   });
 
   it("shows the risk gate denial and reason", async () => {
-    const { user } = renderWithClient(<ProposalCard proposal={{ action: action("TSLA", "500000000"), summary: "Buy $500 of TSLA" }} />);
-    await user.click(screen.getByRole("button", { name: /approve and send/i }));
+    const { user } = renderWithClient(<ProposalCard proposal={proposalFor("TSLA", "500000000", "Buy $500 of TSLA")} />);
+    await user.click(screen.getByRole("button", { name: /execute trade/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Risk gate denied: max position/);
     expect(screen.getByText(/24% > 20%/)).toBeInTheDocument();
   });
 
-  it("rejecting sends nothing", async () => {
-    const { user } = renderWithClient(<ProposalCard proposal={{ action: action("HBAR", "20000000"), summary: "Buy $20 of HBAR" }} />);
-    await user.click(screen.getByRole("button", { name: /reject/i }));
+  it("skipping sends nothing", async () => {
+    const { user } = renderWithClient(<ProposalCard proposal={proposalFor("HBAR", "20000000", "Buy $20 of HBAR")} />);
+    await user.click(screen.getByRole("button", { name: /skip/i }));
     expect(screen.getByText(/Nothing was sent/)).toBeInTheDocument();
   });
 });

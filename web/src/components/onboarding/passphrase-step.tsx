@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { errorMessage } from "@/lib/api/client";
+import { useSetupPassphrase } from "@/lib/api/queries";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -24,12 +26,13 @@ export function PassphraseStep({ onDone }: Props) {
   const [confirm, setConfirm] = useState("");
   const [autoUnlock, setAutoUnlock] = useState(false);
   const [touched, setTouched] = useState(false);
+  const setup = useSetupPassphrase();
   const problem = passphraseProblem(value, confirm);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (!problem) onDone(value, autoUnlock);
+    if (!problem) setup.mutate(value, { onSuccess: () => onDone(value, autoUnlock) });
   };
 
   return (
@@ -38,9 +41,12 @@ export function PassphraseStep({ onDone }: Props) {
         title="Secure this instance"
         description="One master passphrase signs you in to the dashboard and encrypts the wallet key. Herdr can’t recover it, so store it in your password manager."
         footer={
-          <Button type="submit" className="h-10 px-5">
-            Continue
-          </Button>
+          <>
+            <Button type="submit" className="h-10 px-5" disabled={setup.isPending}>
+              {setup.isPending ? "Saving…" : "Continue"}
+            </Button>
+            {setup.isError && <FieldError id="setup-error">{errorMessage(setup.error)}</FieldError>}
+          </>
         }
       >
         <div className="max-w-md space-y-1.5">

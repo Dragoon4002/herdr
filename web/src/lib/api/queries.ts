@@ -300,3 +300,18 @@ export const useAssociateTokens = () =>
 
 export const useConnectTelegram = () =>
   useMutation({ mutationFn: (bot_token: string) => api<{ chat_id: string; test_sent: boolean }>("orchestrator", "/integrations/telegram", { body: { bot_token } }) });
+
+export const useLogin = () => useMutation({ mutationFn: (passphrase: string) => api<{ ok: boolean }>("orchestrator", "/auth/login", { body: { passphrase } }) });
+
+export const useSetupPassphrase = () => useMutation({ mutationFn: (passphrase: string) => api<{ ok: boolean }>("orchestrator", "/auth/setup", { body: { passphrase } }) });
+
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ ok: boolean }>("orchestrator", "/auth/logout", { body: {} }),
+    onSuccess: () => qc.clear(),
+  });
+}
+
+export const useExecuteDecision = () =>
+  useInvalidating((id: number) => api<ProposeResult>("orchestrator", `/decisions/${id}/execute`, { body: {} }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);

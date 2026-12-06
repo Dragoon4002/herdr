@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { ChatTurn } from "@/hooks/use-chat";
 import type { ToolCall } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { ExecuteDecision } from "@/components/trade/execute-decision";
 import { ProposalCard } from "./proposal-card";
 import { VerdictCard } from "./verdict-card";
 
@@ -74,6 +75,12 @@ export function ChatMessage({ turn, streaming }: { turn: ChatTurn; streaming: bo
         </p>
       )}
       {turn.verdict && <VerdictCard verdict={turn.verdict} />}
+      {turn.verdict && !turn.proposal && !streaming && turn.verdict.verdict !== "Hold" && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed px-4 py-3">
+          <p className="text-sm text-muted-foreground">Act on this verdict? The committee sized it; the risk gate still checks it.</p>
+          <ExecuteDecision decisionId={turn.verdict.decision_id} />
+        </div>
+      )}
       {turn.proposal && <ProposalCard proposal={turn.proposal} />}
       {turn.error && (
         <p role="alert" className="flex items-start gap-2 rounded-lg border border-bear/40 bg-bear/5 px-3 py-2 text-sm">

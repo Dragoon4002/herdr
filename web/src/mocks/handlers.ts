@@ -39,6 +39,8 @@ function freshDb() {
     tokens: clone(F.AGENT_TOKENS),
     backtests: new Map<string, number>(),
     nextId: 2000,
+    nextDecisionId: 44,
+    decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
     forecast: { backend: "builtin_cpu", url: "http://forecast:8090", token_set: false, preset: "balanced", paths: 30, max_context: 256, watchlist: ["HBAR", "NVDA", "SAUCE"], tf: "1h" } as ForecastSettings,
   };
@@ -142,10 +144,29 @@ function fill(action: Action): Order {
   return order;
 }
 
+function registerDecision(asset: string, verdict: DecisionSummary["verdict"], action?: Action): number {
+  const id = db.nextDecisionId++;
+  db.decisions.unshift({ id, asset, verdict, source: "committee", created_at: new Date().toISOString(), mode: db.mode.current });
+  if (action) db.decisionActions.set(id, { ...action, decision_id: id });
+  return id;
+}
+
+function decisionAction(id: number): Action | null {
+  const summary = db.decisions.find((d) => d.id === id);
+  if (!summary) return null;
+  return db.decisionActions.get(id) ?? F.makeDecision(summary).action;
+}
+
 function chatScript(message: string): { events: ChatEvent[]; pause: number } {
   const m = message.toLowerCase();
   const asset = ["nvda", "tsla", "aapl", "spy", "sauce"].find((a) => m.includes(a))?.toUpperCase() ?? "HBAR";
   const amount = /\$?(\d+(?:\.\d+)?)/.exec(m)?.[1];
+  const tools: ChatEvent[] = [
+    { event: "tool_call", data: { id: "t1", name: "snapshot", args: { asset }, status: "done" } },
+    { event: "tool_call", data: { id: "t2", name: "forecast", args: { asset, horizon: 24 }, status: "done" } },
+    { event: "tool_call", data: { id: "t3", name: "committee", args: { asset }, status: "done" } },
+  ];
+  const base = asset === "NVDA" ? F.NVDA_VERDICT : { ...F.HBAR_VERDICT, asset };
   if (/\b(buy|sell)\b/.test(m) && amount) {
     const isStock = F.STOCK_SYMBOLS.includes(asset);
     const action: Action = {
@@ -155,25 +176,24 @@ function chatScript(message: string): { events: ChatEvent[]; pause: number } {
       asset_out: asset,
       amount: String(Math.round(Number(amount) * 1e6)),
       decimals: 6,
-      source: "user",
+      source: "committee",
     };
+    const decision_id = registerDecision(asset, "Buy", action);
     return {
-      pause: 120,
+      pause: 90,
       events: [
-        { event: "tool_call", data: { id: "t1", name: "price", args: { asset }, status: "done" } },
-        { event: "tool_call", data: { id: "t2", name: isStock ? "sodax.quote" : "saucerswap.quote", args: { in: "USDC", out: asset, amount }, status: "done" } },
-        ...words(`Here is the order. $${amount} USDC into ${asset} on ${isStock ? "SODAX" : "SaucerSwap"}, quoted at ${F.PRICES[asset]}. It still goes through the risk gate when you approve.`),
-        { event: "proposal", data: { action, summary: `Buy $${amount} of ${asset}` } },
+        ...tools,
+        ...words(`The committee agrees with a small buy. $${amount} USDC into ${asset} on ${isStock ? "SODAX" : "SaucerSwap"}, quoted at ${F.PRICES[asset]}. Nothing moves until you press Execute, and the risk gate still checks it.`),
+        { event: "verdict", data: { ...base, verdict: "Buy", decision_id } },
+        { event: "proposal", data: { action: { ...action, decision_id }, summary: `Buy $${amount} of ${asset}`, decision_id } },
       ],
     };
   }
-  const verdict = asset === "NVDA" ? F.NVDA_VERDICT : { ...F.HBAR_VERDICT, asset };
+  const verdict = asset === "NVDA" ? base : { ...base, decision_id: registerDecision(asset, base.verdict) };
   return {
     pause: 90,
     events: [
-      { event: "tool_call", data: { id: "t1", name: "snapshot", args: { asset }, status: "done" } },
-      { event: "tool_call", data: { id: "t2", name: "forecast", args: { asset, horizon: 24 }, status: "done" } },
-      { event: "tool_call", data: { id: "t3", name: "committee", args: { asset }, status: "done" } },
+      ...tools,
       ...words(
         `The committee looked at ${asset}. Kronos puts the odds of a higher close in 24h at ${Math.round(verdict.p_up * 100)}%, analysts lean constructive, and the bear case is mostly about price, not the business. Verdict below.`,
       ),
@@ -204,7 +224,35 @@ function equityCurve(): [string, number][] {
 
 const api = (path: string) => `*/api${path}`;
 
+// Stands in for the HttpOnly session cookie; survives reloads like a real cookie would.
+export const MOCK_SESSION_KEY = "herdr.mock.session";
+const PUBLIC_PATHS = ["/api/orchestrator/auth/"];
+const hasSession = () => localStorage.getItem(MOCK_SESSION_KEY) === "1";
+const MIN_PASSPHRASE = 12;
+
 export const handlers = [
+  http.all(api("/*"), ({ request }) => {
+    const path = new URL(request.url).pathname;
+    if (hasSession() || PUBLIC_PATHS.some((p) => path.startsWith(p))) return;
+    return err(401, "unauthenticated", "Sign in with your master passphrase.");
+  }),
+  http.post(api("/orchestrator/auth/setup"), async ({ request }) => {
+    const { passphrase } = (await request.json()) as { passphrase: string };
+    if (passphrase.length < MIN_PASSPHRASE) return err(422, "weak_passphrase", `Use at least ${MIN_PASSPHRASE} characters.`);
+    localStorage.setItem(MOCK_SESSION_KEY, "1");
+    return HttpResponse.json({ ok: true });
+  }),
+  http.post(api("/orchestrator/auth/login"), async ({ request }) => {
+    const { passphrase } = (await request.json()) as { passphrase: string };
+    await sleep(400);
+    if (passphrase.length < MIN_PASSPHRASE) return err(401, "bad_passphrase", "That passphrase didn’t match. Check caps lock and try again.");
+    localStorage.setItem(MOCK_SESSION_KEY, "1");
+    return HttpResponse.json({ ok: true });
+  }),
+  http.post(api("/orchestrator/auth/logout"), () => {
+    localStorage.setItem(MOCK_SESSION_KEY, "0");
+    return HttpResponse.json({ ok: true });
+  }),
   http.get(api("/marketdata/sodax/tokens"), ({ request }) => {
     const kind = new URL(request.url).searchParams.get("kind");
     return HttpResponse.json({ tokens: kind ? F.TOKENS.filter((t) => t.kind === kind) : F.TOKENS });
@@ -442,6 +490,11 @@ export const handlers = [
   http.get(api("/orchestrator/decisions"), ({ request }) => {
     const asset = new URL(request.url).searchParams.get("asset");
     return HttpResponse.json({ decisions: asset ? db.decisions.filter((d) => d.asset === asset) : db.decisions });
+  }),
+  http.post(api("/orchestrator/decisions/:id/execute"), ({ params }) => {
+    const action = decisionAction(Number(params.id));
+    if (!action) return err(409, "nothing_to_execute", `Decision ${params.id} has no trade to execute.`);
+    return HttpResponse.json(propose({ ...action, decision_id: Number(params.id) }));
   }),
   http.get(api("/orchestrator/decisions/:id"), ({ params }) => {
     const summary = db.decisions.find((d) => d.id === Number(params.id));
