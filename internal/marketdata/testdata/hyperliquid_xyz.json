@@ -1,0 +1,16 @@
+[
+ {
+  "universe": [
+   {"szDecimals": 4, "name": "xyz:XYZ100", "maxLeverage": 30, "marginTableId": 30, "growthMode": "enabled"},
+   {"szDecimals": 3, "name": "xyz:NVDA", "maxLeverage": 10, "marginTableId": 10, "growthMode": "enabled"},
+   {"szDecimals": 3, "name": "xyz:SP500", "maxLeverage": 50, "marginTableId": 50, "growthMode": "enabled"},
+   {"szDecimals": 3, "name": "xyz:AAPL", "maxLeverage": 20, "marginTableId": 20, "growthMode": "enabled"}
+  ]
+ },
+ [
+  {"funding": "0.0000666947", "openInterest": "12597.9866", "prevDayPx": "26749.0", "dayNtlVlm": "211710102.34", "premium": "0.0012", "oraclePx": "26815.0", "markPx": "26847.0", "midPx": "26847.5", "impactPxs": ["26847.0", "26848.0"], "dayBaseVlm": "7917.8391"},
+  {"funding": "0.0001161149", "openInterest": "2093541.702", "prevDayPx": "133.22", "dayNtlVlm": "83055757.62", "premium": "0.0015", "oraclePx": "134.86", "markPx": "135.07", "midPx": "135.065", "impactPxs": ["135.053", "135.078"], "dayBaseVlm": "624897.187"},
+  {"funding": "0.000029856", "openInterest": "66415.314", "prevDayPx": "7269.6", "dayNtlVlm": "101173472.23", "premium": "0.00099", "oraclePx": "7268.6", "markPx": "7274.3", "midPx": "7275.85", "impactPxs": ["7275.8", "7275.9"], "dayBaseVlm": "13941.494"},
+  {"funding": "0.0", "openInterest": "0.0", "prevDayPx": "347.01", "dayNtlVlm": "0.0", "premium": null, "oraclePx": "345.45", "markPx": "", "midPx": null, "impactPxs": null, "dayBaseVlm": "0.0"}
+ ]
+]

@@ -35,6 +35,8 @@ type API struct {
 	SaucerSwap  *SaucerSwap
 	Sodax       SodaxSource
 	Events      *EventHub
+	HTokens     Deployments
+	Testnet     bool
 	MaxStreams  int32
 	PingEvery   time.Duration
 	openStreams atomic.Int32
@@ -65,6 +67,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /news", a.news)
 	mux.HandleFunc("GET /stream", a.stream)
 	mux.HandleFunc("GET /events/stream", a.eventStream)
+	mux.HandleFunc("GET /htokens", a.hTokens)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -117,7 +120,7 @@ func (a *API) price(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	a.stalePrice(w, r, asset, cmp.Or(venue, VenueBinance))
+	a.stalePrice(w, r, asset, cmp.Or(venue, a.candleVenue(asset)))
 }
 
 // Only candles from the requested venue count: another venue's close is not that venue's price.
@@ -147,12 +150,13 @@ func (a *API) history(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	candles, err := loadCandles(r.Context(), a.DB, req.asset, req.tf, req.from, req.to, MAX_HISTORY_ROWS)
+	key := seriesKey{req.asset, a.candleVenue(req.asset), req.tf}
+	candles, err := loadCandles(r.Context(), a.DB, key, req.from, req.to, MAX_HISTORY_ROWS)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, historyResponse{req.asset, req.tf, candles, candleFreshness(candles, timeframes[req.tf])})
+	writeJSON(w, http.StatusOK, historyResponse{req.asset, req.tf, candles, candleFreshness(candles, key)})
 }
 
 type historyRequest struct {
@@ -170,13 +174,13 @@ func parseHistoryRequest(query url.Values) (historyRequest, error) {
 	return req, err
 }
 
-func candleFreshness(candles []Candle, step time.Duration) freshness {
+func candleFreshness(candles []Candle, key seriesKey) freshness {
 	if len(candles) == 0 {
-		return freshness{Source: VenueBinance, TS: time.Now().UTC(), Stale: true}
+		return freshness{Source: key.venue, TS: time.Now().UTC(), Stale: true}
 	}
 	last := candles[len(candles)-1].TS
 	// The newest candle opens one step ago; two steps means the feed stopped.
-	return freshness{Source: VenueBinance, TS: last, Stale: time.Since(last) > 2*step}
+	return freshness{Source: key.venue, TS: last, Stale: time.Since(last) > 2*timeframes[key.tf]}
 }
 
 func timeRange(fromRaw, toRaw string) (time.Time, time.Time, error) {

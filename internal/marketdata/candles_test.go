@@ -115,7 +115,7 @@ func seedCandles(t *testing.T, pool *pgxpool.Pool, start time.Time, n int) {
 	for i := range n {
 		candles = append(candles, Candle{TS: start.Add(time.Duration(i) * time.Hour), O: "1", H: "1", L: "1", C: strconv.Itoa(i), V: "1"})
 	}
-	if err := upsertCandles(context.Background(), pool, "HBAR", "1h", candles); err != nil {
+	if err := upsertCandles(context.Background(), pool, seriesKey{"HBAR", VenueBinance, "1h"}, candles); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -124,7 +124,7 @@ func TestLoadCandlesKeepsNewestWithinLimit(t *testing.T) {
 	pool := setupDB(t)
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	seedCandles(t, pool, start, 5)
-	candles, err := loadCandles(context.Background(), pool, "HBAR", "1h", start, start.Add(24*time.Hour), 3)
+	candles, err := loadCandles(context.Background(), pool, seriesKey{"HBAR", VenueBinance, "1h"}, start, start.Add(24*time.Hour), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
