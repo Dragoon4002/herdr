@@ -42,7 +42,9 @@ func (f *fakeExecutor) Propose(_ context.Context, a upstream.Action) (upstream.P
 	return upstream.ProposeResult{Result: "executed"}, nil
 }
 
-func (f *fakeExecutor) Portfolio(context.Context, string) (upstream.Portfolio, error) { return f.pf, nil }
+func (f *fakeExecutor) Portfolio(context.Context, string) (upstream.Portfolio, error) {
+	return f.pf, nil
+}
 
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()

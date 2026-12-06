@@ -53,7 +53,9 @@ func (s Store) Get(ctx context.Context, id int64) (Record, error) {
 	return r, err
 }
 
-func (s Store) List(ctx context.Context) ([]Record, error) { return s.query(ctx, selectRecord+` ORDER BY id`) }
+func (s Store) List(ctx context.Context) ([]Record, error) {
+	return s.query(ctx, selectRecord+` ORDER BY id`)
+}
 
 func (s Store) Active(ctx context.Context) ([]Record, error) {
 	return s.query(ctx, selectRecord+` WHERE status = $1 ORDER BY id`, StatusActive)
