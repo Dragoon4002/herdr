@@ -83,8 +83,8 @@ export function Identity({ fund }: { fund: Fund }) {
         </div>
       )}
       <dl className="grid gap-x-10 lg:grid-cols-2">
-        {([["Vault", fund.address], ["Manager", fund.manager], ["AI executor", fund.executor]] as const).map(([label, addr]) => (
-          <Detail key={label} label={label}><ExternalLink href={hashscan.address(addr)} className="font-mono text-xs">{shortAddress(addr)}</ExternalLink></Detail>
+        {([["Vault", fund.address, hashscan.contract], ["Manager", fund.manager, hashscan.address], ["AI executor", fund.executor, hashscan.address]] as const).map(([label, addr, href]) => (
+          <Detail key={label} label={label}><ExternalLink href={href(addr)} className="font-mono text-xs">{shortAddress(addr)}</ExternalLink></Detail>
         ))}
         {fund.decisionsTopic && <Detail label="Decisions topic"><ExternalLink href={hashscan.topic(fund.decisionsTopic)}>{fund.decisionsTopic}</ExternalLink></Detail>}
         {profile?.profileTopic && <Detail label="Profile topic"><ExternalLink href={hashscan.topic(profile.profileTopic)}>{profile.profileTopic}</ExternalLink></Detail>}
