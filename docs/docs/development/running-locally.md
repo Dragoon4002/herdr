@@ -18,7 +18,23 @@ This page starts the full Herdr Desk stack on your machine: the Desk dashboard, 
 | Native forecast (optional) | [uv](https://docs.astral.sh/uv/) and Python 3.12 |
 | Contract tests (optional) | [Foundry](https://getfoundry.sh) |
 
-## Quick start
+## One-command install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/snehendu098/herdr/main/install.sh | bash
+```
+
+The script (`install.sh` in the repo):
+
+1. checks for git, Docker and Compose v2;
+2. clones the repo into `./herdr`, or pulls if it is already there;
+3. writes `.env` from `.env.example`, asks for your Hedera testnet key (hidden input, leave blank to add later) and generates a random `POSTGRES_PASSWORD`;
+4. detects an NVIDIA GPU (`nvidia-smi` plus the NVIDIA runtime in `docker info`) and, if found, starts Kronos on CUDA (see [Kronos on a GPU](#kronos-on-a-gpu));
+5. builds and starts the stack, waits for the orchestrator, and prints the setup URL and the one-time setup code.
+
+Overrides: `HERDR_DIR` (target folder), `HERDR_REPO` (fork URL), `HERDR_GATEWAY_PORT`, and `HEDERA_TESTNET_OPERATOR_KEY` (skips the prompt). The script is safe to re-run; an existing `.env` is kept.
+
+## Quick start (by hand)
 
 ```bash
 git clone https://github.com/snehendu098/herdr && cd herdr
@@ -42,9 +58,9 @@ HERDR_GATEWAY_PORT=8001 make up
    docker compose -f deploy/docker-compose.yml logs orchestrator | grep "setup code"
    ```
 
-   The log line suggests `localhost:3000/setup`. That is the port inside the gateway container; use your gateway port, for example `http://localhost:8000/setup`.
+   The log line points at `http://localhost:8000/setup`. If you changed `HERDR_GATEWAY_PORT`, use that port instead.
 2. Enter the setup code and choose a passphrase of at least 8 characters. It is stored as an argon2id hash.
-3. Complete the setup wizard: passphrase, wallet, connections, AI model, forecast, risk limits and watchlist. See [Onboarding](../products/onboarding.md).
+3. Complete the setup wizard: passphrase, wallet, connections, AI model, forecast, risk limits, watchlist and **Fund**. The Fund step deploys the fund's vault and registers the agent's HCS identity; it needs `HEDERA_TESTNET_OPERATOR_KEY`. See [Onboarding](../products/onboarding.md).
 4. The desk starts in **paper** mode. Switching to live needs a typed `GO LIVE` confirmation.
 
 The committee and chat need an LLM connection. Add one in the wizard or in Settings. With `GROQ_API_KEY` set in `.env`, the first boot seeds a Groq connection for you.
@@ -124,12 +140,48 @@ Without `HEDERA_TESTNET_OPERATOR_KEY` the executor logs `fund desk disabled` and
 # Local LLM. In Settings use base URL http://ollama:11434/v1 and no API key.
 docker compose -f deploy/docker-compose.yml --profile ollama up -d
 
-# Kronos on an NVIDIA GPU (needs the NVIDIA Container Toolkit); replaces the CPU forecast service.
-docker compose -f deploy/docker-compose.yml --profile gpu up -d --scale forecast=0
-
 # Kronos on the host (Apple MPS or local CUDA). Point FORECAST_URL at host.docker.internal:8090.
 make forecast-native
 ```
+
+## Kronos on a GPU
+
+Kronos runs on CPU by default. On a server with an NVIDIA GPU it runs on CUDA, which makes forecasts much faster and lets you sample more paths.
+
+1. Install the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), then restart Docker.
+2. Check that containers can see the GPU:
+
+   ```bash
+   docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+   ```
+
+3. Start the stack with the `gpu` profile. It builds `forecast/Dockerfile.gpu` and swaps the CPU service for `forecast-gpu`, which takes over the `forecast` hostname, so nothing else changes:
+
+   ```bash
+   docker compose -f deploy/docker-compose.yml --profile gpu up -d --build --scale forecast=0
+   ```
+
+   The one-command install does this for you when it finds a GPU.
+4. Confirm Kronos loaded on CUDA:
+
+   ```bash
+   docker compose -f deploy/docker-compose.yml logs forecast-gpu | grep "loaded"   # ... on cuda
+   docker compose -f deploy/docker-compose.yml exec forecast-gpu \
+     python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8090/health').read().decode())"
+   ```
+
+   `/health` reports `"device": "cuda"`.
+
+With GPU headroom you can raise the sampling in `.env`, then restart `forecast-gpu`:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `FORECAST_DEFAULT_PATHS` | `30` | sampled price paths per forecast; more paths give a steadier `p_up` and range |
+| `FORECAST_MAX_CONTEXT` | `256` | candles of history the model sees |
+| `FORECAST_WATCHLIST` | `HBAR,BTC,ETH` | assets forecast in the background |
+| `FORECAST_REFRESH_INTERVAL` | `60` | seconds between background refreshes |
+
+On a Mac, run Kronos natively on Apple MPS with `make forecast-native` and point `FORECAST_URL` at `http://host.docker.internal:8090`.
 
 ## Run the other apps
 
