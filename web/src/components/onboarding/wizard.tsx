@@ -7,7 +7,6 @@ import { Logo } from "@/components/shell/nav";
 import { useStored } from "@/hooks/use-stored";
 import { PREF } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
-import { AssociateStep } from "./associate-step";
 import { ConnectionsStep } from "./connections-step";
 import { FinishStep } from "./finish-step";
 import { ForecastStep } from "./forecast-step";
@@ -23,7 +22,6 @@ const STEPS = [
   { id: "forecast", label: "Forecasting", optional: true },
   { id: "wallet", label: "Wallet" },
   { id: "connections", label: "Connections", optional: true },
-  { id: "associate", label: "Token access", optional: true },
   { id: "risk", label: "Risk" },
   { id: "watchlist", label: "Watchlist" },
   { id: "finish", label: "Paper trading" },
@@ -87,7 +85,6 @@ export function SetupWizard() {
     forecast: <ForecastStep onDone={next} />,
     wallet: <WalletStep passphrase={passphrase} onDone={next} />,
     connections: <ConnectionsStep onDone={next} />,
-    associate: <AssociateStep onDone={next} />,
     risk: <RiskStep onDone={next} />,
     watchlist: <WatchlistStep onDone={next} />,
     finish: (

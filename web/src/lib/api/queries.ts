@@ -279,9 +279,6 @@ export const useGenerateWallet = () =>
 
 export const useUnlockWallet = () => useInvalidating((passphrase: string) => api<Wallet>("executor", "/wallet/unlock", { body: { passphrase } }), [keys.wallet]);
 
-export const useAssociateTokens = () =>
-  useMutation({ mutationFn: (tokens: string[]) => api<{ associated: string[]; tx_id: string }>("executor", "/wallet/associate", { body: { tokens } }) });
-
 export const useConnectTelegram = () =>
   useMutation({ mutationFn: (bot_token: string) => api<{ chat_id: string; test_sent: boolean }>("orchestrator", "/integrations/telegram", { body: { bot_token } }) });
 

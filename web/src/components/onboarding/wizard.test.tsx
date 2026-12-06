@@ -51,7 +51,7 @@ describe("SetupWizard", () => {
     expect(await screen.findByLabelText("Hedera RPC URL")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    await user.click(await screen.findByRole("button", { name: /skip for now/i }));
+    expect(screen.queryByText(/Token access/)).not.toBeInTheDocument();
     await user.click(await screen.findByRole("radio", { name: /conservative/i }));
     await user.click(screen.getByRole("button", { name: /use conservative/i }));
     expect(await screen.findByRole("heading", { name: /what should herdr watch/i })).toBeInTheDocument();

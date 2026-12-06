@@ -467,11 +467,6 @@ export const handlers = [
     db.wallet.locked = false;
     return HttpResponse.json(db.wallet);
   }),
-  http.post(api("/executor/wallet/associate"), async ({ request }) => {
-    const { tokens } = (await request.json()) as { tokens: string[] };
-    await sleep(1200);
-    return HttpResponse.json({ associated: tokens, tx_id: "0.0.4821337@1765030000.000" });
-  }),
   http.get(api("/executor/decisions/hcs"), ({ request }) => {
     const id = Number(new URL(request.url).searchParams.get("decision_id"));
     return HttpResponse.json({ records: F.makeDecision({ id, asset: "HBAR", verdict: "Buy", source: "committee", created_at: "", mode: "paper" }).hcs });
