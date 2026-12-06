@@ -45,7 +45,7 @@ export function Logo({ className }: { className?: string }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- static export serves the mark as-is */}
       <img src="/herdr-mark.png" alt="" width={24} height={24} className="size-6" />
       <span className="font-heading text-lg tracking-tight">Herdr</span>
-      <span className="rounded-md bg-raised px-1.5 py-0.5 text-[0.7rem] text-muted-foreground">Desk</span>
+      <span className="rounded-md bg-raised px-1.5 py-0.5 text-[0.7rem] text-muted-foreground max-sm:hidden">Desk</span>
     </span>
   );
 }
