@@ -8,7 +8,7 @@ import { QueryState } from "@/components/herd/query-state";
 import { HashScanLink, VerdictPill } from "@/components/herd/signals";
 import { ActionFacts } from "@/components/trade/action-summary";
 import { RiskChecks } from "@/components/trade/risk-checks";
-import { useDecision } from "@/lib/api/queries";
+import { useDecision, useHcsRecords } from "@/lib/api/queries";
 import type { Decision, DebateTurn } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
@@ -105,12 +105,15 @@ function Outcome({ decision }: { decision: Decision }) {
   );
 }
 
+// The orchestrator does not store HCS receipts; the executor that logs them serves them per decision.
 function Proof({ decision }: { decision: Decision }) {
+  const fetched = useHcsRecords(decision.id);
+  const records = decision.hcs.length ? decision.hcs : (fetched.data ?? []);
   return (
     <Panel title="On-chain record">
-      {decision.hcs.length ? (
+      {records.length ? (
         <ul className="space-y-3">
-          {decision.hcs.map((r) => (
+          {records.map((r) => (
             <li key={r.seq} className="space-y-1 text-sm">
               <p className="flex items-center gap-2">
                 <ShieldCheck aria-hidden className="size-4 text-bull" /> Logged to topic <span className="font-mono">{r.topic_id}</span>, message {r.seq}
@@ -120,7 +123,7 @@ function Proof({ decision }: { decision: Decision }) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">Waiting for the HCS record. It appears once consensus is reached, usually within seconds.</p>
+        <p className="text-sm text-muted-foreground">No HCS record for this decision yet. Live decisions are logged once consensus is reached, usually within seconds.</p>
       )}
     </Panel>
   );

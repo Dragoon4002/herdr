@@ -204,7 +204,7 @@ function chatScript(message: string): { events: ChatEvent[]; pause: number } {
     events: [
       ...tools,
       ...words(
-        `The committee looked at ${asset}. Kronos puts the odds of a higher close in 24h at ${Math.round(verdict.p_up * 100)}%, analysts lean constructive, and the bear case is mostly about price, not the business. Verdict below.`,
+        `The committee looked at ${asset}. Kronos puts the odds of a higher close in 24h at ${Math.round((verdict.p_up ?? 0) * 100)}%, analysts lean constructive, and the bear case is mostly about price, not the business. Verdict below.`,
       ),
       { event: "verdict", data: verdict },
     ],
@@ -460,8 +460,7 @@ export const handlers = [
   http.post(api("/executor/wallet/import"), async ({ request }) => {
     const { private_key } = (await request.json()) as { private_key: string };
     if (!/^(0x)?[0-9a-f]{64}$/i.test(private_key.trim())) return err(422, "invalid_key", "That is not a 32-byte ECDSA private key (64 hex characters).");
-    const { balances: _b, ...info } = db.wallet;
-    return HttpResponse.json(info);
+    return HttpResponse.json({ ...db.wallet, balances: undefined });
   }),
   http.post(api("/executor/wallet/generate"), () =>
     HttpResponse.json({
@@ -480,7 +479,7 @@ export const handlers = [
   }),
   http.get(api("/executor/decisions/hcs"), ({ request }) => {
     const id = Number(new URL(request.url).searchParams.get("decision_id"));
-    return HttpResponse.json({ records: F.makeDecision({ id, asset: "HBAR", verdict: "Buy", source: "committee", created_at: "", mode: "paper" }).hcs });
+    return HttpResponse.json({ records: F.hcsRecords(id) });
   }),
 
   http.post(api("/orchestrator/chat"), async ({ request }) => {
@@ -511,7 +510,8 @@ export const handlers = [
   }),
   http.get(api("/orchestrator/llm/connections"), () => HttpResponse.json({ connections: db.llm })),
   http.post(api("/orchestrator/llm/connections"), async ({ request }) => {
-    const { api_key: _key, ...body } = (await request.json()) as LlmConnectionInput;
+    const body = (await request.json()) as Omit<LlmConnectionInput, "api_key"> & { api_key?: string };
+    delete body.api_key;
     if (!body.name || !["openai", "anthropic"].includes(body.type)) return err(400, "invalid_connection", "name and type (openai|anthropic) are required");
     await sleep(300);
     const id = db.nextId++;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { toDecision } from "@/lib/decision";
 import { api } from "./client";
 import type {
   TelegramState,
@@ -13,7 +14,8 @@ import type {
   Approval,
   Backtest,
   DecisionSummary,
-  Decision,
+  DecisionWire,
+  HcsRecord,
   Forecast,
   ForecastSettings,
   ForecastTest,
@@ -171,7 +173,14 @@ export function useDecision(id: string) {
   return useQuery({
     queryKey: [...keys.decisions, "detail", id],
     enabled: !!id && id !== "_",
-    queryFn: ({ signal }) => api<Decision>("orchestrator", `/decisions/${id}`, { signal }),
+    queryFn: ({ signal }) => api<DecisionWire>("orchestrator", `/decisions/${id}`, { signal }).then(toDecision),
+  });
+}
+
+export function useHcsRecords(decisionId: number) {
+  return useQuery({
+    queryKey: [...keys.decisions, "hcs", decisionId],
+    queryFn: ({ signal }) => api<{ records: HcsRecord[] }>("executor", `/decisions/hcs${qs({ decision_id: decisionId })}`, { signal }).then((r) => r.records ?? []),
   });
 }
 

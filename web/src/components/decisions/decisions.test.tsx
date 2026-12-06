@@ -29,7 +29,7 @@ describe("DecisionDetail", () => {
     expect(await screen.findByRole("heading", { name: /Decision #42: NVDA/ })).toBeInTheDocument();
     expect(screen.getByText("Bull and bear debate")).toBeInTheDocument();
     expect(screen.getByText("Passed every check")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /verify on hashscan/i })).toHaveAttribute("href", expect.stringContaining("hashscan.io/mainnet/topic/"));
+    expect(await screen.findByRole("link", { name: /verify on hashscan/i })).toHaveAttribute("href", expect.stringContaining("hashscan.io/mainnet/topic/"));
   });
 
   it("explains a risk-gate denial", async () => {

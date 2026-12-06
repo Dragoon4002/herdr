@@ -14,7 +14,9 @@ import { cn } from "@/lib/utils";
 const SCALE: VerdictRating[] = ["Sell", "Underweight", "Hold", "Overweight", "Buy"];
 const TONE_TEXT = { bull: "text-bull", bear: "text-bear", neutral: "text-foreground" };
 const SIGNAL_RING = { bullish: "ring-bull text-bull", neutral: "ring-muted-foreground text-muted-foreground", bearish: "ring-bear text-bear" };
-const pct = (n: number) => `${Math.round(n * 100)}%`;
+const pct = (n: number | null) => (n == null || !Number.isFinite(n) ? "n/a" : `${Math.round(n * 100)}%`);
+// Committee and legend confidence arrive on a 0-100 scale.
+const score = (n: number) => `${Math.round(n)}%`;
 
 function RatingRail({ verdict }: { verdict: VerdictRating }) {
   const index = SCALE.indexOf(verdict);
@@ -57,7 +59,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
             type="button"
             data-reveal="legend"
             aria-pressed={selected === l.legend}
-            aria-label={`${l.legend}: ${l.signal}, ${pct(l.confidence)} confident`}
+            aria-label={`${l.legend}: ${l.signal}, ${score(l.confidence)} confident`}
             onClick={() => setSelected((s) => (s === l.legend ? null : l.legend))}
             className={cn(
               "flex items-center gap-2 rounded-full border bg-raised py-1 pr-3 pl-1 text-sm transition-colors hover:border-foreground/40",
@@ -68,7 +70,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
               {l.legend[0]}
             </span>
             <span>{l.legend}</span>
-            <span className="num text-xs text-muted-foreground">{pct(l.confidence)}</span>
+            <span className="num text-xs text-muted-foreground">{score(l.confidence)}</span>
           </button>
         ))}
       </div>
@@ -112,7 +114,7 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm" data-reveal="rating">
             <dt className="text-muted-foreground">Confidence</dt>
-            <dd className="num text-right font-semibold">{pct(verdict.confidence)}</dd>
+            <dd className="num text-right font-semibold">{score(verdict.confidence)}</dd>
             <dt className="text-muted-foreground">Kronos p(up)</dt>
             <dd className="num text-right font-semibold">{pct(verdict.p_up)}</dd>
             <dt className="text-muted-foreground">Stop</dt>

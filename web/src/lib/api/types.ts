@@ -1,6 +1,6 @@
 export type Mode = "paper" | "live";
 export type Severity = "info" | "warn" | "critical";
-export type VerdictRating = "Buy" | "Overweight" | "Hold" | "Underweight" | "Sell";
+export type VerdictRating = "Buy" | "Overweight" | "Hold" | "Underweight" | "Sell" | "Skipped";
 export type TokenKind = "stock" | "stable" | "native" | "crypto";
 
 export interface ApiErrorBody {
@@ -308,7 +308,7 @@ export interface Verdict {
   asset: string;
   verdict: VerdictRating;
   confidence: number;
-  p_up: number;
+  p_up: number | null;
   stop: string;
   target: string;
   legends: Legend[];
@@ -350,6 +350,46 @@ export interface Decision {
 }
 
 export type LlmType = "openai" | "anthropic";
+
+export interface CommitteeVerdict {
+  verdict: VerdictRating;
+  confidence: number;
+  stop: string;
+  target: string;
+  size_usd: string;
+  rationale: string;
+  bull_summary: string;
+  bear_summary: string;
+}
+
+export interface WireRisk {
+  passed: boolean;
+  failed_check?: string;
+  reason?: string;
+  checks?: { name: string; passed: boolean; reason?: string }[];
+}
+
+export interface DecisionWire {
+  id: number;
+  trigger: { type?: string; source?: string; event_id?: number; payload?: Record<string, unknown> };
+  source: string;
+  asset: string;
+  verdict: VerdictRating | null;
+  reports: {
+    analysts?: Record<string, string>;
+    trader?: string;
+    risk_team?: Record<string, string>;
+    pm?: CommitteeVerdict;
+    forecast?: { p_up?: number } | null;
+    reason?: string;
+  } | null;
+  debate: { round: number; side: string; text: string }[] | null;
+  legends: Legend[] | null;
+  action: (Action & { p_up?: string }) | null;
+  risk_result: ({ result?: string; order_id?: number; mode?: Mode; risk?: WireRisk; error?: string }) | null;
+  hcs: HcsRecord[] | null;
+  created_at: string;
+}
 
 export interface LlmConnection {
   id: number;
