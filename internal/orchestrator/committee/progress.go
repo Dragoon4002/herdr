@@ -21,7 +21,8 @@ const (
 	STAGE_RISK     = "risk"
 	STAGE_PM       = "pm"
 
-	SUMMARY_MAX_RUNES = 160
+	SUMMARY_MAX_RUNES  = 160
+	MIN_HEADLINE_RUNES = 20
 )
 
 var markdown = strings.NewReplacer("*", "", "#", "", "`", "")
@@ -98,23 +99,43 @@ func stageOf(agent string) string {
 	return ""
 }
 
-// Structured outputs (legends, PM) read better as one line than as raw JSON.
+// Structured outputs (legends, PM) read better as one line than as raw JSON; prose reports lead with a headline line.
 func summarize(text string) string {
 	var v struct {
-		Verdict, Signal, Rationale, Reasoning string
-		Confidence                            float64
+		Verdict, Signal, Rationale, Reasoning, Summary string
+		Confidence                                     float64
 	}
 	if json.Unmarshal([]byte(text), &v) == nil && (v.Verdict != "" || v.Signal != "") {
 		label := v.Verdict + v.Signal
-		text = fmt.Sprintf("%s, %.0f%% confident. %s%s", label, v.Confidence, v.Rationale, v.Reasoning)
+		text = fmt.Sprintf("%s, %.0f%% confident. %s", label, v.Confidence, firstNonEmpty(v.Summary, v.Rationale+v.Reasoning))
+	} else {
+		text = headline(markdown.Replace(text))
 	}
-	return clip(strings.Join(strings.Fields(markdown.Replace(text)), " "))
+	return clip(strings.Join(strings.Fields(markdown.Replace(text)), " "), SUMMARY_MAX_RUNES)
 }
 
-func clip(s string) string {
+// headline keeps the first line when it is a real headline, else the whole text.
+func headline(text string) string {
+	first, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	if len([]rune(strings.TrimSpace(first))) >= MIN_HEADLINE_RUNES && rest != "" {
+		return first
+	}
+	return text
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func clip(s string, n int) string {
 	r := []rune(s)
-	if len(r) <= SUMMARY_MAX_RUNES {
+	if len(r) <= n {
 		return s
 	}
-	return strings.TrimSpace(string(r[:SUMMARY_MAX_RUNES])) + "…"
+	return strings.TrimSpace(string(r[:n-1])) + "…"
 }

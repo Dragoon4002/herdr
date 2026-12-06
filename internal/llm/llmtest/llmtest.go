@@ -91,6 +91,7 @@ func (m *Model) verdictJSON() string {
 	return mustJSON(map[string]any{
 		"verdict": verdict, "confidence": 72, "stop": "0.08", "target": "0.12", "size_usd": "20",
 		"rationale": "momentum with funding tailwind", "bull_summary": "trend up", "bear_summary": "thin liquidity",
+		"summary": "We added a small position after a sharp sell-off. A stop below support caps the downside for investors.",
 	})
 }
 

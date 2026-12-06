@@ -62,3 +62,14 @@ func TestSummaryClipsLongReports(t *testing.T) {
 		t.Fatalf("summary %q", got)
 	}
 }
+
+func TestSummaryLeadsWithHeadline(t *testing.T) {
+	got := summarize("**bullish: RSI 24 oversold, -17% from 21d high**\nLonger analysis follows here.")
+	if got != "bullish: RSI 24 oversold, -17% from 21d high" {
+		t.Fatalf("summary %q", got)
+	}
+	pm := summarize(`{"verdict":"Buy","confidence":72,"rationale":"r","summary":"We bought the dip."}`)
+	if pm != "Buy, 72% confident. We bought the dip." {
+		t.Fatalf("pm summary %q", pm)
+	}
+}

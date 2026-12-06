@@ -18,9 +18,11 @@ const (
 	KindStock  = "stock"
 
 	DEFAULT_DEBATE_ROUNDS = 2
-	MAX_DEBATE_ROUNDS     = 3
-	APP_NAME              = "herdr-committee"
-	USER_ID               = "committee"
+	// INVESTOR_SUMMARY_MAX_RUNES keeps the PM summary inside one HCS decision message.
+	INVESTOR_SUMMARY_MAX_RUNES = 280
+	MAX_DEBATE_ROUNDS          = 3
+	APP_NAME                   = "herdr-committee"
+	USER_ID                    = "committee"
 
 	KEY_BULL    = "bull_case"
 	KEY_BEAR    = "bear_case"
@@ -41,7 +43,9 @@ type Input struct {
 	Memory    string
 	Portfolio string
 	Profile   string
-	Progress  Progress
+	// Analysts limits the research desk to analysts with data; nil runs all of ANALYSTS.
+	Analysts []string
+	Progress Progress
 }
 
 type Turn struct {
@@ -66,6 +70,8 @@ type Verdict struct {
 	Rationale   string  `json:"rationale"`
 	BullSummary string  `json:"bull_summary"`
 	BearSummary string  `json:"bear_summary"`
+	// Summary is the investor-facing explanation published on HCS (2-3 sentences, ≤280 chars).
+	Summary string `json:"summary"`
 }
 
 type Result struct {
@@ -86,7 +92,7 @@ type transcript struct {
 
 func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 	steps := newTracker(in.Progress)
-	root, err := build(m, clampRounds(rounds), in.Kind, steps.started)
+	root, err := build(m, clampRounds(rounds), in, steps.started)
 	if err != nil {
 		return Result{}, fmt.Errorf("committee: build: %w", err)
 	}
@@ -103,7 +109,7 @@ func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return collect(got.Session.State(), in.Kind, tr)
+	return collect(got.Session.State(), in, tr)
 }
 
 func clampRounds(rounds int) int {
@@ -161,19 +167,27 @@ func (in Input) state() map[string]any {
 	}
 }
 
-func collect(state session.State, kind string, tr transcript) (Result, error) {
+func (in Input) analysts() []string {
+	if len(in.Analysts) == 0 {
+		return ANALYSTS
+	}
+	return in.Analysts
+}
+
+func collect(state session.State, in Input, tr transcript) (Result, error) {
 	res := Result{Reports: map[string]string{}, Risk: map[string]string{}, Debate: tr.debate, Tokens: tr.tokens}
-	for _, name := range ANALYSTS {
+	for _, name := range in.analysts() {
 		res.Reports[name] = stateString(state, reportKey(name))
 	}
 	for _, name := range RISK_TEAM {
 		res.Risk[name] = stateString(state, riskKey(name))
 	}
 	res.Trader = stateString(state, KEY_TRADER)
-	res.Legends = legendVotes(state, kind)
+	res.Legends = legendVotes(state, in.Kind)
 	if err := json.Unmarshal([]byte(stateString(state, KEY_VERDICT)), &res.Verdict); err != nil {
 		return Result{}, fmt.Errorf("committee: verdict: %w", err)
 	}
+	res.Verdict.Summary = clip(res.Verdict.Summary, INVESTOR_SUMMARY_MAX_RUNES)
 	return res, nil
 }
 

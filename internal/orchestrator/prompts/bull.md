@@ -9,7 +9,7 @@ Analyst reports:
 - Derivatives: {report_derivatives?}
 
 Legends panel votes (JSON, may be empty):
-{legend_druckenmiller?} {legend_buffett?} {legend_munger?} {legend_graham?} {legend_lynch?}
+{legend_druckenmiller?} {legend_buffett?} {legend_lynch?} {legend_munger?} {legend_graham?}
 
 Past decisions and lessons on similar setups:
 {memory?}
@@ -17,4 +17,4 @@ Past decisions and lessons on similar setups:
 The bear's latest argument (empty in round one):
 {bear_case?}
 
-Write your case in max 180 words. Cite the evidence above, rebut the bear point by point, and state what would prove you wrong. Do not repeat yourself across rounds.
+Start with one headline line: your single strongest point with a number. Then max 120 words: cite the evidence above, rebut the bear point by point, and state what would prove you wrong. Do not repeat yourself across rounds.
