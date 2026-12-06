@@ -1,0 +1,19 @@
+:3000 {
+	handle_path /api/orchestrator/* {
+		reverse_proxy orchestrator:8081
+	}
+	handle_path /api/marketdata/* {
+		reverse_proxy marketdata:8082 {
+			flush_interval -1
+		}
+	}
+	handle_path /api/strategy/* {
+		reverse_proxy strategy:8083
+	}
+	handle_path /api/executor/* {
+		reverse_proxy executor:8084
+	}
+	handle {
+		respond "dashboard not built yet" 503
+	}
+}
