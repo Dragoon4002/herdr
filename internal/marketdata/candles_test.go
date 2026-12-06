@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"sync"
 	"testing"
@@ -30,6 +31,17 @@ func setupDB(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	return pool
+}
+
+// Forces a non-UTC local zone so any timestamp not converted at the scan boundary shows up.
+func TestMain(m *testing.M) {
+	time.Local = time.FixedZone("IST", 5*3600+1800)
+	os.Exit(m.Run())
+}
+
+func isUTC(ts time.Time) bool {
+	_, offset := ts.Zone()
+	return offset == 0
 }
 
 func newMux(api *API) *http.ServeMux {

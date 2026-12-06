@@ -106,7 +106,11 @@ func listPairs(ctx context.Context, pool *pgxpool.Pool) ([]PairRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list pairs: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[PairRow])
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (PairRow, error) {
+		pair, err := pgx.RowToStructByPos[PairRow](row)
+		pair.LastQuoteAt = pair.LastQuoteAt.UTC()
+		return pair, err
+	})
 }
 
 func listTokens(ctx context.Context, pool *pgxpool.Pool, kind string) ([]TokenRow, error) {

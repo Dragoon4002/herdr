@@ -41,7 +41,7 @@ func TestNewsSyncAndEndpoint(t *testing.T) {
 	}
 	var nvda newsResponse
 	getBody(t, mux, "/news?asset=NVDA&since=2026-01-01T00:00:00Z", &nvda)
-	if len(nvda.Items) != 1 || nvda.Items[0].Source != "127.0.0.1" || nvda.Items[0].ID == 0 {
+	if len(nvda.Items) != 1 || nvda.Items[0].Source != "127.0.0.1" || nvda.Items[0].ID == 0 || !isUTC(nvda.Items[0].TS) {
 		t.Fatalf("nvda %+v", nvda)
 	}
 }

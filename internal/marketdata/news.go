@@ -159,7 +159,11 @@ func listNews(ctx context.Context, pool *pgxpool.Pool, asset string, since time.
 	if err != nil {
 		return nil, fmt.Errorf("list news: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[NewsItem])
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (NewsItem, error) {
+		item, err := pgx.RowToStructByPos[NewsItem](row)
+		item.TS = item.TS.UTC()
+		return item, err
+	})
 }
 
 type newsResponse struct {

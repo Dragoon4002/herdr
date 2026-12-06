@@ -31,7 +31,7 @@ func TestSodaxEndpoints(t *testing.T) {
 	}
 
 	var pairs pairsResponse
-	if code := getBody(t, mux, "/pairs?venue=sodax", &pairs); code != http.StatusOK || len(pairs.Pairs) != 18 {
+	if code := getBody(t, mux, "/pairs?venue=sodax", &pairs); code != http.StatusOK || len(pairs.Pairs) != 18 || !isUTC(pairs.Pairs[0].LastQuoteAt) || !isUTC(pairs.TS) {
 		t.Fatalf("pairs %d %d", code, len(pairs.Pairs))
 	}
 
