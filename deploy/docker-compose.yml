@@ -76,7 +76,7 @@ services:
       HASHIO_RPC_URL: ${HASHIO_RPC_URL:-https://mainnet.hashio.io/api}
       MIRROR_NODE_URL: ${MIRROR_NODE_URL:-https://mainnet.mirrornode.hedera.com}
       SODAX_BASE_URL: ${SODAX_BASE_URL:-https://api.sodax.com}
-      HERDR_HUMAN_SECRET: ${HERDR_HUMAN_SECRET:-}
+      EXECUTOR_MCP_TOKEN: ${EXECUTOR_MCP_TOKEN:-}
       PAPER_BALANCE_USD: ${PAPER_BALANCE_USD:-10000}
       SODAX_SETTLE_TIMEOUT: ${SODAX_SETTLE_TIMEOUT:-2m}
 

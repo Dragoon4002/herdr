@@ -23,8 +23,8 @@ import (
 )
 
 const (
-	secret  = "human-session-token"
-	testKey = "b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291"
+	mcpToken = "mcp-test-token"
+	testKey  = "b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291"
 )
 
 type prices map[string]string
@@ -41,10 +41,10 @@ func server(t *testing.T) (*httptest.Server, *HTTP) {
 	pool := exectest.Pool(t)
 	_ = ledger.SeedPaper(context.Background(), pool, trade.USD("10000"))
 	eng := &engine.Engine{DB: pool, Prices: prices{"HBAR": "0.25"}, Now: time.Now}
-	h := &HTTP{Core: Core{Engine: eng, Wallet: wallet.New(pool)}, HumanSecret: secret}
+	h := &HTTP{Core: Core{Engine: eng, Wallet: wallet.New(pool)}}
 	mux := http.NewServeMux()
 	h.Register(mux)
-	mux.Handle("/mcp", h.MCPHandler())
+	mux.Handle("/mcp", h.MCPHandler(mcpToken))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, h
@@ -52,9 +52,18 @@ func server(t *testing.T) (*httptest.Server, *HTTP) {
 
 func call(t *testing.T, srv *httptest.Server, method, path, body string, human bool) (int, map[string]any) {
 	t.Helper()
-	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	p := ""
 	if human {
-		req.Header.Set(HUMAN_HEADER, secret)
+		p = PRINCIPAL_HUMAN
+	}
+	return callAs(t, srv, method, path, body, p)
+}
+
+func callAs(t *testing.T, srv *httptest.Server, method, path, body, principal string) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	if principal != "" {
+		req.Header.Set(PRINCIPAL_HEADER, principal)
 	}
 	resp, err := srv.Client().Do(req)
 	if err != nil {
@@ -85,14 +94,36 @@ func TestHumanOnlyEndpoints(t *testing.T) {
 	}
 }
 
-func TestEmptySecretDisablesHumanEndpoints(t *testing.T) {
+func TestAgentPrincipalIsNotHuman(t *testing.T) {
+	srv, _ := server(t)
+	for _, p := range []string{"agent:abc", "Human", "user"} {
+		if status, _ := callAs(t, srv, http.MethodPost, "/resume", `{}`, p); status != http.StatusForbidden {
+			t.Errorf("%s resumed: %d", p, status)
+		}
+	}
+}
+
+func lastOrderSource(t *testing.T, h *HTTP) string {
+	var src string
+	if err := h.Engine.DB.QueryRow(context.Background(), `SELECT source FROM exec.orders ORDER BY id DESC LIMIT 1`).Scan(&src); err != nil {
+		t.Fatal(err)
+	}
+	return src
+}
+
+func TestSourceIsSetServerSide(t *testing.T) {
 	srv, h := server(t)
-	h.HumanSecret = ""
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/resume", nil)
-	req.Header.Set(HUMAN_HEADER, "")
-	resp, _ := srv.Client().Do(req)
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("status %d", resp.StatusCode)
+	action := func(source string) string {
+		return `{"type":"swap","venue":"saucerswap","asset_in":"USDC","asset_out":"HBAR","amount":"1000000","decimals":6,"stop":"0.24","source":"` + source + `"}`
+	}
+	if status, _ := callAs(t, srv, http.MethodPost, "/propose", action("user"), ""); status != http.StatusForbidden {
+		t.Fatalf("service claimed user: %d", status)
+	}
+	if status, _ := callAs(t, srv, http.MethodPost, "/propose", action("user"), "agent:tok1"); status != http.StatusOK || lastOrderSource(t, h) != "agent:tok1" {
+		t.Fatalf("agent source %d %s", status, lastOrderSource(t, h))
+	}
+	if status, _ := callAs(t, srv, http.MethodPost, "/propose", action("committee"), PRINCIPAL_HUMAN); status != http.StatusOK || lastOrderSource(t, h) != "user" {
+		t.Fatalf("human source %d", status)
 	}
 }
 
@@ -103,7 +134,7 @@ func TestProposeAndPortfolio(t *testing.T) {
 	if status != http.StatusOK || body["result"] != "executed" {
 		t.Fatalf("propose %d %v", status, body)
 	}
-	status, body = call(t, srv, http.MethodPost, "/propose", `{"type":"nope"}`, false)
+	status, body = call(t, srv, http.MethodPost, "/propose", `{"type":"nope","source":"committee"}`, false)
 	if status != http.StatusBadRequest || body["error"].(map[string]any)["code"] != "invalid_action" {
 		t.Fatalf("bad action %d %v", status, body)
 	}
@@ -117,7 +148,7 @@ func TestLimitsLoosenNeedsHuman(t *testing.T) {
 	srv, _ := server(t)
 	_, body := call(t, srv, http.MethodPost, "/limits", `{"changes":{"per_trade_usd":"40"},"by":"user"}`, false)
 	pending := body["pending"].([]any)[0].(map[string]any)
-	if pending["by"] != "agent:unknown" {
+	if pending["by"] != SERVICE_ACTOR {
 		t.Fatalf("agent impersonated user: %v", pending["by"])
 	}
 	status, _ := call(t, srv, http.MethodPost, "/limits/pending/1/confirm", ``, true)
@@ -159,11 +190,29 @@ func TestWalletNeverReturnsKey(t *testing.T) {
 	}
 }
 
-func TestMCPTools(t *testing.T) {
+type bearerRT struct{ token string }
+
+func (b bearerRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", BEARER_PREFIX+b.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestMCPNeedsBearer(t *testing.T) {
 	srv, _ := server(t)
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil)
+	transport := &mcp.StreamableClientTransport{Endpoint: srv.URL + "/mcp", HTTPClient: &http.Client{Transport: bearerRT{"wrong"}}}
+	if _, err := client.Connect(context.Background(), transport, nil); err == nil {
+		t.Fatal("connected with wrong token")
+	}
+}
+
+func TestMCPTools(t *testing.T) {
+	srv, h := server(t)
 	ctx := context.Background()
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil)
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: srv.URL + "/mcp"}, nil)
+	transport := &mcp.StreamableClientTransport{Endpoint: srv.URL + "/mcp", HTTPClient: &http.Client{Transport: bearerRT{mcpToken}}}
+	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,5 +237,11 @@ func TestMCPTools(t *testing.T) {
 	out, _ := json.Marshal(res.StructuredContent)
 	if !strings.Contains(string(out), `"applied":false`) {
 		t.Fatalf("agent applied live mode: %s", out)
+	}
+	args := map[string]any{"type": "swap", "venue": "saucerswap", "asset_in": "USDC", "asset_out": "HBAR",
+		"amount": "1000000", "decimals": 6, "stop": "0.24", "source": "user"}
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "propose", Arguments: args})
+	if err != nil || res.IsError || lastOrderSource(t, h) != MCP_SOURCE {
+		t.Fatalf("mcp propose %+v %v", res, err)
 	}
 }

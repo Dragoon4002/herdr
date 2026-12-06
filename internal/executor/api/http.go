@@ -1,7 +1,6 @@
 package api
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,15 +10,10 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/trade"
 )
 
-const (
-	HUMAN_HEADER   = "X-Herdr-Human"
-	MAX_BODY_BYTES = 64 << 10
-)
+const MAX_BODY_BYTES = 64 << 10
 
 type HTTP struct {
 	Core
-	// Stub until dashboard sessions exist: a shared secret proves a human is behind the request.
-	HumanSecret string
 }
 
 func (h *HTTP) Register(mux *http.ServeMux) {
@@ -28,34 +22,19 @@ func (h *HTTP) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /propose", h.propose)
 	mux.HandleFunc("POST /orders/{id}/cancel", h.cancel)
 	mux.HandleFunc("GET /approvals", h.approvals)
-	mux.HandleFunc("POST /approvals/{id}", h.human(h.decideApproval))
+	mux.HandleFunc("POST /approvals/{id}", human(h.decideApproval))
 	mux.HandleFunc("GET /limits", h.limits)
 	mux.HandleFunc("POST /limits", h.proposeLimits)
-	mux.HandleFunc("POST /limits/pending/{id}/confirm", h.human(h.confirmLimit))
+	mux.HandleFunc("POST /limits/pending/{id}/confirm", human(h.confirmLimit))
 	mux.HandleFunc("GET /mode", h.mode)
 	mux.HandleFunc("POST /mode", h.setMode)
 	mux.HandleFunc("POST /pause", h.pause)
-	mux.HandleFunc("POST /resume", h.human(h.resume))
+	mux.HandleFunc("POST /resume", human(h.resume))
 	mux.HandleFunc("GET /wallet", h.wallet)
-	mux.HandleFunc("POST /wallet/import", h.human(h.walletImport))
-	mux.HandleFunc("POST /wallet/generate", h.human(h.walletGenerate))
-	mux.HandleFunc("POST /wallet/unlock", h.human(h.walletUnlock))
+	mux.HandleFunc("POST /wallet/import", human(h.walletImport))
+	mux.HandleFunc("POST /wallet/generate", human(h.walletGenerate))
+	mux.HandleFunc("POST /wallet/unlock", human(h.walletUnlock))
 	mux.HandleFunc("GET /decisions/hcs", h.records)
-}
-
-func (h *HTTP) isHuman(r *http.Request) bool {
-	token := r.Header.Get(HUMAN_HEADER)
-	return h.HumanSecret != "" && subtle.ConstantTimeCompare([]byte(token), []byte(h.HumanSecret)) == 1
-}
-
-func (h *HTTP) human(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !h.isHuman(r) {
-			writeError(w, errHumanOnly)
-			return
-		}
-		next(w, r)
-	}
 }
 
 // Decode errors are reported without detail: wallet bodies carry secrets that must never be echoed.
@@ -117,7 +96,11 @@ func (h *HTTP) orders(w http.ResponseWriter, r *http.Request) {
 
 func (h *HTTP) propose(w http.ResponseWriter, r *http.Request) {
 	var a trade.Action
-	if err := decode(w, r, &a); err != nil {
+	err := decode(w, r, &a)
+	if err == nil {
+		a.Source, err = tradeSource(r, a.Source)
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}

@@ -33,7 +33,7 @@ const (
 
 type settings struct {
 	hashioURL, mirrorURL, sodaxURL, sodaxKey, marketURL string
-	humanSecret, mcpAddr, paperBalance                  string
+	mcpToken, mcpAddr, paperBalance                     string
 	priceVenues, oracleVenues                           []string
 	settleTimeout                                       time.Duration
 }
@@ -52,7 +52,7 @@ func load(env *config.Env) settings {
 		sodaxURL:      env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL),
 		sodaxKey:      env.FirstOf("SODAX_API_KEY", "SODAX_API"),
 		marketURL:     env.String("MARKET_DATA_URL", "http://marketdata:8082"),
-		humanSecret:   env.String("HERDR_HUMAN_SECRET", ""),
+		mcpToken:      env.String("EXECUTOR_MCP_TOKEN", ""),
 		mcpAddr:       ":" + env.String("MCP_PORT", "8085"),
 		paperBalance:  env.String("PAPER_BALANCE_USD", "10000"),
 		priceVenues:   list(env.String("PRICE_VENUES", "saucerswap,sodax")),
@@ -76,9 +76,6 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	if err := deps.Env.Err(); err != nil {
 		return err
 	}
-	if cfg.humanSecret == "" {
-		slog.Warn("executor: HERDR_HUMAN_SECRET unset; human-only endpoints are disabled")
-	}
 	if err := ledger.SeedPaper(ctx, deps.DB, trade.USD(cfg.paperBalance)); err != nil {
 		return err
 	}
@@ -86,7 +83,7 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	if err != nil {
 		return err
 	}
-	(&api.HTTP{Core: core, HumanSecret: cfg.humanSecret}).Register(mux)
+	(&api.HTTP{Core: core}).Register(mux)
 	startBackground(ctx, cfg, deps, core)
 	return nil
 }
@@ -109,7 +106,11 @@ func build(ctx context.Context, cfg settings, deps service.Deps) (api.Core, erro
 }
 
 func startBackground(ctx context.Context, cfg settings, deps service.Deps, core api.Core) {
-	go serveMCP(ctx, cfg.mcpAddr, core.MCPHandler())
+	if cfg.mcpToken == "" {
+		slog.Warn("executor: EXECUTOR_MCP_TOKEN unset; mcp server disabled")
+	} else {
+		go serveMCP(ctx, cfg.mcpAddr, core.MCPHandler(cfg.mcpToken))
+	}
 	go approvals.RunExpiry(ctx, deps.DB)
 	go func() {
 		if err := (paper.Matcher{DB: deps.DB}).Run(ctx, deps.Redis); err != nil && ctx.Err() == nil {
@@ -123,7 +124,7 @@ func startBackground(ctx context.Context, cfg settings, deps service.Deps, core 
 	}()
 }
 
-// The MCP server listens on its own port, which the gateway does not route, so only compose services reach it.
+// The gateway does not route the MCP port; the bearer token guards it within the compose network.
 func serveMCP(ctx context.Context, addr string, handler http.Handler) {
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: READ_HEADER_LIMIT}
 	go func() {

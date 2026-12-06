@@ -43,6 +43,8 @@ var errorTable = []struct {
 	{wallet.ErrInvalidKey, apiError{http.StatusBadRequest, "invalid_key"}},
 	{errBadRequest, apiError{http.StatusBadRequest, "bad_request"}},
 	{errHumanOnly, apiError{http.StatusForbidden, "human_only"}},
+	{errForbidden, apiError{http.StatusForbidden, "forbidden"}},
+	{errUnauthorized, apiError{http.StatusUnauthorized, "unauthorized"}},
 }
 
 var (

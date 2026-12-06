@@ -15,7 +15,7 @@ import (
 const (
 	MCP_NAME    = "herdr-executor"
 	MCP_VERSION = "0.1.0"
-	MCP_ACTOR   = "agent:orchestrator"
+	MCP_ACTOR   = MCP_SOURCE
 )
 
 type empty struct{}
@@ -42,16 +42,17 @@ type modeProposal struct {
 }
 
 // Agents get propose-only powers: nothing here can loosen limits, go live, approve, or touch the wallet.
-func (c *Core) MCPHandler() http.Handler {
+func (c *Core) MCPHandler(token string) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: MCP_NAME, Version: MCP_VERSION}, nil)
 	c.addTradingTools(server)
 	c.addSettingsTools(server)
-	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
+	return bearer(token, mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
 }
 
 func (c *Core) addTradingTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "propose", Description: "Submit an action to the risk gate; executes, queues for approval, or denies."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a trade.Action) (*mcp.CallToolResult, engine.ProposeResult, error) {
+			a.Source = MCP_SOURCE
 			res, err := c.Engine.Propose(ctx, a)
 			return nil, res, err
 		})

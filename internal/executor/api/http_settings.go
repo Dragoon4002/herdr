@@ -11,8 +11,6 @@ import (
 	"github.com/snehendu098/herdr/internal/money"
 )
 
-const HUMAN_ACTOR = "user"
-
 func (h *HTTP) limits(w http.ResponseWriter, r *http.Request) {
 	view, err := h.Limits(r.Context())
 	respond(w, view, err)
@@ -27,19 +25,8 @@ func (h *HTTP) proposeLimits(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	result, err := policy.Propose(r.Context(), h.Engine.DB, body.Changes, h.actor(r, body.By))
+	result, err := policy.Propose(r.Context(), h.Engine.DB, body.Changes, actor(r, body.By))
 	respond(w, result, err)
-}
-
-// Only a verified human may sign as "user"; anyone else is recorded under the name they claim.
-func (h *HTTP) actor(r *http.Request, claimed string) string {
-	if h.isHuman(r) {
-		return HUMAN_ACTOR
-	}
-	if claimed == "" || claimed == HUMAN_ACTOR {
-		return "agent:unknown"
-	}
-	return claimed
 }
 
 func (h *HTTP) confirmLimit(w http.ResponseWriter, r *http.Request) {
@@ -67,11 +54,11 @@ func (h *HTTP) setMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Mode != trade.Live {
-		result, err := policy.ProposeMode(r.Context(), h.Engine.DB, body.Mode, h.actor(r, ""))
+		result, err := policy.ProposeMode(r.Context(), h.Engine.DB, body.Mode, actor(r, ""))
 		respond(w, result, err)
 		return
 	}
-	if !h.isHuman(r) {
+	if !isHuman(r) {
 		writeError(w, errHumanOnly)
 		return
 	}
@@ -80,7 +67,7 @@ func (h *HTTP) setMode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *HTTP) pause(w http.ResponseWriter, r *http.Request) {
-	err := h.Engine.Pause(r.Context(), h.actor(r, r.URL.Query().Get("by")))
+	err := h.Engine.Pause(r.Context(), actor(r, r.URL.Query().Get("by")))
 	respond(w, map[string]bool{"paused": true}, err)
 }
 
