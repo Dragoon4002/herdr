@@ -31,6 +31,7 @@ type Fill struct {
 	Price  string
 	Fee    money.Amount
 	TxID   string
+	TxURL  string
 }
 
 type Position struct {
@@ -133,11 +134,15 @@ func insertFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill) error {
 }
 
 func publishFill(ctx context.Context, tx pgx.Tx, order Order, fill Fill, lin policy.Lineage) error {
-	err := publish(ctx, tx, events.OrderFilled, events.Info, map[string]any{
+	payload := map[string]any{
 		"order_id": order.ID, "mode": order.Mode, "venue": order.Venue, "asset_in": order.AssetIn,
 		"asset_out": order.AssetOut, "amount_in": order.Amount, "qty_out": fill.QtyOut.Units().String(),
 		"decimals_out": fill.QtyOut.Decimals(), "price": fill.Price, "tx_id": fill.TxID, "decision_id": order.DecisionID,
-	}, lin)
+	}
+	if fill.TxURL != "" {
+		payload["tx_url"] = fill.TxURL
+	}
+	err := publish(ctx, tx, events.OrderFilled, events.Info, payload, lin)
 	if err != nil {
 		return err
 	}

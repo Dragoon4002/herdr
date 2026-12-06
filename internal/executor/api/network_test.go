@@ -40,7 +40,7 @@ func sodaxServer(t *testing.T) *sodax.Client {
 
 func networkServer(t *testing.T) (*httptest.Server, *settings.Store) {
 	srv, h := server(t)
-	h.Settings = &settings.Store{Pool: h.Engine.DB, Vault: vaulttest.New(t), Env: config.New(func(string) (string, bool) { return "", false })}
+	h.Settings = &settings.Store{Pool: h.Engine.DB, Vault: vaulttest.New(t), Env: config.New(func(k string) (string, bool) { return "mainnet", k == settings.NETWORK_ENV })}
 	h.SodaxBase = sodaxServer(t)
 	return srv, h.Settings
 }

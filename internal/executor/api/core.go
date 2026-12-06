@@ -6,6 +6,7 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/approvals"
 	"github.com/snehendu098/herdr/internal/executor/audit"
 	"github.com/snehendu098/herdr/internal/executor/engine"
+	"github.com/snehendu098/herdr/internal/executor/fundlive"
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/limitorders"
 	"github.com/snehendu098/herdr/internal/executor/policy"
@@ -22,6 +23,8 @@ type Core struct {
 	Live      *engine.Live
 	Settings  *settings.Store
 	SodaxBase *sodax.Client
+	// Nil outside testnet: fund endpoints then answer fund_unavailable.
+	Fund *fundlive.Desk
 }
 
 type LimitsView struct {

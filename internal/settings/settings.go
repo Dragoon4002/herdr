@@ -30,7 +30,7 @@ const (
 	SOURCE_DEFAULT = "default"
 )
 
-var ErrWrongChain = errors.New("settings: rpc is not hedera mainnet")
+var ErrWrongChain = errors.New("settings: rpc is on the wrong hedera network")
 
 type Store struct {
 	Pool  *pgxpool.Pool
@@ -85,6 +85,9 @@ func (s *Store) SecretOr(ctx context.Context, name string, envKeys ...string) (V
 }
 
 func (s *Store) HederaRPC(ctx context.Context) (Value, error) {
+	if s.Network() == Testnet {
+		return s.testnetRPC(), nil
+	}
 	v, err := s.SecretOr(ctx, HEDERA_RPC_KEY, "HEDERA_MAINNET_RPC", "HASHIO_RPC_URL")
 	if v.Value == "" {
 		v.Value = DEFAULT_HEDERA_RPC
@@ -100,7 +103,7 @@ func (s *Store) EmbedKey(ctx context.Context) (Value, error) {
 	return s.SecretOr(ctx, EMBED_KEY, "EMBED_API_KEY")
 }
 
-func CheckHederaRPC(ctx context.Context, client *http.Client, rawURL string) error {
+func CheckHederaRPC(ctx context.Context, client *http.Client, rawURL string, network Network) error {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return fmt.Errorf("settings: invalid rpc url")
@@ -109,7 +112,7 @@ func CheckHederaRPC(ctx context.Context, client *http.Client, rawURL string) err
 	if err != nil {
 		return err
 	}
-	if chainID != HEDERA_MAINNET_ID {
+	if chainID != network.ChainID() {
 		return fmt.Errorf("%w: chain id %s", ErrWrongChain, chainID)
 	}
 	return nil

@@ -15,7 +15,7 @@ const PROBE_AMOUNT = "1000000"
 
 var (
 	errRPCInvalid   = errors.New("hedera rpc url is invalid or unreachable")
-	errWrongChain   = errors.New("hedera rpc is not mainnet")
+	errWrongChain   = errors.New("hedera rpc is on the wrong network")
 	errSODAXInvalid = errors.New("sodax api key was rejected")
 )
 
@@ -66,7 +66,7 @@ func (c *Core) NetworkView(ctx context.Context) (networkView, error) {
 // Both values are validated before either is stored, so a bad pair never half-applies.
 func (c *Core) SetNetwork(ctx context.Context, u networkUpdate) error {
 	if u.HederaRPCURL != nil {
-		if err := checkRPC(ctx, c.SodaxBase.HTTP, *u.HederaRPCURL); err != nil {
+		if err := checkRPC(ctx, c.SodaxBase.HTTP, *u.HederaRPCURL, c.Settings.Network()); err != nil {
 			return err
 		}
 	}
@@ -90,8 +90,8 @@ func (c *Core) storeNetwork(ctx context.Context, u networkUpdate) error {
 	return nil
 }
 
-func checkRPC(ctx context.Context, client *http.Client, url string) error {
-	err := settings.CheckHederaRPC(ctx, client, url)
+func checkRPC(ctx context.Context, client *http.Client, url string, network settings.Network) error {
+	err := settings.CheckHederaRPC(ctx, client, url, network)
 	switch {
 	case err == nil:
 		return nil

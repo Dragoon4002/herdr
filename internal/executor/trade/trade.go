@@ -33,6 +33,7 @@ const (
 	VenueSaucerSwap          = "saucerswap"
 	VenueSaucerSwapOrderbook = "saucerswap_orderbook"
 	VenueSodax               = "sodax"
+	VenueHerdr               = "herdr"
 )
 
 const (
@@ -50,8 +51,8 @@ const (
 var (
 	ErrInvalidAction = errors.New("trade: invalid action")
 	actionTypes      = []string{Swap, LimitPlace, LimitMove, LimitCancel, StockSwap, StockLimit}
-	venues           = []string{VenueSaucerSwap, VenueSaucerSwapOrderbook, VenueSodax}
-	stableAssets     = []string{"USDC", "bnUSD", "USDS"}
+	venues           = []string{VenueSaucerSwap, VenueSaucerSwapOrderbook, VenueSodax, VenueHerdr}
+	stableAssets     = []string{"USDC", "bnUSD", "USDS", "hUSDC"}
 	unitsPattern     = regexp.MustCompile(`^\d+$`)
 	sourcePattern    = regexp.MustCompile(`^(committee|user|rule:(strategy:|monitor:)?[\w.-]+|agent:[\w.-]+)$`)
 	pricePattern     = regexp.MustCompile(`^\d+(\.\d+)?$`)

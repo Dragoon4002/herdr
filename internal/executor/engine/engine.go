@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -43,6 +44,12 @@ type LiveExecutor interface {
 type Config struct {
 	PriceVenues  []string
 	OracleVenues []string
+	// h-token pairs only trade through the fund vault, whatever venue the proposer named.
+	FundAssets []string
+}
+
+func (c Config) isFundPair(a trade.Action) bool {
+	return slices.Contains(c.FundAssets, a.AssetIn) && slices.Contains(c.FundAssets, a.AssetOut)
 }
 
 type Engine struct {
@@ -70,6 +77,9 @@ type ProposeResult struct {
 }
 
 func (e *Engine) Propose(ctx context.Context, a trade.Action) (ProposeResult, error) {
+	if e.Cfg.isFundPair(a) {
+		a.Venue = trade.VenueHerdr
+	}
 	if err := a.Validate(); err != nil {
 		return ProposeResult{}, err
 	}
