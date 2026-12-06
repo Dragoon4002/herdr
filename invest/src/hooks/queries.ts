@@ -33,10 +33,10 @@ export function useNextDripAt(user: Address | undefined) {
   return useQuery({ queryKey: ["nextDrip", user], queryFn: () => fetchNextDripAt(user!), enabled: !!user });
 }
 
-export function useDecisionFeed(topic: string | undefined) {
+export function useDecisionFeed(topic: string | undefined, fund?: string) {
   return useQuery({
     queryKey: ["topic", topic], queryFn: () => fetchTopicMessages(topic!), enabled: topic !== undefined,
-    refetchInterval: FEED_REFRESH_MS, select: buildTimeline,
+    refetchInterval: FEED_REFRESH_MS, select: (messages) => buildTimeline(messages, fund),
   });
 }
 

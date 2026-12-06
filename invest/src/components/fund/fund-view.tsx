@@ -72,7 +72,7 @@ export function FundView() {
           <KeyStats fund={fund} />
           <Holdings fund={fund} />
           <LiveMarks fund={fund} />
-          <DecisionFeed topic={fund.decisionsTopic} />
+          <DecisionFeed topic={fund.decisionsTopic} fund={fund.address} />
           <Mandate fund={fund} />
           <Identity fund={fund} />
         </section>

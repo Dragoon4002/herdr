@@ -31,7 +31,7 @@ export function FundTitle({ fund }: { fund: Fund }) {
 
 // share price per settlement, oldest first, ending at today's on-chain price
 function useSharePriceSeries(fund: Fund) {
-  const { data: items, isPending } = useDecisionFeed(fund.decisionsTopic || undefined);
+  const { data: items, isPending } = useDecisionFeed(fund.decisionsTopic || undefined, fund.address);
   const settles = (items ?? []).flatMap((i) => (i.kind === "settle" ? [Number(i.settle.share)] : [])).reverse();
   return { series: [1, ...settles, 1 + sinceInception(fund.sharePriceUsd)], loading: !!fund.decisionsTopic && isPending };
 }

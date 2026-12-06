@@ -39,8 +39,11 @@ export function decodeMessage(b64: string): HcsMessage | null {
 }
 
 // Mirror returns newest first; a trade nests under the decision that caused it.
-export function buildTimeline(messages: MirrorMessage[]): TimelineItem[] {
-  const decoded = messages.map((m) => ({ seq: m.sequence_number, at: m.consensus_timestamp, msg: decodeMessage(m.message) }));
+// A recreated fund with the same name reuses its decisions topic, so keep only this vault's messages.
+export function buildTimeline(messages: MirrorMessage[], fund?: string): TimelineItem[] {
+  const decoded = messages
+    .map((m) => ({ seq: m.sequence_number, at: m.consensus_timestamp, msg: decodeMessage(m.message) }))
+    .filter(({ msg }) => !fund || !msg || !("fund" in msg) || msg.fund.toLowerCase() === fund.toLowerCase());
   const decisionIds = new Set(decoded.flatMap(({ msg }) => (msg?.t === "decision" ? [msg.id] : [])));
   const tradesById = new Map(decoded.flatMap(({ msg }) => (msg?.t === "trade" ? [[msg.id, msg] as const] : [])));
   const items: TimelineItem[] = [];

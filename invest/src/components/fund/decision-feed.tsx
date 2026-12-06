@@ -92,8 +92,8 @@ function FeedSkeleton() {
   );
 }
 
-export function DecisionFeed({ topic }: { topic: string }) {
-  const { data: items, isPending, error, refetch } = useDecisionFeed(topic);
+export function DecisionFeed({ topic, fund }: { topic: string; fund?: string }) {
+  const { data: items, isPending, error, refetch } = useDecisionFeed(topic, fund);
   const reduce = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? items : items?.slice(0, COLLAPSED_COUNT);
