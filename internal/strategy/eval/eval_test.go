@@ -2,6 +2,7 @@ package eval
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -71,6 +72,30 @@ func TestSignalsNeverSeeFutureBars(t *testing.T) {
 	for k := 1; k <= len(candles); k++ {
 		if prefix := actions(Signals(s, candles[:k])); !slices.Equal(prefix, full[:k]) {
 			t.Fatalf("bar %d: truncated %v vs full %v", k, prefix, full[:k])
+		}
+	}
+}
+
+// Live evaluates the last WINDOW_BARS closed bars, so history older than the window must not change a signal.
+func TestSignalsUseRollingWindow(t *testing.T) {
+	s := mustSpec(t, `{"indicators": {"ema": {"type": "ema", "params": {"period": 100}}},
+	  "entry": {"all": [{"gt": ["close", "ema"]}]}, "exit": {"any": [{"lt": ["close", "ema"]}]}}`)
+	n := spec.WINDOW_BARS + 50
+	a, b := make([]float64, n), make([]float64, n)
+	for i := range a {
+		a[i] = 100 + float64(i%9)
+		b[i] = a[i]
+		if i < 50 {
+			b[i] = 1000
+		}
+	}
+	got, want := Signals(s, candlesFromCloses(a...)), Signals(s, candlesFromCloses(b...))
+	if got[n-1] != want[n-1] {
+		t.Fatalf("pre-window history leaked: %+v vs %+v", got[n-1], want[n-1])
+	}
+	for i := range got {
+		if latest := Latest(s, candlesFromCloses(a[:i+1]...)); !reflect.DeepEqual(latest, got[i]) {
+			t.Fatalf("bar %d: Latest %+v vs Signals %+v", i, latest, got[i])
 		}
 	}
 }

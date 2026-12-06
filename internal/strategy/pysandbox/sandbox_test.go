@@ -5,12 +5,14 @@ import (
 	"errors"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/snehendu098/herdr/internal/strategy/eval"
+	"github.com/snehendu098/herdr/internal/strategy/spec"
 )
 
 const testImage = "herdr-pysandbox:test"
@@ -65,6 +67,26 @@ func TestSignalRoundTrip(t *testing.T) {
 	actions := []string{got[0].Action, got[1].Action, got[2].Action, got[3].Action}
 	if !slices.Equal(actions, []string{"hold", "buy", "hold", "sell"}) || *got[1].Stop != 2.5 || got[3].Reason != "down" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestHistoryIsTheTrailingWindow(t *testing.T) {
+	r := dockerRunner(t, 60*time.Second)
+	values := make([]float64, spec.WINDOW_BARS+5)
+	source := "def on_bar(history):\n    return {'signal': 'hold', 'reason': str(len(history))}\n"
+	got, err := r.Signals(context.Background(), source, closes(values...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Reason != "1" || got[len(got)-1].Reason != strconv.Itoa(spec.WINDOW_BARS) {
+		t.Fatalf("first %q last %q", got[0].Reason, got[len(got)-1].Reason)
+	}
+}
+
+func TestTooManyBarsRejectedBeforeDocker(t *testing.T) {
+	r := Runner{Image: "unused", Timeout: time.Second}
+	if _, err := r.Signals(context.Background(), "", make([]eval.Candle, spec.MAX_BARS+1)); !errors.Is(err, ErrTooManyBars) {
+		t.Fatalf("err %v", err)
 	}
 }
 

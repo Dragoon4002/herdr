@@ -9,6 +9,12 @@ import (
 const (
 	SizingRiskPct = "risk_pct"
 	SizingFixed   = "fixed"
+
+	// Every bar, in backtest and live alike, is evaluated on this many trailing closed bars.
+	WINDOW_BARS = 300
+	// Seeded EMAs and Wilder averages need ~3x their period before values settle.
+	WARMUP_MULTIPLE = 3
+	MAX_BARS        = 20_000
 )
 
 // First line of each multi-output indicator is the one a bare name refers to.

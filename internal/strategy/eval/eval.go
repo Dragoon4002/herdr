@@ -29,21 +29,23 @@ type Signal struct {
 	Reason string   `json:"reason,omitempty"`
 }
 
-// Signals returns one signal per bar; indicators are causal, so bar i depends only on bars <= i.
+// Signals returns one signal per bar, each computed by Latest on the bars closed so far.
+// ponytail: recomputes indicators per bar (O(n*WINDOW_BARS)); incremental indicators if backtests get slow.
 func Signals(s spec.Spec, candles []Candle) []Signal {
-	series := computeSeries(s.Indicators, candles)
 	out := make([]Signal, len(candles))
 	for i := range candles {
-		out[i] = signalAt(s, series, i)
+		out[i] = Latest(s, candles[:i+1])
 	}
 	return out
 }
 
+// Latest evaluates the last closed bar on the trailing WINDOW_BARS bars, exactly as the live runner does.
 func Latest(s spec.Spec, closed []Candle) Signal {
 	if len(closed) == 0 {
 		return Signal{Action: Hold}
 	}
-	return Signals(s, closed)[len(closed)-1]
+	window := closed[max(0, len(closed)-spec.WINDOW_BARS):]
+	return signalAt(s, computeSeries(s.Indicators, window), len(window)-1)
 }
 
 func signalAt(s spec.Spec, series map[string][]float64, i int) Signal {

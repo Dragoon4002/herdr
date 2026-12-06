@@ -27,8 +27,19 @@ func checkIndicators(indicators map[string]Indicator) []FieldError {
 		if ind.Type == "macd" && ind.Params["fast"] >= ind.Params["slow"] {
 			errs = append(errs, FieldError{Path: pointer("indicators", name, "params"), Message: "fast must be less than slow"})
 		}
+		if warmup := WarmupBars(ind); warmup*WARMUP_MULTIPLE > WINDOW_BARS {
+			errs = append(errs, FieldError{Path: pointer("indicators", name, "params"),
+				Message: fmt.Sprintf("warmup of %d bars exceeds window %d / %d", warmup, WINDOW_BARS, WARMUP_MULTIPLE)})
+		}
 	}
 	return errs
+}
+
+func WarmupBars(ind Indicator) int {
+	if ind.Type == "macd" {
+		return int(ind.Params["slow"] + ind.Params["signal"])
+	}
+	return int(ind.Params["period"])
 }
 
 func checkRule(indicators map[string]Indicator, rule Rule, section string) []FieldError {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/snehendu098/herdr/internal/strategy/eval"
+	"github.com/snehendu098/herdr/internal/strategy/spec"
 )
 
 const (
@@ -22,7 +23,10 @@ const (
 	NOBODY           = "65534:65534"
 )
 
-var ErrTimeout = errors.New("pysandbox: wall-clock timeout")
+var (
+	ErrTimeout     = errors.New("pysandbox: wall-clock timeout")
+	ErrTooManyBars = fmt.Errorf("pysandbox: more than %d bars", spec.MAX_BARS)
+)
 
 type Runner struct {
 	Image   string
@@ -31,11 +35,15 @@ type Runner struct {
 
 type request struct {
 	Source  string        `json:"source"`
+	Window  int           `json:"window"`
 	Candles []eval.Candle `json:"candles"`
 }
 
 func (r Runner) Signals(ctx context.Context, source string, candles []eval.Candle) ([]eval.Signal, error) {
-	input, err := json.Marshal(request{Source: source, Candles: candles})
+	if len(candles) > spec.MAX_BARS {
+		return nil, ErrTooManyBars
+	}
+	input, err := json.Marshal(request{Source: source, Window: spec.WINDOW_BARS, Candles: candles})
 	if err != nil {
 		return nil, fmt.Errorf("pysandbox: encode: %w", err)
 	}

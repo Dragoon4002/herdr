@@ -100,6 +100,12 @@ func TestValidationErrorsArePathQualified(t *testing.T) {
 		{"macd fast>=slow", "/indicators/macd/params", "fast", func(m map[string]any) {
 			m["indicators"].(map[string]any)["macd"] = map[string]any{"type": "macd", "params": map[string]any{"fast": 30, "slow": 26, "signal": 9}}
 		}},
+		{"warmup beyond window", "/indicators/rsi/params", "warmup", func(m map[string]any) {
+			m["indicators"].(map[string]any)["rsi"] = map[string]any{"type": "rsi", "params": map[string]any{"period": 101}}
+		}},
+		{"macd warmup beyond window", "/indicators/macd/params", "warmup", func(m map[string]any) {
+			m["indicators"].(map[string]any)["macd"] = map[string]any{"type": "macd", "params": map[string]any{"fast": 12, "slow": 90, "signal": 20}}
+		}},
 		{"reserved name", "/indicators/close", "reserved", func(m map[string]any) {
 			m["indicators"].(map[string]any)["close"] = map[string]any{"type": "sma", "params": map[string]any{"period": 3}}
 		}},

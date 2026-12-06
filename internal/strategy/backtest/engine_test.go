@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -79,6 +80,41 @@ func TestEngineRunsPython(t *testing.T) {
 	if err != nil || rep.Trades != 0 || len(rep.Equity) != 10 {
 		t.Fatalf("rep %+v err %v", rep, err)
 	}
+}
+
+func TestLiveAndBacktestParity(t *testing.T) {
+	st := Strategy{Kind: KindSpec, Spec: testSpec(t, `{"indicators":{"ema":{"type":"ema","params":{"period":50}},"rsi":{"type":"rsi","params":{"period":14}}},
+	 "entry":{"all":[{"cross_above":["close","ema"]},{"lt":["rsi",70]}]},"exit":{"any":[{"cross_below":["close","ema"]}]}}`)}
+	candles := rampCandles(spec.WINDOW_BARS + 100)
+	ctx := context.Background()
+	backtested, err := st.Signals(ctx, nil, candles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range candles {
+		live, err := st.Latest(ctx, nil, candles[:i+1])
+		if err != nil || !reflect.DeepEqual(live, backtested[i]) {
+			t.Fatalf("bar %d: live %+v backtest %+v err %v", i, live, backtested[i], err)
+		}
+	}
+}
+
+func TestPythonLatestSendsOnlyTheWindow(t *testing.T) {
+	py := &recordingPython{}
+	st := Strategy{Kind: KindPython, Source: "def on_bar(h): ..."}
+	if _, err := st.Latest(context.Background(), py, rampCandles(spec.WINDOW_BARS+10)); err != nil {
+		t.Fatal(err)
+	}
+	if py.lastLen != spec.WINDOW_BARS {
+		t.Fatalf("sent %d bars", py.lastLen)
+	}
+}
+
+type recordingPython struct{ lastLen int }
+
+func (r *recordingPython) Signals(ctx context.Context, src string, candles []eval.Candle) ([]eval.Signal, error) {
+	r.lastLen = len(candles)
+	return fakePython{action: eval.Hold}.Signals(ctx, src, candles)
 }
 
 func TestEngineFailsWithoutCandles(t *testing.T) {

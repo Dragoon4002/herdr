@@ -53,6 +53,21 @@ func (st Strategy) Signals(ctx context.Context, py PythonRunner, candles []eval.
 	return signals, err
 }
 
+// Latest is what the live runner calls on each bar close; python receives only the trailing window.
+func (st Strategy) Latest(ctx context.Context, py PythonRunner, closed []eval.Candle) (eval.Signal, error) {
+	if len(closed) == 0 {
+		return eval.Signal{Action: eval.Hold}, nil
+	}
+	if st.Kind != KindPython {
+		return eval.Latest(st.Spec, closed), nil
+	}
+	signals, err := st.Signals(ctx, py, closed[max(0, len(closed)-spec.WINDOW_BARS):])
+	if err != nil {
+		return eval.Signal{}, err
+	}
+	return signals[len(signals)-1], nil
+}
+
 type Engine struct {
 	History       HistoryFetcher
 	Python        PythonRunner
