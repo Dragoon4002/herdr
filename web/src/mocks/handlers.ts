@@ -38,6 +38,7 @@ function freshDb() {
     tokens: clone(F.AGENT_TOKENS),
     backtests: new Map<string, number>(),
     nextId: 2000,
+    demoScriptPlayed: false,
   };
 }
 
@@ -253,8 +254,14 @@ export const handlers = [
     });
   }),
   http.get(api("/marketdata/events/stream"), () =>
-    sseResponse(async (send) => {
+    sseResponse(async (send, closed) => {
       await sleep(4000);
+      // one scripted demo per page load, even with StrictMode double-connects and reconnects
+      if (closed() || db.demoScriptPlayed) {
+        while (!closed() && speed > 0) await sleep(1000);
+        return;
+      }
+      db.demoScriptPlayed = true;
       send("monitor.fired", pushEvent({ source: "strategy", type: "monitor.fired", severity: "info", payload: { monitor_id: "mon_hbar_dip", asset: "HBAR", condition: "px < 0.2820" }, cause_id: null, depth: 0 }));
       await sleep(3500);
       const decision: DecisionSummary = { id: 43, asset: "HBAR", verdict: "Buy", source: "rule:mon_hbar_dip", created_at: new Date().toISOString(), mode: db.mode.current };

@@ -16,7 +16,7 @@ import type {
 } from "@/lib/api/types";
 
 const HOUR = 3_600_000;
-export const NOW = Date.parse("2026-12-06T14:00:00Z");
+export const NOW = Date.now();
 const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
 
 const token = (

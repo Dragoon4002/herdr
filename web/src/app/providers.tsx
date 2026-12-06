@@ -2,7 +2,8 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { useState, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api/client";
@@ -22,24 +23,17 @@ function makeClient() {
   });
 }
 
-function useMockWorker() {
-  const [ready, setReady] = useState(!MOCKS_ENABLED);
-  useEffect(() => {
-    if (!MOCKS_ENABLED) return;
-    import("@/mocks/browser").then(({ startMockWorker }) => startMockWorker()).then(() => setReady(true));
-  }, []);
-  return ready;
-}
+// ssr:false keeps msw/browser (no node export) out of the prerender pass.
+const MockGate = dynamic(() => import("@/mocks/browser"), { ssr: false });
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(makeClient);
-  const ready = useMockWorker();
 
   return (
     <QueryClientProvider client={client}>
       <MotionConfig reducedMotion="user">
         <TooltipProvider delayDuration={250}>
-          {ready ? children : <div role="status" aria-live="polite" className="sr-only">Starting demo data…</div>}
+          {MOCKS_ENABLED ? <MockGate>{children}</MockGate> : children}
           <Toaster />
         </TooltipProvider>
       </MotionConfig>

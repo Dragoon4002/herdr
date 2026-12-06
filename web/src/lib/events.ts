@@ -1,0 +1,40 @@
+import type { HerdrEvent } from "./api/types";
+
+export interface EventDescription {
+  title: string;
+  href?: string;
+}
+
+const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+export const humanize = (key: string) => key.replaceAll("_", " ");
+
+type Describer = (p: Record<string, unknown>) => EventDescription;
+
+const DESCRIBERS: Record<string, Describer> = {
+  "monitor.fired": (p) => ({ title: `Monitor fired on ${str(p.asset)}: ${str(p.condition)}` }),
+  "strategy.signal": (p) => ({ title: `Strategy signal: ${str(p.side)} ${str(p.asset)}`, href: "/strategies" }),
+  "schedule.tick": () => ({ title: "Scheduled check ran" }),
+  "risk.breach": (p) =>
+    p.check === "paused"
+      ? { title: `Kill switch: trading paused, ${str(p.cancelled ?? 0)} orders cancelled` }
+      : { title: `Risk gate blocked ${str(p.asset)}: ${humanize(str(p.check))}`, href: p.decision_id ? `/decisions/${str(p.decision_id)}` : undefined },
+  "approval.pending": (p) => ({ title: `${str(p.asset)} trade needs your approval`, href: "/approvals" }),
+  "approval.timeout": (p) => ({ title: `Approval for ${str(p.asset)} expired`, href: "/approvals" }),
+  "order.filled": (p) => ({ title: `Filled ${str(p.asset)} at ${str(p.px)}`, href: p.decision_id ? `/decisions/${str(p.decision_id)}` : "/orders" }),
+  "order.failed": (p) => ({ title: `Order for ${str(p.asset)} failed`, href: "/orders" }),
+  "order.stale": (p) => ({ title: `Limit order on ${str(p.asset)} is stale`, href: "/orders" }),
+  "position.changed": (p) => ({ title: `${str(p.asset)} position changed`, href: "/portfolio" }),
+  "mode.changed": (p) => ({ title: `Mode switched to ${str(p.mode)}` }),
+  "limits.changed": () => ({ title: "Limits changed", href: "/limits" }),
+  "data.stale": (p) => ({ title: `${str(p.asset)} price on ${str(p.venue)} is stale` }),
+  "data.divergence": (p) => ({ title: `${str(p.asset)} prices disagree across venues` }),
+  "sodax.pair_status_changed": (p) => ({ title: `SODAX ${str(p.pair)} is now ${str(p.status)}` }),
+  "forecast.unavailable": () => ({ title: "Forecast model unavailable; filter is off" }),
+  "llm.unavailable": () => ({ title: "AI model unreachable; committee paused", href: "/settings" }),
+  "llm.budget_exhausted": () => ({ title: "Daily AI token budget used up", href: "/settings" }),
+  "agent.call": (p) => ({ title: `Connected agent ${str(p.client)} called ${str(p.tool)}` }),
+};
+
+export function describeEvent(e: HerdrEvent): EventDescription {
+  return DESCRIBERS[e.type]?.(e.payload) ?? { title: e.type };
+}

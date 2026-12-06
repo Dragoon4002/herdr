@@ -26,6 +26,7 @@ export function killSequence(root: HTMLElement): gsap.core.Timeline {
   const q = gsap.utils.selector(root);
   return gsap
     .timeline()
-    .to(q("[data-kill=ring]"), { scale: 1.6, opacity: 0, duration: 0.6, ease: "power2.out" })
-    .from(q("[data-kill=check]"), { scale: 0.4, opacity: 0, duration: 0.3, ease: "back.out(2)" }, "<0.2");
+    .from(root, { clipPath: "inset(0 100% 0 0)", duration: 0.5, ease: "power3.inOut" })
+    .from(q("[data-kill=icon]"), { scale: 2.2, rotate: -90, opacity: 0, duration: 0.45, ease: "back.out(2.5)" }, "<0.25")
+    .from(q("[data-kill=text]"), { x: -8, opacity: 0, duration: 0.3 }, "<0.1");
 }
