@@ -1,61 +1,71 @@
 "use client";
 
 import {
-  ArrowLeftRight,
-  CandlestickChart,
-  Gauge,
-  Inbox,
-  Landmark,
-  MessagesSquare,
-  Scale,
-  Settings,
-  Sprout,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
-import Link from "next/link";
+  IconArrowsExchange,
+  IconBuildingBank,
+  IconChartCandle,
+  IconGauge,
+  IconInbox,
+  IconMessageCircle,
+  IconPlant2,
+  IconScale,
+  IconSettings,
+  IconUsersGroup,
+  IconWallet,
+  type Icon,
+} from "@tabler/icons-react";
+import { motion } from "motion/react";
 import { usePathname } from "next/navigation";
+import { SidebarLink, useSidebar } from "@/components/ui/sidebar";
 import { useApprovals } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
   href: string;
   label: string;
-  icon: LucideIcon;
+  icon: Icon;
 }
 
 export const NAV: NavItem[] = [
-  { href: "/", label: "Advisor", icon: MessagesSquare },
-  { href: "/fund", label: "Fund", icon: Landmark },
-  { href: "/portfolio", label: "Portfolio", icon: Wallet },
-  { href: "/markets", label: "Markets", icon: CandlestickChart },
-  { href: "/decisions", label: "Decisions", icon: Scale },
-  { href: "/approvals", label: "Approvals", icon: Inbox },
-  { href: "/orders", label: "Orders", icon: ArrowLeftRight },
-  { href: "/strategies", label: "Strategies", icon: Sprout },
-  { href: "/limits", label: "Limits", icon: Gauge },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/", label: "Advisor", icon: IconMessageCircle },
+  { href: "/committee", label: "Committee", icon: IconUsersGroup },
+  { href: "/fund", label: "Fund", icon: IconBuildingBank },
+  { href: "/portfolio", label: "Portfolio", icon: IconWallet },
+  { href: "/markets", label: "Markets", icon: IconChartCandle },
+  { href: "/decisions", label: "Decisions", icon: IconScale },
+  { href: "/approvals", label: "Approvals", icon: IconInbox },
+  { href: "/orders", label: "Orders", icon: IconArrowsExchange },
+  { href: "/strategies", label: "Strategies", icon: IconPlant2 },
+  { href: "/limits", label: "Limits", icon: IconGauge },
+  { href: "/settings", label: "Settings", icon: IconSettings },
 ];
 
 const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
+function Mark() {
+  // eslint-disable-next-line @next/next/no-img-element -- static export serves the mark as-is
+  return <img src="/herdr-mark.png" alt="" width={24} height={24} className="size-6 shrink-0" />;
+}
+
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- static export serves the mark as-is */}
-      <img src="/herdr-mark.png" alt="" width={24} height={24} className="size-6" />
-      <span className="font-heading text-lg tracking-tight">Herdr</span>
-      <span className="rounded-md bg-raised px-1.5 py-0.5 text-[0.7rem] text-muted-foreground max-sm:hidden">Desk</span>
+      <Mark />
+      <span className="text-lg tracking-tight">Herdr</span>
     </span>
   );
 }
 
-function PendingCount({ count }: { count: number }) {
-  if (!count) return null;
+export function SidebarLogo() {
+  const { open } = useSidebar();
   return (
-    <span className="num rounded-full bg-brass px-1.5 text-[0.7rem] leading-4 text-primary-foreground">
-      {count}
-      <span className="sr-only"> pending</span>
+    <span className="relative z-20 flex items-center gap-2 py-1">
+      <Mark />
+      {open && (
+        <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="whitespace-pre text-neutral-200">
+          Herdr Desk
+        </motion.span>
+      )}
     </span>
   );
 }
@@ -64,28 +74,24 @@ export function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const pending = useApprovals().data?.length ?? 0;
   return (
-    <ul className="space-y-0.5">
+    <nav aria-label="Main" className="mt-8 flex flex-col gap-1">
       {NAV.map(({ href, label, icon: Icon }) => {
         const active = isActive(pathname, href);
+        const count = href === "/approvals" && pending ? ` · ${pending}` : "";
         return (
-          <li key={href}>
-            <Link
-              href={href}
-              onClick={onNavigate}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "relative flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
-                active ? "bg-raised text-foreground" : "text-muted-foreground hover:bg-raised/60 hover:text-foreground",
-              )}
-            >
-              {active && <span aria-hidden className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-brass" />}
-              <Icon aria-hidden className={cn("size-4", active && "text-brass")} />
-              <span className="flex-1">{label}</span>
-              {href === "/approvals" && <PendingCount count={pending} />}
-            </Link>
-          </li>
+          <SidebarLink
+            key={href}
+            onClick={onNavigate}
+            aria-current={active ? "page" : undefined}
+            className={cn("rounded-lg", active && "[&_span]:!text-foreground")}
+            link={{
+              href,
+              label: `${label}${count}`,
+              icon: <Icon aria-hidden className={cn("h-5 w-5 shrink-0", active ? "text-brass" : "text-neutral-400")} />,
+            }}
+          />
         );
       })}
-    </ul>
+    </nav>
   );
 }

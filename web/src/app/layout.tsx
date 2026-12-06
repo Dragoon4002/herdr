@@ -20,7 +20,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${newsreader.variable} h-full`}>
+    <html lang="en" className={`dark ${inter.variable} ${newsreader.variable} h-full`}>
       <body className="min-h-full">
         <Providers>{children}</Providers>
       </body>
