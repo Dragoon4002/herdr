@@ -4,9 +4,8 @@ import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
 import { PauseCircle } from "lucide-react";
 import { motion } from "motion/react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { FULL, killSequence } from "@/components/motion/timelines";
 import { page } from "@/components/motion/variants";
 import { ModeBadge } from "@/components/herd/signals";
@@ -17,7 +16,7 @@ import { useMode } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 import { EventFeed } from "./event-feed";
 import { KillSwitch } from "./kill-switch";
-import { NavList, SidebarLogo } from "./nav";
+import { CommitteeCard, NavItemLink, NavList, SETTINGS, SidebarHeader } from "./nav";
 import { SidebarSignOut } from "./sign-out";
 
 function NetworkBadge({ className }: { className?: string }) {
@@ -50,18 +49,39 @@ function PausedBanner() {
   );
 }
 
+const SIDEBAR_KEY = "herdr.sidebar.open";
+
+const onStorage = (notify: () => void) => {
+  window.addEventListener("storage", notify);
+  return () => window.removeEventListener("storage", notify);
+};
+
+// The server snapshot is null so the prerendered HTML starts expanded and hydrates without a mismatch.
+function useSidebarOpen() {
+  const stored = useSyncExternalStore(onStorage, () => localStorage.getItem(SIDEBAR_KEY), () => null);
+  const open = stored !== "0";
+  const setOpen: Dispatch<SetStateAction<boolean>> = (next) => {
+    const value = typeof next === "function" ? next(open) : next;
+    localStorage.setItem(SIDEBAR_KEY, value ? "1" : "0");
+    window.dispatchEvent(new StorageEvent("storage", { key: SIDEBAR_KEY }));
+  };
+  return [open, setOpen] as const;
+}
+
 function DeskSidebar() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useSidebarOpen();
   return (
     <Sidebar open={open} setOpen={setOpen}>
-      <SidebarBody className="justify-between gap-10 border-r bg-background dark:bg-background">
+      <SidebarBody className="justify-between gap-6 border-r bg-background px-3 dark:bg-background">
         <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
-          <Link href="/" aria-label="Herdr home">
-            <SidebarLogo />
-          </Link>
-          <NavList onNavigate={() => setOpen(false)} />
+          <SidebarHeader />
+          <NavList />
+          <CommitteeCard />
         </div>
-        <SidebarSignOut />
+        <div className="flex flex-col border-t pt-3">
+          <NavItemLink item={SETTINGS} />
+          <SidebarSignOut />
+        </div>
       </SidebarBody>
     </Sidebar>
   );

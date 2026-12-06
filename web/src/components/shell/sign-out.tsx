@@ -35,6 +35,7 @@ export function SidebarSignOut() {
   return (
     <SidebarLink
       onClick={signOut}
+      className="px-1"
       link={{ href: "/login", label: logout.isPending ? "Signing out…" : "Sign out", icon: <IconLogout aria-hidden className="h-5 w-5 shrink-0 text-neutral-400" /> }}
     />
   );
