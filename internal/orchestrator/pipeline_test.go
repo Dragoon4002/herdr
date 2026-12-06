@@ -101,6 +101,16 @@ func TestForecastFailureUsesATRStopAndEmitsEvent(t *testing.T) {
 	}
 }
 
+func TestForecastOffDisablesFilterWithoutEvent(t *testing.T) {
+	h := newPipeline("Buy", fakeForecast{err: ErrForecastOff})
+	if _, err := h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "committee", Act: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.events.types) != 0 || h.committee.runs != 1 || h.exec.proposed[0].Stop == "0.08" {
+		t.Fatalf("events %v runs %d action %+v", h.events.types, h.committee.runs, h.exec.proposed)
+	}
+}
+
 func TestCommitteeResultIsCachedPerCandleAndNews(t *testing.T) {
 	h := newPipeline("Hold", fakeForecast{pUp: 0.8})
 	for range 2 {

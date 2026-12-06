@@ -113,6 +113,21 @@ func TestForecastFallsBackToPostWhenLatestStaleOrMissing(t *testing.T) {
 	}
 }
 
+func TestForecastPushConfig(t *testing.T) {
+	var got ForecastConfig
+	url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != "/config" || r.Header.Get("Authorization") != "Bearer tok" {
+			t.Errorf("unexpected %s %s %q", r.Method, r.URL.Path, r.Header.Get("Authorization"))
+		}
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = io.WriteString(w, `{}`)
+	})
+	cfg := ForecastConfig{Paths: 20, MaxContext: 128, Watchlist: []string{"HBAR"}, TF: "1h"}
+	if err := NewForecast(url, "tok").PushConfig(t.Context(), cfg); err != nil || got.Paths != 20 || got.MaxContext != 128 {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+}
+
 func TestStrategyValidate(t *testing.T) {
 	url := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/strategies/validate" || r.Method != http.MethodPost {

@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"sync"
 	"time"
@@ -131,6 +132,9 @@ func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outc
 // forecast returns a 2xATR stop when Kronos is down, which also disables the p_up filter.
 func (p *Pipeline) forecast(ctx context.Context, snap Snapshot) (string, *float64, string) {
 	res, err := p.Forecast.Run(ctx, svc.ForecastRequest{Asset: snap.Asset, TF: SNAPSHOT_TF, Candles: snap.Candles, Horizon: FORECAST_HORIZON})
+	if errors.Is(err, ErrForecastOff) {
+		return "", nil, snap.atrStop()
+	}
 	if err != nil {
 		p.Publish(ctx, events.ForecastUnavailable, map[string]any{"asset": snap.Asset, "error": err.Error()})
 		return "", nil, snap.atrStop()

@@ -50,7 +50,29 @@ func (f *Forecast) Run(ctx context.Context, req ForecastRequest) (ForecastResult
 	if err == nil && !latest.Stale {
 		return latest, nil
 	}
+	return f.Generate(ctx, req)
+}
+
+func (f *Forecast) Generate(ctx context.Context, req ForecastRequest) (ForecastResult, error) {
 	var out ForecastResult
-	err = f.post(ctx, "/forecast", req, &out)
+	err := f.post(ctx, "/forecast", req, &out)
+	return out, err
+}
+
+type ForecastConfig struct {
+	Paths      int      `json:"paths"`
+	MaxContext int      `json:"max_context"`
+	Watchlist  []string `json:"watchlist"`
+	TF         string   `json:"tf"`
+}
+
+func (f *Forecast) PushConfig(ctx context.Context, cfg ForecastConfig) error {
+	return f.send(ctx, http.MethodPut, "/config", cfg, nil)
+}
+
+// Health returns the service health body; device info lives there when the service reports it.
+func (f *Forecast) Health(ctx context.Context) (map[string]any, error) {
+	var out map[string]any
+	err := f.get(ctx, "/health", nil, &out)
 	return out, err
 }

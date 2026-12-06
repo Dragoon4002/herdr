@@ -107,7 +107,7 @@ func (m *Memory) DecisionContext(ctx context.Context, asset string) string {
 }
 
 func (m *Memory) Profile(ctx context.Context) string {
-	rows, err := m.pool.Query(ctx, `SELECT key || ': ' || value::text FROM agent.user_profile ORDER BY key`)
+	rows, err := m.pool.Query(ctx, `SELECT key || ': ' || value::text FROM agent.user_profile WHERE key <> $1 ORDER BY key`, FORECAST_SETTINGS_KEY)
 	if err != nil {
 		return ""
 	}
