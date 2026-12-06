@@ -1,4 +1,4 @@
-import { defineChain, zeroAddress, type Address } from "viem";
+import { defineChain, getAddress, isAddress, zeroAddress, type Address } from "viem";
 import raw from "./deployments.json";
 
 export type TokenKind = "stable" | "crypto" | "stock" | "index";
@@ -24,6 +24,10 @@ export const usdc = deployments.tokens.find((t) => t.symbol === "hUSDC")!;
 export const isDeployed = deployments.factory !== zeroAddress;
 
 export const USE_MOCKS = process.env.NEXT_PUBLIC_MOCKS === "1";
+
+// Self-hosted portals serve one fund: set it and the fund list, other funds and the Funds link disappear.
+const fundEnv = process.env.NEXT_PUBLIC_FUND_ADDRESS ?? "";
+export const SINGLE_FUND: Address | undefined = isAddress(fundEnv) ? getAddress(fundEnv) : undefined;
 
 export function tokenByAddress(address: string): TokenInfo | undefined {
   const lower = address.toLowerCase();

@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SINGLE_FUND } from "@/config/chain";
 import { cn } from "@/lib/utils";
 import { WalletButton, NetworkBanner } from "./wallet-button";
 
 const NAV = [
   { href: "/", label: "Funds" },
   { href: "/faucet", label: "Faucet" },
-];
+].filter((item) => !SINGLE_FUND || item.href !== "/");
 // placeholder until the landing app ships /about
 
 export function Logo() {

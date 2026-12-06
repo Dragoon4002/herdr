@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { isAddress, type Address } from "viem";
 import { ArrowLeft } from "lucide-react";
+import { SINGLE_FUND } from "@/config/chain";
 import { useFund } from "@/hooks/queries";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorNote } from "@/components/states";
@@ -50,7 +51,8 @@ function NotFound({ message }: { message: string }) {
 }
 
 export function FundView() {
-  const raw = useSearchParams().get("address") ?? "";
+  const param = useSearchParams().get("address") ?? "";
+  const raw = SINGLE_FUND ?? param;
   const address = isAddress(raw) ? (raw as Address) : undefined;
   const { data: fund, isPending, error, refetch } = useFund(address);
   if (!address) return <NotFound message="This link doesn't include a valid fund address. Pick a fund from the list instead." />;
@@ -64,7 +66,7 @@ export function FundView() {
     <div className={PAGE}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
         <section aria-labelledby="fund-name" className="min-w-0 space-y-4">
-          <BackLink />
+          {!SINGLE_FUND && <BackLink />}
           <FundTitle fund={fund} />
           <PriceCard fund={fund} />
           <KeyStats fund={fund} />

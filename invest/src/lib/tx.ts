@@ -51,6 +51,7 @@ const KNOWN_REVERTS: [RegExp, string][] = [
   [STALE_RE, STALE_PRICE_MESSAGE],
   [/TvlCap|CapExceeded/i, "This deposit would exceed the fund's TVL cap. Try a smaller amount."],
   [/Paused|EnforcedPause/i, "The fund is paused. Deposits and redemptions are on hold; emergency exit still works."],
+  [new RegExp(`NotInvestor|${toFunctionSelector("NotInvestor()")}`, "i"), "This fund is invite-only. Send your wallet address to the manager."],
   [/NothingPending/, "Nothing is waiting to settle."],
   [/BelowMinimum/, "That amount is below the fund's minimum deposit."],
   [/ZeroAmount/, "Enter an amount above zero."],

@@ -46,7 +46,7 @@ export const mockFund = (address: Address): Fund => {
   return fund;
 };
 
-export const mockPosition: Position = { shares: 4_250n * E18, usdcBalance: 2_500_000_000n, allowance: 0n, pendingDeposit: 500_000_000n, pendingRedeem: 0n };
+export const mockPosition: Position = { shares: 4_250n * E18, usdcBalance: 2_500_000_000n, allowance: 0n, pendingDeposit: 500_000_000n, pendingRedeem: 0n, investor: true };
 
 export const mockProfile: AgentProfile = { displayName: "Herdr Alpha AI", model: "qwen/qwen3.8-27b", accountId: "0.0.5122871", profileTopic: "0.0.5122899" };
 
