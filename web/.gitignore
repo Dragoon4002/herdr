@@ -1,0 +1,17 @@
+/node_modules
+/coverage
+/.next/
+/out/
+/build
+/test-results/
+/playwright-report/
+/e2e/screens/
+.DS_Store
+*.pem
+*.log
+.env*
+*.tsbuildinfo
+next-env.d.ts
+# next dev regenerates these agent notes; repo allows only the root README
+/AGENTS.md
+/CLAUDE.md
