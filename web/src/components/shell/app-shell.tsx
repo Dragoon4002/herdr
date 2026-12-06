@@ -67,7 +67,7 @@ const FAQ = [
 function Footer() {
   return (
     <footer className="mx-auto w-full max-w-xl px-4 py-10">
-      <h2 className="mb-4 text-lg font-semibold">FAQs</h2>
+      <h2 className="mb-4 text-lg font-normal">FAQs</h2>
       {FAQ.map(([q, a]) => (
         <details key={q} className="group border-b">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-sm font-medium [&::-webkit-details-marker]:hidden">

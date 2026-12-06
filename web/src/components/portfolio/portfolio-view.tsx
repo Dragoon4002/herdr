@@ -121,13 +121,13 @@ function Summary({ portfolio }: { portfolio: Portfolio }) {
     <div className="grid gap-4 sm:grid-cols-3">
       <Panel>
         <p className="text-sm text-muted-foreground">Equity</p>
-        <p className="mt-1 font-heading text-3xl font-semibold">
+        <p className="mt-1 font-heading text-3xl font-normal">
           <Ticker value={Number(portfolio.equity)} format={formatUsd} className="num" />
         </p>
       </Panel>
       <Panel>
         <p className="text-sm text-muted-foreground">Unrealized P&amp;L</p>
-        <p className="mt-1 font-heading text-3xl font-semibold">
+        <p className="mt-1 font-heading text-3xl font-normal">
           <Delta value={pnl}>
             <Ticker value={pnl} format={formatUsd} />
           </Delta>
@@ -135,7 +135,7 @@ function Summary({ portfolio }: { portfolio: Portfolio }) {
       </Panel>
       <Panel>
         <p className="text-sm text-muted-foreground">Cash (USDC)</p>
-        <p className="num mt-1 font-heading text-3xl font-semibold">{usdc ? formatUsd(fromUnits(usdc.amount, usdc.decimals)) : "$0.00"}</p>
+        <p className="num mt-1 font-heading text-3xl font-normal">{usdc ? formatUsd(fromUnits(usdc.amount, usdc.decimals)) : "$0.00"}</p>
       </Panel>
     </div>
   );

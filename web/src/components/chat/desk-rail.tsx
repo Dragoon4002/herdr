@@ -37,7 +37,7 @@ export function DeskRail() {
     <aside aria-label="Desk summary" className="space-y-4">
       <Panel>
         <p className="text-sm text-muted-foreground">Equity ({portfolio.data?.mode ?? "…"})</p>
-        <p className="mt-1 font-heading text-3xl font-semibold">
+        <p className="mt-1 font-heading text-3xl font-normal">
           {portfolio.data ? <Ticker value={Number(portfolio.data.equity)} format={formatUsd} className="num" /> : "—"}
         </p>
         <p className={pnl >= 0 ? "num mt-1 text-sm text-bull" : "num mt-1 text-sm text-bear"}>
@@ -49,7 +49,7 @@ export function DeskRail() {
       </Panel>
       {pending > 0 && (
         <Link href="/approvals" className="block rounded-xl border border-brass/50 bg-brass/10 p-4 transition-colors hover:bg-brass/15">
-          <p className="font-semibold text-brass">
+          <p className="font-medium text-brass">
             {pending} trade{pending > 1 ? "s" : ""} waiting for you
           </p>
           <p className="mt-0.5 text-sm text-muted-foreground">Above your approval threshold. They expire if you do nothing.</p>

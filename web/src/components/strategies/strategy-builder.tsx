@@ -185,7 +185,7 @@ export function StrategyBuilder() {
           </Tabs>
           {draft?.kind === "spec" && (
             <div className="mt-6 border-t pt-5">
-              <h3 className="mb-4 text-sm font-semibold text-muted-foreground">What Herdr understood</h3>
+              <h3 className="mb-4 text-sm font-normal text-muted-foreground">What Herdr understood</h3>
               <SpecPreview spec={draft.spec} />
             </div>
           )}

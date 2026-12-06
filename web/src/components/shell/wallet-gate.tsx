@@ -25,7 +25,7 @@ function UnlockScreen() {
     <div className="grid min-h-[60dvh] place-items-center">
       <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl border bg-card p-6">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <h1 className="flex items-center gap-2 text-2xl font-normal">
             <Lock aria-hidden className="size-5 text-brass" /> Herdr is locked
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Enter your master passphrase to unlock the wallet and resume the agent.</p>

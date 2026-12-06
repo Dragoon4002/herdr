@@ -5,7 +5,7 @@ function Rule({ title, children }: { title: string; children: React.ReactNode })
   return (
     <div className="relative border-l-2 border-brass/50 pl-4">
       <span aria-hidden className="absolute top-1.5 -left-[5px] size-2 rounded-full bg-brass" />
-      <p className="text-sm font-semibold">{title}</p>
+      <p className="text-sm font-medium">{title}</p>
       <div className="mt-1 text-sm text-muted-foreground">{children}</div>
     </div>
   );

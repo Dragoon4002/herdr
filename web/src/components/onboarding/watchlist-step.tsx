@@ -76,7 +76,7 @@ export function WatchlistStep({ onDone }: { onDone: () => void }) {
           <div className="space-y-6">
             {GROUPS.map((g) => (
               <div key={g.title}>
-                <h2 className="mb-2.5 text-sm font-medium text-muted-foreground">{g.title}</h2>
+                <h2 className="mb-2.5 text-sm font-normal text-muted-foreground">{g.title}</h2>
                 <div className="flex flex-wrap gap-2">
                   {list
                     .filter((t) => g.kinds.includes(t.kind))

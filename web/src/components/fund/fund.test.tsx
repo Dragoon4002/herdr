@@ -5,12 +5,22 @@ import { fundEvents, makeFund } from "@/mocks/fixtures";
 import { db } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import { renderWithClient } from "@/test/render";
+import { sharePriceSeries } from "./fund-panels";
 import { FundView } from "./fund-view";
 
 function seedFund(overrides: Partial<ReturnType<typeof makeFund>> = {}) {
   db.fund = { ...makeFund("Herdr Alpha", "HALPHA"), ...overrides };
   fundEvents(db.fund).forEach((e, i) => db.events.unshift({ ...e, id: 5000 - i }));
 }
+
+describe("sharePriceSeries", () => {
+  it("starts at $1 on creation, adds settlements and ends at the live price", () => {
+    const fund = { ...makeFund("Herdr Alpha", "HALPHA"), sharePriceUsd: "1.05" };
+    const events = fundEvents(fund).map((e, i) => ({ ...e, id: i }));
+    const prices = sharePriceSeries(events, fund, Date.now()).map((p) => p.price);
+    expect(prices).toEqual([1, 1.0412, 1.05]);
+  });
+});
 
 describe("FundView", () => {
   it("shows a loading state first", () => {

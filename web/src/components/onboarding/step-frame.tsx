@@ -31,7 +31,7 @@ export function StepFrame({ title, description, children, footer }: StepFramePro
   return (
     <section ref={root} aria-labelledby="step-title" className="flex min-h-full flex-col">
       <div data-step="title">
-        <h1 id="step-title" ref={heading} tabIndex={-1} className="text-3xl font-semibold outline-none sm:text-4xl">
+        <h1 id="step-title" ref={heading} tabIndex={-1} className="text-3xl font-normal outline-none sm:text-4xl">
           {title}
         </h1>
         <div className="mt-2 max-w-[60ch] text-muted-foreground">{description}</div>
