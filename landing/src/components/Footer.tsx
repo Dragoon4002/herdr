@@ -4,7 +4,7 @@ import { Button, Logo, Reveal } from "./ui";
 const cols = [
   { title: "Product", items: [{ label: "Herdr Invest", href: links.invest }, { label: "Herdr Desk", href: links.github }] },
   { title: "Network", items: [{ label: "HashScan testnet", href: links.hashscan }, { label: "Hyperliquid", href: links.hyperliquid }] },
-  { title: "Code", items: [{ label: "GitHub", href: links.github }] },
+  { title: "Code", items: [{ label: "Docs", href: links.docs }, { label: "GitHub", href: links.github }] },
 ];
 
 export default function Footer() {

@@ -18,6 +18,17 @@ make check             # gofmt, go vet, wallet import check, tests (needs Docker
 make test-short        # unit tests only
 ```
 
+## Docs
+
+Documentation lives in `docs/` (Docusaurus).
+
+```bash
+cd docs && bun install && bun run start   # http://localhost:3109
+bun run build                             # static site in docs/build
+```
+
+The landing site links to it through `NEXT_PUBLIC_DOCS_URL`.
+
 ## Deploy
 
 Herdr Invest (`invest/`) is a static Next.js export with no backend; it reads Hedera and writes through MetaMask.

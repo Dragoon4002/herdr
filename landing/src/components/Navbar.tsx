@@ -10,6 +10,7 @@ const nav = [
   { label: "Committee", href: "#committee" },
   { label: "Hedera", href: "#hedera" },
   { label: "FAQ", href: "#faq" },
+  { label: "Docs", href: links.docs },
 ];
 
 export default function Navbar() {
