@@ -55,6 +55,35 @@ services:
     build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: executor } }
     environment: { <<: *go-env, PORT: "8084" }
 
+  forecast:
+    build: { context: ../forecast }
+    restart: unless-stopped
+    environment: &forecast-env
+      DEFAULT_PATHS: ${FORECAST_DEFAULT_PATHS:-100}
+      MAX_CONTEXT: "512"
+      CACHE_SIZE: "256"
+      SEED: ${FORECAST_SEED:-}
+    healthcheck: &forecast-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
+      interval: 10s
+      start_period: 60s
+      retries: 3
+
+  # GPU: docker compose --profile gpu up --scale forecast=0 (needs NVIDIA Container Toolkit).
+  forecast-gpu:
+    build: { context: ../forecast, dockerfile: Dockerfile.gpu }
+    profiles: [gpu]
+    restart: unless-stopped
+    environment: *forecast-env
+    healthcheck: *forecast-health
+    networks:
+      default:
+        aliases: [forecast]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
