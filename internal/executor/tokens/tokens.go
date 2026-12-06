@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/snehendu098/herdr/internal/executor/policy"
+	"github.com/snehendu098/herdr/internal/executor/trade"
 )
 
 const (
@@ -27,7 +28,27 @@ type Token struct {
 	Kind       string `json:"kind"`
 }
 
+const KindStock = "stock"
+
 func (t Token) Native() bool { return t.Symbol == HBAR }
+
+func (r Registry) IsStock(symbol string) bool { return r[symbol].Kind == KindStock }
+
+// StockType derives the action type from token kinds; the caller's declared type is not trusted.
+func (r Registry) StockType(a trade.Action) string {
+	stock := r.IsStock(a.AssetIn) || r.IsStock(a.AssetOut)
+	switch {
+	case stock && a.Type == trade.Swap:
+		return trade.StockSwap
+	case stock && a.Type == trade.LimitPlace:
+		return trade.StockLimit
+	case !stock && a.Type == trade.StockSwap:
+		return trade.Swap
+	case !stock && a.Type == trade.StockLimit:
+		return trade.LimitPlace
+	}
+	return a.Type
+}
 
 type Registry map[string]Token
 

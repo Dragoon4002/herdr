@@ -17,6 +17,7 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/limitorders"
 	"github.com/snehendu098/herdr/internal/executor/policy"
 	"github.com/snehendu098/herdr/internal/executor/riskgate"
+	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/money"
 )
@@ -94,7 +95,8 @@ func (e *Engine) DecideApproval(ctx context.Context, id int64, approve bool) (ap
 }
 
 func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (ProposeResult, error) {
-	if err := e.checkDuplicate(ctx, a, approved); err != nil {
+	a, err := e.prepare(ctx, a, approved)
+	if err != nil {
 		return ProposeResult{}, err
 	}
 	snap, err := e.snapshot(ctx, a, approved)
@@ -114,6 +116,18 @@ func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (Pro
 		return e.requestApproval(ctx, a, snap, risk, lin)
 	}
 	return e.execute(ctx, a, snap, risk, lin)
+}
+
+func (e *Engine) prepare(ctx context.Context, a trade.Action, approved bool) (trade.Action, error) {
+	if err := e.checkDuplicate(ctx, a, approved); err != nil {
+		return a, err
+	}
+	reg, err := tokens.Load(ctx, e.DB)
+	if err != nil {
+		return a, err
+	}
+	a.Type = reg.StockType(a)
+	return a, nil
 }
 
 // The approved re-run skips approvals: its own row is the one being executed.

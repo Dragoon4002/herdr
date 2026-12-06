@@ -385,3 +385,37 @@ func TestApprovalReopensWhenExecutionErrors(t *testing.T) {
 		t.Fatalf("approval left %s after failed execution", status)
 	}
 }
+
+func seedStocks(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO market.sodax_tokens (symbol, name, kind, token_id, evm_address, decimals) VALUES
+			('NVDA', 'Nvidia', 'stock', '0.0.10839711', '0x0000000000000000000000000000000000a5659f', 8),
+			('TSLA', 'Tesla', 'stock', '0.0.10839712', '0x0000000000000000000000000000000000a565a0', 8),
+			('USDC', 'USD Coin', 'stable', '0.0.456858', '0x000000000000000000000000000000000006f89a', 6);
+		INSERT INTO market.sodax_pairs (base, quote, status) VALUES ('NVDA', 'TSLA', 'ok'), ('NVDA', 'USDC', 'ok')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStockKindsDecideType(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	seedStocks(t, pool)
+	e.Prices = fixedPrices{"HBAR": "0.25", "NVDA": "180", "TSLA": "250"}
+	stockToStock := trade.Action{Type: trade.Swap, Venue: trade.VenueSodax, AssetIn: "TSLA", AssetOut: "NVDA",
+		Amount: "100000000", Decimals: 8, Stop: "170", Source: "committee", PUp: "0.8"}
+	if res, _ := e.Propose(ctx, stockToStock); res.Risk.FailedCheck != riskgate.PairUnsupported {
+		t.Fatalf("stock↔stock %+v", res.Risk)
+	}
+	disguised := trade.Action{Type: trade.Swap, Venue: trade.VenueSodax, AssetIn: "USDC", AssetOut: "NVDA",
+		Amount: "1000000", Decimals: 6, Stop: "170", Source: "committee", PUp: "0.8"}
+	res, err := e.Propose(ctx, disguised)
+	if err != nil || res.OrderID == nil {
+		t.Fatalf("stock buy %+v %v", res, err)
+	}
+	if got, _ := ledger.GetOrder(ctx, pool, *res.OrderID); got.Type != trade.StockSwap {
+		t.Fatalf("type %s", got.Type)
+	}
+}

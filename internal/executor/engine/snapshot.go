@@ -167,11 +167,15 @@ func (e *Engine) pairSupported(ctx context.Context, a trade.Action, mode trade.M
 	if a.IsLimit() && (mode == trade.Live || !hasStableLeg(a)) {
 		return false, nil
 	}
+	reg, err := tokens.Load(ctx, e.DB)
+	if err != nil || reg.IsStock(a.AssetIn) && reg.IsStock(a.AssetOut) {
+		return false, err
+	}
 	switch a.Venue {
 	case trade.VenueSaucerSwap:
-		reg := tokens.SaucerSwap()
-		_, okIn := reg[a.AssetIn]
-		_, okOut := reg[a.AssetOut]
+		pinned := tokens.SaucerSwap()
+		_, okIn := pinned[a.AssetIn]
+		_, okOut := pinned[a.AssetOut]
 		return okIn && okOut && !a.IsStockType(), nil
 	case trade.VenueSodax:
 		return e.sodaxPairOK(ctx, a.AssetIn, a.AssetOut)
