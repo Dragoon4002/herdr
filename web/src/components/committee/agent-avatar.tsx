@@ -22,7 +22,7 @@ const FALLBACK: Persona = { initials: "AI", tone: "bg-white/5 text-muted-foregro
 export function personaOf(agent: string): Persona {
   if (PERSONAS[agent]) return PERSONAS[agent];
   if (agent.startsWith("risk_")) return { ...RISK, initials: `R${agent.charAt(5).toUpperCase()}` };
-  if (agent.startsWith("legend_")) return { ...LEGEND, initials: agent.slice(7, 9).toUpperCase() };
+  if (agent.startsWith("legend_")) return { ...LEGEND, initials: `L${agent.charAt(7).toUpperCase()}` };
   return FALLBACK;
 }
 
