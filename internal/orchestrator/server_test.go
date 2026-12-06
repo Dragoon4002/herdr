@@ -119,6 +119,11 @@ func TestChatStreamsSSE(t *testing.T) {
 	if msgs, _ := out["messages"].([]any); status != 200 || len(msgs) < 3 {
 		t.Fatalf("messages status %d %v", status, out)
 	}
+	status, out, _ = a.do("GET", "/sessions?limit=30", PRINCIPAL_HUMAN, nil)
+	list, _ := out["sessions"].([]any)
+	if status != 200 || len(list) != 1 || list[0].(map[string]any)["title"] != "how is HBAR?" || list[0].(map[string]any)["id"] != "1" {
+		t.Fatalf("sessions status %d %v", status, out)
+	}
 }
 
 func TestLLMConnectionsNeverLeakKeys(t *testing.T) {

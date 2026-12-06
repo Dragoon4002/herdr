@@ -46,6 +46,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	routes.HandleFunc("POST /auth/logout", s.logout)
 	routes.HandleFunc("GET /auth/check", s.authCheck)
 	routes.HandleFunc("POST /chat", s.chat)
+	routes.HandleFunc("GET /sessions", s.sessions)
 	routes.HandleFunc("GET /sessions/{id}/messages", s.messages)
 	routes.HandleFunc("GET /decisions", s.decisions)
 	routes.HandleFunc("GET /decisions/{id}", s.decision)
@@ -128,6 +129,16 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"messages": orEmptySlice(msgs)})
+}
+
+func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := s.Sessions.Recent(r.Context(), limit)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": orEmptySlice(list)})
 }
 
 func (s *Server) decisions(w http.ResponseWriter, r *http.Request) {

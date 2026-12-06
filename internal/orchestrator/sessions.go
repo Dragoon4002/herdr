@@ -18,7 +18,17 @@ const (
 	CHAT_USER     = "user"
 	CHAT_CHANNEL  = "dashboard"
 	MESSAGE_LIMIT = 500
+
+	SESSION_LIST_LIMIT  = 30
+	SESSION_TITLE_RUNES = 80
 )
+
+type SessionSummary struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Messages  int       `json:"messages"`
+}
 
 type Message struct {
 	ID      int64           `json:"id"`
@@ -113,4 +123,22 @@ func (s *Sessions) Messages(ctx context.Context, sessionID string) ([]Message, e
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Message])
+}
+
+// Recent titles each session by its first user message; Postgres left() counts characters, not bytes.
+func (s *Sessions) Recent(ctx context.Context, limit int) ([]SessionSummary, error) {
+	if limit <= 0 {
+		limit = SESSION_LIST_LIMIT
+	}
+	rows, err := s.pool.Query(ctx, `SELECT s.id::text,
+		coalesce((SELECT left(btrim(content->'Content'->'parts'->0->>'text'), $3) FROM agent.messages
+			WHERE session_id = s.id AND role = 'user' ORDER BY id LIMIT 1), ''),
+		max(m.ts), count(*)::int
+		FROM agent.sessions s JOIN agent.messages m ON m.session_id = s.id
+		WHERE s.channel = $1 GROUP BY s.id ORDER BY max(m.ts) DESC, s.id DESC LIMIT $2`,
+		CHAT_CHANNEL, min(limit, MAX_LIST_LIMIT), SESSION_TITLE_RUNES)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[SessionSummary])
 }
