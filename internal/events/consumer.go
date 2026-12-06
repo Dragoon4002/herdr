@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -30,7 +31,9 @@ func Consume(ctx context.Context, pool *pgxpool.Pool, consumer string, types []s
 	}
 	for {
 		// A failing handler is retried on the next wake, not in a hot loop.
-		_ = Drain(ctx, pool, consumer, types, handle)
+		if err := Drain(ctx, pool, consumer, types, handle); err != nil && ctx.Err() == nil {
+			slog.Warn("events: drain failed", "consumer", consumer, "err", err)
+		}
 		if err := waitForWake(ctx, conn.Conn()); err != nil {
 			return err
 		}
