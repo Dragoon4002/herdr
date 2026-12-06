@@ -11,7 +11,6 @@ const NAV = [
   { href: "/faucet", label: "Faucet" },
 ];
 // placeholder until the landing app ships /about
-const LEARN_MORE = "https://herdr.xyz";
 
 export function Logo() {
   return (
@@ -63,9 +62,6 @@ export function SiteHeader() {
                 </Link>
               );
             })}
-            <a href={LEARN_MORE} target="_blank" rel="noreferrer" className="hidden h-10 items-center px-2 text-[15px] text-muted-foreground transition-colors duration-150 hover:text-foreground sm:inline-flex">
-              Learn more
-            </a>
           </nav>
           <WalletButton />
         </div>
