@@ -27,9 +27,13 @@ func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, ris
 			return ProposeResult{}, err
 		}
 	}
-	order, err := e.createOrder(ctx, a, snap.mode)
+	order, halt, err := e.createOrder(ctx, a, snap.mode)
 	if err != nil {
 		return ProposeResult{}, err
+	}
+	if halt != "" {
+		risk = riskgate.Result{FailedCheck: halt, Reason: "state changed during decision", NotionalUSD: risk.NotionalUSD}
+		return ProposeResult{Result: ResultDenied, OrderID: &order.ID, Risk: risk}, nil
 	}
 	result := ProposeResult{Result: ResultExecuted, OrderID: &order.ID, Risk: risk}
 	if a.IsLimit() {
@@ -42,18 +46,42 @@ func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, ris
 	return result, e.executeLive(ctx, order, snap, pxOut)
 }
 
-func (e *Engine) createOrder(ctx context.Context, a trade.Action, mode trade.Mode) (ledger.Order, error) {
-	status := ledger.StatusSubmitted
-	if a.IsLimit() {
-		status = ledger.StatusOpen
-	}
+// A pause or mode flip that lands after the snapshot turns the order into a denial.
+func (e *Engine) createOrder(ctx context.Context, a trade.Action, mode trade.Mode) (ledger.Order, riskgate.Code, error) {
 	var order ledger.Order
+	var halt riskgate.Code
 	err := pgx.BeginFunc(ctx, e.DB, func(tx pgx.Tx) error {
 		var err error
-		order, err = ledger.CreateOrder(ctx, tx, a, mode, status)
+		if halt, err = haltCheck(ctx, tx, mode); err != nil {
+			return err
+		}
+		order, err = ledger.CreateOrder(ctx, tx, a, mode, initialStatus(a, halt))
 		return err
 	})
-	return order, err
+	return order, halt, err
+}
+
+func haltCheck(ctx context.Context, tx pgx.Tx, mode trade.Mode) (riskgate.Code, error) {
+	current, paused, err := policy.LockState(ctx, tx)
+	switch {
+	case err != nil:
+		return "", err
+	case paused:
+		return riskgate.Paused, nil
+	case current != mode:
+		return riskgate.ModeMismatch, nil
+	}
+	return "", nil
+}
+
+func initialStatus(a trade.Action, halt riskgate.Code) string {
+	switch {
+	case halt != "":
+		return ledger.StatusDenied
+	case a.IsLimit():
+		return ledger.StatusOpen
+	}
+	return ledger.StatusSubmitted
 }
 
 // Paper prefers the real mainnet quote (fees + impact included); prices are only the fallback.

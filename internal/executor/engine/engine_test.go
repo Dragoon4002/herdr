@@ -249,3 +249,28 @@ func TestApprovalEventsAreAIDepth(t *testing.T) {
 		t.Fatalf("approval depths %v", got)
 	}
 }
+
+type pausingPrices struct {
+	fixedPrices
+	pool *pgxpool.Pool
+}
+
+func (p pausingPrices) Price(ctx context.Context, asset string, venues []string) riskgate.Price {
+	_ = policy.SetPaused(ctx, p.pool, true, "user")
+	return p.fixedPrices.Price(ctx, asset, venues)
+}
+
+func TestPauseDuringDecideBlocksExecution(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	e.Prices = pausingPrices{fixedPrices{"HBAR": "0.25"}, pool}
+	res, err := e.Propose(ctx, buy("10000000"))
+	if err != nil || res.Result != ResultDenied || res.Risk.FailedCheck != riskgate.Paused {
+		t.Fatalf("propose %+v %v", res, err)
+	}
+	var fills int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM exec.fills`).Scan(&fills)
+	if fills != 0 {
+		t.Fatalf("executed while paused: %d fills", fills)
+	}
+}

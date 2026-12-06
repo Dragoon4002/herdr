@@ -20,7 +20,7 @@ const STARTUP_LIMIT = 60 * time.Second
 const resetSQL = `TRUNCATE exec.wallet, exec.limits, exec.limit_changes, exec.mode_changes, exec.approvals,
 	exec.orders, exec.fills, exec.positions, exec.sodax_intents, exec.hcs_records,
 	market.sodax_pairs, market.sodax_tokens, shared.events RESTART IDENTITY CASCADE;
-	UPDATE exec.mode SET current = 'paper';`
+	UPDATE exec.mode SET current = 'paper', paused = false;`
 
 var (
 	once    sync.Once

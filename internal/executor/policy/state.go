@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	StatePaused   = "paused"
 	StateHCSTopic = "hcs_topic"
 	statePeak     = "peak_equity."
 )
@@ -35,8 +34,21 @@ func SetState(ctx context.Context, q DBTX, name, value string) error {
 }
 
 func Paused(ctx context.Context, q DBTX) (bool, error) {
-	value, _, err := GetState(ctx, q, StatePaused)
-	return value == "true", err
+	var paused bool
+	if err := q.QueryRow(ctx, `SELECT paused FROM exec.mode`).Scan(&paused); err != nil {
+		return false, fmt.Errorf("policy: paused: %w", err)
+	}
+	return paused, nil
+}
+
+// Order creation holds this row lock, so a pause either lands first or waits for the order to commit.
+func LockState(ctx context.Context, tx pgx.Tx) (trade.Mode, bool, error) {
+	var mode trade.Mode
+	var paused bool
+	if err := tx.QueryRow(ctx, `SELECT current, paused FROM exec.mode FOR UPDATE`).Scan(&mode, &paused); err != nil {
+		return "", false, fmt.Errorf("policy: lock state: %w", err)
+	}
+	return mode, paused, nil
 }
 
 func SetPaused(ctx context.Context, db TxStarter, paused bool, by string) error {
@@ -44,8 +56,8 @@ func SetPaused(ctx context.Context, db TxStarter, paused bool, by string) error 
 }
 
 func SetPausedTx(ctx context.Context, tx pgx.Tx, paused bool, by string) error {
-	if err := SetState(ctx, tx, StatePaused, fmt.Sprint(paused)); err != nil {
-		return err
+	if _, err := tx.Exec(ctx, `UPDATE exec.mode SET paused = $1`, paused); err != nil {
+		return fmt.Errorf("policy: set paused: %w", err)
 	}
 	_, err := events.Publish(ctx, tx, events.Draft{Source: SOURCE, Type: events.LimitsChanged,
 		Payload: map[string]any{"paused": paused, "by": by}})
