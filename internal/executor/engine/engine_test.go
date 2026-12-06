@@ -57,7 +57,7 @@ func TestPaperSwapExecutes(t *testing.T) {
 	e, pool := newEngine(t)
 	ctx := context.Background()
 	res, err := e.Propose(ctx, buy("10000000"))
-	if err != nil || res.Result != ResultExecuted || res.OrderID == nil {
+	if err != nil || res.Result != ResultExecuted || res.OrderID == nil || res.Mode != trade.Paper {
 		t.Fatalf("propose %+v %v", res, err)
 	}
 	h, _ := ledger.Holdings(ctx, pool, trade.Paper)
@@ -428,7 +428,7 @@ func TestNonHederaTokenDenied(t *testing.T) {
 		e.Prices = fixedPrices{"HBAR": "0.25", "SOL": "150"}
 		a := trade.Action{Type: trade.Swap, Venue: venue, AssetIn: "USDC", AssetOut: "SOL",
 			Amount: "1000000", Decimals: 6, Stop: "140", Source: "committee", PUp: "0.8"}
-		if res, _ := e.Propose(ctx, a); res.Result != ResultDenied || res.Risk.FailedCheck != riskgate.PairUnsupported {
+		if res, _ := e.Propose(ctx, a); res.Result != ResultDenied || res.Mode != trade.Paper || res.Risk.FailedCheck != riskgate.PairUnsupported {
 			t.Fatalf("%s USDC→SOL %+v", venue, res)
 		}
 	}
