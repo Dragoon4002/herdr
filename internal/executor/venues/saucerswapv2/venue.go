@@ -11,12 +11,12 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 
 	"github.com/snehendu098/herdr/internal/executor/tokens"
+	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/hedera"
 )
 
 const (
 	DEADLINE_WINDOW = 5 * time.Minute
-	BPS             = 10_000
 )
 
 var (
@@ -130,7 +130,7 @@ func (v *Venue) Swap(ctx context.Context, in, out string, amountIn *big.Int, sli
 	if err != nil {
 		return Result{}, err
 	}
-	minOut := minimumOut(quote.AmountOut, slippageBps)
+	minOut := trade.MinOut(quote.AmountOut, slippageBps)
 	if err := v.ensureAllowance(ctx, in, amountIn); err != nil {
 		return Result{}, err
 	}
@@ -143,11 +143,6 @@ func (v *Venue) Swap(ctx context.Context, in, out string, amountIn *big.Int, sli
 		return Result{}, err
 	}
 	return Result{TxHash: receipt.TxHash.Hex(), AmountOut: v.received(receipt, out, quote.AmountOut)}, nil
-}
-
-func minimumOut(quoted *big.Int, slippageBps int64) *big.Int {
-	scaled := new(big.Int).Mul(quoted, big.NewInt(BPS-slippageBps))
-	return scaled.Quo(scaled, big.NewInt(BPS))
 }
 
 func (v *Venue) ensureReceivable(ctx context.Context, out string) error {

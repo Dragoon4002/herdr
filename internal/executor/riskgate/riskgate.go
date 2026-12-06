@@ -146,7 +146,7 @@ func (e *eval) notionalUSD() money.Amount {
 	if !ok {
 		return trade.USD("0")
 	}
-	return trade.ValueUSD(e.Action.AmountIn(), px)
+	return trade.NotionalUSD(e.Action.AmountIn(), px)
 }
 
 // Limit orders execute at their own price, so risk is measured from there.

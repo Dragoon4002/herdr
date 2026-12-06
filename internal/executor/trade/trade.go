@@ -44,6 +44,7 @@ const (
 	USD_DECIMALS = 6
 	MAX_DECIMALS = 18
 	FORECAST_OFF = "off"
+	BPS          = 10_000
 )
 
 var (
@@ -206,6 +207,18 @@ func ValueUSD(amount money.Amount, px *big.Rat) money.Amount {
 	return money.FromUnits(scaleDown(value, USD_DECIMALS), USD_DECIMALS)
 }
 
+// NotionalUSD rounds up so caps are measured against the larger possible spend.
+func NotionalUSD(amount money.Amount, px *big.Rat) money.Amount {
+	value := new(big.Rat).Mul(new(big.Rat).SetFrac(amount.Units(), pow10(amount.Decimals())), px)
+	return money.FromUnits(scaleUp(value, USD_DECIMALS), USD_DECIMALS)
+}
+
+// MinOut rounds up: the slippage floor never drops below the exact bps bound.
+func MinOut(quoted *big.Int, slippageBps int64) *big.Int {
+	scaled := new(big.Int).Mul(quoted, big.NewInt(BPS-slippageBps))
+	return ceilDiv(scaled, big.NewInt(BPS))
+}
+
 func QtyForUSD(usd money.Amount, decimals uint8, px *big.Rat) money.Amount {
 	qty := new(big.Rat).Quo(new(big.Rat).SetFrac(usd.Units(), pow10(usd.Decimals())), px)
 	return money.FromUnits(scaleDown(qty, decimals), decimals)
@@ -218,6 +231,19 @@ func RatOf(a money.Amount) *big.Rat { return new(big.Rat).SetFrac(a.Units(), pow
 func scaleDown(r *big.Rat, decimals uint8) *big.Int {
 	scaled := new(big.Rat).Mul(r, new(big.Rat).SetInt(pow10(decimals)))
 	return new(big.Int).Quo(scaled.Num(), scaled.Denom())
+}
+
+func scaleUp(r *big.Rat, decimals uint8) *big.Int {
+	scaled := new(big.Rat).Mul(r, new(big.Rat).SetInt(pow10(decimals)))
+	return ceilDiv(scaled.Num(), scaled.Denom())
+}
+
+func ceilDiv(n, d *big.Int) *big.Int {
+	q, m := new(big.Int).QuoRem(n, d, new(big.Int))
+	if m.Sign() > 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	return q
 }
 
 func pow10(n uint8) *big.Int { return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(n)), nil) }

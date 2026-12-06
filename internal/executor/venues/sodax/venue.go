@@ -16,6 +16,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/tokens"
+	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/hedera"
 	sodaxapi "github.com/snehendu098/herdr/internal/sodax"
 )
@@ -26,7 +27,6 @@ const (
 	DEADLINE_OFFSET        = 10 * time.Minute
 	SUBMIT_RETRIES         = 5
 	SUBMIT_BACKOFF         = time.Second
-	BPS                    = 10_000
 
 	StatePending   = "pending"
 	StateSubmitted = "submitted"
@@ -118,7 +118,7 @@ func (v *Venue) intentParams(ctx context.Context, order ledger.Order, in, out to
 	if err != nil {
 		return sodaxapi.IntentParams{}, err
 	}
-	minOut := new(big.Int).Quo(new(big.Int).Mul(quoted, big.NewInt(BPS-slippageBps)), big.NewInt(BPS))
+	minOut := trade.MinOut(quoted, slippageBps)
 	return sodaxapi.NewHederaIntent(in.EVMAddress, out.EVMAddress, order.Amount, minOut.String(), deadline, wallet.Hex()), nil
 }
 

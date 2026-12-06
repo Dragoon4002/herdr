@@ -2,6 +2,7 @@ package trade
 
 import (
 	"errors"
+	"math/big"
 	"testing"
 
 	"github.com/snehendu098/herdr/internal/money"
@@ -100,5 +101,18 @@ func TestParsePriceRejectsNonPositive(t *testing.T) {
 		if _, err := ParsePrice(s); err == nil {
 			t.Errorf("%q accepted", s)
 		}
+	}
+}
+
+func TestConservativeRounding(t *testing.T) {
+	if got := MinOut(big.NewInt(1000), 33); got.String() != "997" {
+		t.Fatalf("minOut %s, want 997 (ceil)", got)
+	}
+	if got := MinOut(big.NewInt(1000), 0); got.String() != "1000" {
+		t.Fatalf("minOut no slippage %s", got)
+	}
+	notional := NotionalUSD(money.FromUnits(big.NewInt(1), 8), big.NewRat(1, 4))
+	if notional.Units().String() != "1" {
+		t.Fatalf("notional %s, want one micro-dollar (ceil)", notional.Units())
 	}
 }
