@@ -23,7 +23,7 @@ make test-short        # unit tests only
 Herdr Invest (`invest/`) is a static Next.js export with no backend; it reads Hedera and writes through MetaMask.
 
 ```bash
-cd invest && pnpm install && pnpm build   # static site in invest/out
+cd invest && bun install && bun run build   # static site in invest/out
 ```
 
 On Vercel: import the repo, set Root Directory to `invest`, framework Next.js, then deploy. Contract addresses come from `invest/src/config/deployments.json`.

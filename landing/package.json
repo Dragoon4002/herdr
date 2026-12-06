@@ -7,7 +7,6 @@
     "build": "next build",
     "typecheck": "tsc --noEmit"
   },
-  "packageManager": "pnpm@11.21.0",
   "dependencies": {
     "@fontsource/geist-mono": "^5.2.0",
     "@fontsource/inter": "^5.2.0",
