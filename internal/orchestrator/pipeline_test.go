@@ -67,6 +67,16 @@ func TestBuyVerdictProposesUSDCSwap(t *testing.T) {
 	}
 }
 
+func TestProposalCarriesCauseEventID(t *testing.T) {
+	h := newPipeline("Buy", fakeForecast{pUp: 0.8})
+	if _, err := h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "rule:1", Act: true, CauseEventID: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if h.exec.proposed[0].CauseEventID != 9 {
+		t.Fatalf("action %+v", h.exec.proposed[0])
+	}
+}
+
 func TestSellVerdictSizesInAssetUnits(t *testing.T) {
 	h := newPipeline("Sell", fakeForecast{pUp: 0.8})
 	if _, err := h.p.Run(t.Context(), Request{Asset: "HBAR", Source: "committee", Act: true}); err != nil {

@@ -34,6 +34,8 @@ type Action struct {
 	Target     string `json:"target,omitempty"`
 	DecisionID int64  `json:"decision_id,omitempty"`
 	Source     string `json:"source"`
+	// CauseEventID is the wake event behind an autonomous decision; executor events it causes get depth>0.
+	CauseEventID int64 `json:"cause_event_id,omitempty"`
 }
 
 type ProposeResult struct {

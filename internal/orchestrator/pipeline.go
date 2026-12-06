@@ -74,6 +74,8 @@ type Request struct {
 	Trigger    json.RawMessage `json:"trigger,omitempty"`
 	SkipFilter bool            `json:"skip_filter,omitempty"`
 	Act        bool            `json:"act,omitempty"`
+	// CauseEventID lets the executor stamp downstream events depth>0; zero for chat.
+	CauseEventID int64 `json:"cause_event_id,omitempty"`
 }
 
 type Outcome struct {
@@ -124,6 +126,7 @@ func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outc
 	}
 	out := Outcome{DecisionID: id, Asset: req.Asset, Verdict: res.Verdict, PUp: pUp, Action: action, Committee: &res}
 	if action != nil && req.Act {
+		action.CauseEventID = req.CauseEventID
 		p.propose(ctx, &out)
 	}
 	return out, nil
