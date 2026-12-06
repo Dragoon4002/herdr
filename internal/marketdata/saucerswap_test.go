@@ -1,0 +1,113 @@
+package marketdata
+
+import (
+	"context"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func saucerFixture(t *testing.T) *SaucerSwap {
+	t.Helper()
+	srv := fixtureServer(t, map[string]string{
+		"GET /tokens":   "saucerswap_tokens.json",
+		"GET /v2/pools": "saucerswap_pools.json",
+	})
+	return &SaucerSwap{URL: srv.URL, HTTP: srv.Client()}
+}
+
+func fakeQuoter(t *testing.T, amountOut int64) (*Quoter, *[]string) {
+	t.Helper()
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params []json.RawMessage `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		var call struct{ To, Data string }
+		_ = json.Unmarshal(req.Params[0], &call)
+		calls = append(calls, call.Data)
+		word := strings.Repeat("0", 64) + big.NewInt(amountOut).Text(16)
+		result := "0x" + word[len(word)-64:] + strings.Repeat("0", 64*3)
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":"` + result + `"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return &Quoter{RPCURL: srv.URL, Address: QUOTER_V2_ADDRESS, HTTP: srv.Client()}, &calls
+}
+
+func TestSaucerSwapTicks(t *testing.T) {
+	ticks, err := saucerFixture(t).Ticks(context.Background(), []string{"HBAR", "BTC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ticks) != 1 || ticks[0].Asset != "HBAR" || !strings.HasPrefix(ticks[0].Px, "0.048") {
+		t.Fatalf("ticks %+v", ticks)
+	}
+}
+
+func TestSaucerSwapPoolsForPair(t *testing.T) {
+	pools, err := saucerFixture(t).PoolsFor(context.Background(), "HBAR", "USDC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pools) != 1 || pools[0].FeeBps != 15 || pools[0].Liquidity == "" {
+		t.Fatalf("pools %+v", pools)
+	}
+	if !strings.HasPrefix(pools[0].Px, "0.048") {
+		t.Fatalf("HBAR in USDC px %s", pools[0].Px)
+	}
+	reversed, _ := saucerFixture(t).PoolsFor(context.Background(), "USDC", "HBAR")
+	if !strings.HasPrefix(reversed[0].Px, "20.") {
+		t.Fatalf("USDC in HBAR px %s", reversed[0].Px)
+	}
+}
+
+func TestSaucerSwapQuoteUsesQuoterV2(t *testing.T) {
+	quoter, calls := fakeQuoter(t, 2_000_000)
+	ss := saucerFixture(t)
+	ss.Quoter = quoter
+	quote, err := ss.Quote(context.Background(), "HBAR", "USDC", "100000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.AmountOut != "2000000" || quote.DecimalsOut != 6 {
+		t.Fatalf("quote %+v", quote)
+	}
+	data := (*calls)[0]
+	whbar, usdc := "0000000000000000000000000000000000000000000000000000000000163b5a", "000000000000000000000000000000000000000000000000000000000006f89a"
+	if !strings.HasPrefix(data, "0xc6a5026a"+whbar+usdc) {
+		t.Fatalf("calldata %s", data)
+	}
+}
+
+func TestPoolsAndQuoteEndpoints(t *testing.T) {
+	quoter, _ := fakeQuoter(t, 2_000_000)
+	ss := saucerFixture(t)
+	ss.Quoter = quoter
+	mux := newMux(&API{SaucerSwap: ss})
+
+	var pools poolsResponse
+	if code := getBody(t, mux, "/pools?pair=HBAR-USDC", &pools); code != http.StatusOK || len(pools.Pools) != 1 || pools.Source != VenueSaucerSwap {
+		t.Fatalf("pools %d %+v", code, pools)
+	}
+	var quote Quote
+	if code := getBody(t, mux, "/quote?venue=saucerswap&in=HBAR&out=USDC&amount=100000000", &quote); code != http.StatusOK || quote.AmountOut != "2000000" {
+		t.Fatalf("quote %d %+v", code, quote)
+	}
+	var bad errorBody
+	if code := getBody(t, mux, "/quote?venue=nope&in=HBAR&out=USDC&amount=1", &bad); code != http.StatusBadRequest || bad.Error.Code != "bad_venue" {
+		t.Fatalf("bad venue %d %+v", code, bad)
+	}
+}
+
+func TestSaucerSwapQuoteUnknownToken(t *testing.T) {
+	quoter, _ := fakeQuoter(t, 1)
+	ss := saucerFixture(t)
+	ss.Quoter = quoter
+	if _, err := ss.Quote(context.Background(), "HBAR", "NOPE", "1"); err == nil {
+		t.Fatal("want error")
+	}
+}

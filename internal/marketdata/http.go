@@ -1,9 +1,11 @@
 package marketdata
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,9 +19,15 @@ const DEFAULT_HISTORY_SPAN = 30 * 24 * time.Hour
 
 var priceVenues = []string{VenueBinance, VenueHyperliquid, VenueSaucerSwap}
 
+var (
+	errUnsupportedPair = errors.New("pair unsupported")
+	errBadAmount       = errors.New("amount must be a positive integer in smallest units")
+)
+
 type API struct {
-	DB    *pgxpool.Pool
-	Redis *redis.Client
+	DB         *pgxpool.Pool
+	Redis      *redis.Client
+	SaucerSwap *SaucerSwap
 }
 
 type freshness struct {
@@ -38,6 +46,8 @@ type errorBody struct {
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /price", a.price)
 	mux.HandleFunc("GET /history", a.history)
+	mux.HandleFunc("GET /pools", a.pools)
+	mux.HandleFunc("GET /quote", a.quote)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -145,4 +155,58 @@ func parseTimeOr(raw string, fallback time.Time) (time.Time, error) {
 		return fallback, nil
 	}
 	return time.Parse(time.RFC3339, raw)
+}
+
+type poolsResponse struct {
+	Pools []Pool `json:"pools"`
+	freshness
+}
+
+func (a *API) pools(w http.ResponseWriter, r *http.Request) {
+	base, quote, ok := strings.Cut(r.URL.Query().Get("pair"), "-")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "bad_pair", "pair must look like HBAR-USDC")
+		return
+	}
+	pools, err := a.SaucerSwap.PoolsFor(r.Context(), base, quote)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "upstream", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, poolsResponse{pools, freshness{Source: VenueSaucerSwap, TS: time.Now().UTC()}})
+}
+
+type quoteFunc func(ctx context.Context, in, out, amount string) (Quote, error)
+
+func (a *API) quote(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	in, out, amount := query.Get("in"), query.Get("out"), query.Get("amount")
+	if in == "" || out == "" || amount == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "in, out and amount are required")
+		return
+	}
+	quoters := map[string]quoteFunc{VenueSaucerSwap: a.SaucerSwap.Quote}
+	quoteFor, ok := quoters[query.Get("venue")]
+	if !ok {
+		writeError(w, http.StatusBadRequest, "bad_venue", "venue must be saucerswap or sodax")
+		return
+	}
+	quote, err := quoteFor(r.Context(), in, out, amount)
+	if err != nil {
+		writeQuoteError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, quote)
+}
+
+func writeQuoteError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errBadAmount) {
+		writeError(w, http.StatusBadRequest, "bad_amount", err.Error())
+		return
+	}
+	if errors.Is(err, errUnsupportedPair) {
+		writeError(w, http.StatusUnprocessableEntity, "pair_unsupported", err.Error())
+		return
+	}
+	writeError(w, http.StatusBadGateway, "quote_unavailable", err.Error())
 }
