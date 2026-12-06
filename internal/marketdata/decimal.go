@@ -22,3 +22,11 @@ func scaleDecimal(value string, factor int64) (string, bool) {
 	}
 	return decimalString(r.Mul(r, big.NewRat(factor, 1))), true
 }
+
+func positiveDecimal(value string) (string, bool) {
+	r, ok := new(big.Rat).SetString(value)
+	if !ok || r.Sign() <= 0 {
+		return "", false
+	}
+	return decimalString(r), true
+}

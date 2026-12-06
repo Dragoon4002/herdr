@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func saucerFixture(t *testing.T) *SaucerSwap {
@@ -43,7 +45,7 @@ func TestSaucerSwapTicks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ticks) != 1 || ticks[0].Asset != "HBAR" || !strings.HasPrefix(ticks[0].Px, "0.048") {
+	if len(ticks) != 1 || ticks[0].Asset != "HBAR" || ticks[0].Px != "0.04851141" {
 		t.Fatalf("ticks %+v", ticks)
 	}
 }
@@ -109,5 +111,40 @@ func TestSaucerSwapQuoteUnknownToken(t *testing.T) {
 	ss.Quoter = quoter
 	if _, err := ss.Quote(context.Background(), "HBAR", "NOPE", "1"); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestSaucerSwapTicksPropagateUpstreamErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := (&SaucerSwap{URL: srv.URL, HTTP: srv.Client()}).Ticks(context.Background(), []string{"HBAR"}); err == nil {
+		t.Fatal("want upstream error")
+	}
+}
+
+func TestSaucerSwapCacheDoesNotBlockWaitersPastTheirDeadline(t *testing.T) {
+	release := make(chan struct{})
+	var hits atomic.Int32
+	body := fixture(t, "saucerswap_tokens.json")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		<-release
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	ss := &SaucerSwap{URL: srv.URL, HTTP: srv.Client()}
+	go func() { _, _ = ss.allTokens(context.Background()) }()
+	time.Sleep(50 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	if _, err := ss.allTokens(ctx); err == nil || time.Since(started) > time.Second {
+		t.Fatalf("waiter blocked %v err %v", time.Since(started), err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("upstream hits %d want 1 shared load", hits.Load())
 	}
 }

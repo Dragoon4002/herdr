@@ -59,7 +59,7 @@ func (c Chainlink) Price(ctx context.Context, asset string) (float64, time.Time,
 	if err := errors.Join(errAnswer, errUpdated); err != nil {
 		return 0, time.Time{}, err
 	}
-	px, _ := new(big.Float).Quo(new(big.Float).SetInt(answer), pow10(CHAINLINK_USD_DECIMALS)).Float64()
+	px, _ := new(big.Rat).Mul(new(big.Rat).SetInt(answer), pow10(-CHAINLINK_USD_DECIMALS)).Float64()
 	return px, time.Unix(updated.Int64(), 0).UTC(), nil
 }
 

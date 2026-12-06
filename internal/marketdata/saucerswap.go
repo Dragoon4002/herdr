@@ -2,6 +2,8 @@ package marketdata
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -10,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/snehendu098/herdr/internal/redisx"
 )
 
@@ -17,7 +21,6 @@ const (
 	SAUCERSWAP_CACHE_TTL = 15 * time.Second
 	FEE_UNITS_PER_BPS    = 100
 	Q96_BITS             = 96
-	PX_PRECISION         = 10
 	HEDERA_ID_PREFIX     = "0.0."
 	UINT256_BITS         = 256
 )
@@ -40,11 +43,11 @@ type Pool struct {
 }
 
 type ssToken struct {
-	ID        string  `json:"id"`
-	Symbol    string  `json:"symbol"`
-	Decimals  uint8   `json:"decimals"`
-	PriceUsd  float64 `json:"priceUsd"`
-	InV2Pools bool    `json:"inV2Pools"`
+	ID        string      `json:"id"`
+	Symbol    string      `json:"symbol"`
+	Decimals  uint8       `json:"decimals"`
+	PriceUsd  json.Number `json:"priceUsd"`
+	InV2Pools bool        `json:"inV2Pools"`
 }
 
 type ssPool struct {
@@ -64,24 +67,41 @@ type SaucerSwap struct {
 	pools  cached[[]ssPool]
 }
 
+// cached shares one in-flight load between callers; each waiter still honours its own deadline.
 type cached[T any] struct {
+	group singleflight.Group
 	mu    sync.Mutex
 	value T
 	at    time.Time
 }
 
-func (c *cached[T]) get(ttl time.Duration, load func() (T, error)) (T, error) {
+func (c *cached[T]) fresh(ttl time.Duration) (T, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.at.IsZero() && time.Since(c.at) < ttl {
-		return c.value, nil
+	return c.value, !c.at.IsZero() && time.Since(c.at) < ttl
+}
+
+func (c *cached[T]) get(ctx context.Context, ttl time.Duration, load func(context.Context) (T, error)) (T, error) {
+	if value, ok := c.fresh(ttl); ok {
+		return value, nil
 	}
-	value, err := load()
-	if err != nil {
+	loading := c.group.DoChan("load", func() (any, error) {
+		value, err := load(context.WithoutCancel(ctx))
+		if err == nil {
+			c.mu.Lock()
+			c.value, c.at = value, time.Now()
+			c.mu.Unlock()
+		}
 		return value, err
+	})
+	select {
+	case <-ctx.Done():
+		var zero T
+		return zero, ctx.Err()
+	case result := <-loading:
+		value, _ := result.Val.(T)
+		return value, result.Err
 	}
-	c.value, c.at = value, time.Now()
-	return value, nil
 }
 
 func (s *SaucerSwap) fetch(ctx context.Context, path string, out any) error {
@@ -99,13 +119,13 @@ func (s *SaucerSwap) fetch(ctx context.Context, path string, out any) error {
 }
 
 func (s *SaucerSwap) allTokens(ctx context.Context) ([]ssToken, error) {
-	return s.tokens.get(SAUCERSWAP_CACHE_TTL, func() (tokens []ssToken, err error) {
+	return s.tokens.get(ctx, SAUCERSWAP_CACHE_TTL, func(ctx context.Context) (tokens []ssToken, err error) {
 		return tokens, s.fetch(ctx, "/tokens", &tokens)
 	})
 }
 
 func (s *SaucerSwap) allPools(ctx context.Context) ([]ssPool, error) {
-	return s.pools.get(SAUCERSWAP_CACHE_TTL, func() (pools []ssPool, err error) {
+	return s.pools.get(ctx, SAUCERSWAP_CACHE_TTL, func(ctx context.Context) (pools []ssPool, err error) {
 		return pools, s.fetch(ctx, "/v2/pools", &pools)
 	})
 }
@@ -128,16 +148,21 @@ func (s *SaucerSwap) token(ctx context.Context, symbol string) (ssToken, error) 
 	return *match, nil
 }
 
+// Assets SaucerSwap does not list (BTC) are skipped; upstream failures are returned.
 func (s *SaucerSwap) Ticks(ctx context.Context, assets []string) ([]redisx.Tick, error) {
 	now := time.Now().UTC()
 	var ticks []redisx.Tick
 	for _, asset := range assets {
 		tok, err := s.token(ctx, asset)
-		if err != nil || tok.PriceUsd <= 0 {
+		if errors.Is(err, errUnsupportedPair) {
 			continue
 		}
-		px := strconv.FormatFloat(tok.PriceUsd, 'f', -1, 64)
-		ticks = append(ticks, redisx.Tick{Asset: asset, Venue: VenueSaucerSwap, Px: px, TS: now, Src: SRC_REST})
+		if err != nil {
+			return nil, err
+		}
+		if px, ok := positiveDecimal(tok.PriceUsd.String()); ok {
+			ticks = append(ticks, redisx.Tick{Asset: asset, Venue: VenueSaucerSwap, Px: px, TS: now, Src: SRC_REST})
+		}
 	}
 	return ticks, nil
 }
@@ -160,25 +185,25 @@ func (s *SaucerSwap) PoolsFor(ctx context.Context, base, quote string) ([]Pool, 
 
 // sqrtRatioX96 encodes sqrt(tokenB/tokenA) in raw units; rescale by decimals for a human price of A in B.
 func poolPrice(p ssPool, baseIsA bool) string {
-	sqrt, ok := new(big.Float).SetString(p.SqrtRatioX96)
-	if !ok {
+	sqrt, ok := new(big.Int).SetString(p.SqrtRatioX96, 10)
+	if !ok || sqrt.Sign() <= 0 {
 		return ""
 	}
-	sqrt.Quo(sqrt, new(big.Float).SetMantExp(big.NewFloat(1), Q96_BITS))
-	price := new(big.Float).Mul(sqrt, sqrt)
+	numerator := new(big.Int).Mul(sqrt, sqrt)
+	price := new(big.Rat).SetFrac(numerator, new(big.Int).Lsh(big.NewInt(1), 2*Q96_BITS))
 	price.Mul(price, pow10(int(p.TokenA.Decimals)-int(p.TokenB.Decimals)))
-	if !baseIsA && price.Sign() > 0 {
-		price.Quo(big.NewFloat(1), price)
+	if !baseIsA {
+		price.Inv(price)
 	}
-	return price.Text('g', PX_PRECISION)
+	return decimalString(price)
 }
 
-func pow10(exp int) *big.Float {
-	scale := new(big.Float).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(abs(exp))), nil))
+func pow10(exp int) *big.Rat {
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(abs(exp))), nil)
 	if exp < 0 {
-		return new(big.Float).Quo(big.NewFloat(1), scale)
+		return new(big.Rat).SetFrac(big.NewInt(1), scale)
 	}
-	return scale
+	return new(big.Rat).SetInt(scale)
 }
 
 func abs(n int) int {
