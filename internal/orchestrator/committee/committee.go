@@ -74,6 +74,13 @@ type Result struct {
 	Trader  string            `json:"trader"`
 	Risk    map[string]string `json:"risk"`
 	Verdict Verdict           `json:"verdict"`
+	// Tokens is the committee's total LLM spend, so a calling chat turn can count it against its cap.
+	Tokens int64 `json:"tokens"`
+}
+
+type transcript struct {
+	debate []Turn
+	tokens int64
 }
 
 func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
@@ -90,7 +97,7 @@ func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	debate, err := execute(ctx, root, sessions, created.Session.ID(), in.Asset)
+	tr, err := execute(ctx, root, sessions, created.Session.ID(), in.Asset)
 	if err != nil {
 		return Result{}, fmt.Errorf("committee: %w", err)
 	}
@@ -98,23 +105,26 @@ func Run(ctx context.Context, m Models, rounds int, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return collect(got.Session.State(), in.Kind, debate)
+	return collect(got.Session.State(), in.Kind, tr)
 }
 
-func execute(ctx context.Context, root agent.Agent, sessions session.Service, sessionID, asset string) ([]Turn, error) {
+func execute(ctx context.Context, root agent.Agent, sessions session.Service, sessionID, asset string) (transcript, error) {
 	r, err := runner.New(runner.Config{AppName: APP_NAME, Agent: root, SessionService: sessions})
 	if err != nil {
-		return nil, err
+		return transcript{}, err
 	}
-	var debate []Turn
+	var tr transcript
 	msg := genai.NewContentFromText("Run the committee on "+asset+".", genai.RoleUser)
 	for ev, err := range r.Run(ctx, USER_ID, sessionID, msg, agent.RunConfig{}) {
 		if err != nil {
-			return nil, err
+			return transcript{}, err
 		}
-		debate = appendTurn(debate, ev)
+		tr.debate = appendTurn(tr.debate, ev)
+		if u := ev.UsageMetadata; u != nil {
+			tr.tokens += int64(u.PromptTokenCount + u.CandidatesTokenCount)
+		}
 	}
-	return debate, nil
+	return tr, nil
 }
 
 func appendTurn(debate []Turn, ev *session.Event) []Turn {
@@ -145,8 +155,8 @@ func (in Input) state() map[string]any {
 	}
 }
 
-func collect(state session.State, kind string, debate []Turn) (Result, error) {
-	res := Result{Reports: map[string]string{}, Risk: map[string]string{}, Debate: debate}
+func collect(state session.State, kind string, tr transcript) (Result, error) {
+	res := Result{Reports: map[string]string{}, Risk: map[string]string{}, Debate: tr.debate, Tokens: tr.tokens}
 	for _, name := range ANALYSTS {
 		res.Reports[name] = stateString(state, reportKey(name))
 	}

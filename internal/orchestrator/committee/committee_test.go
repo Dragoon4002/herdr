@@ -27,6 +27,9 @@ func TestCryptoCommitteeRunsFullPipeline(t *testing.T) {
 	if res.Debate[0].Side != "bull" || res.Debate[1].Side != "bear" || res.Debate[3].Round != 2 {
 		t.Fatalf("debate %+v", res.Debate)
 	}
+	if want := int64(15 * (len(quick.Calls()) + len(deep.Calls()))); res.Tokens != want {
+		t.Fatalf("tokens %d want %d", res.Tokens, want)
+	}
 	if len(res.Risk) != 3 || res.Trader == "" {
 		t.Fatalf("risk %+v trader %q", res.Risk, res.Trader)
 	}

@@ -8,16 +8,18 @@ import (
 	"time"
 
 	"github.com/snehendu098/herdr/internal/events"
+	"github.com/snehendu098/herdr/internal/orchestrator/committee"
 )
 
 type fakeRunner struct {
 	verdict string
+	tokens  int64
 	reqs    []Request
 }
 
 func (r *fakeRunner) Run(_ context.Context, req Request) (Outcome, error) {
 	r.reqs = append(r.reqs, req)
-	out := Outcome{Asset: req.Asset}
+	out := Outcome{Asset: req.Asset, Committee: &committee.Result{Tokens: r.tokens}}
 	out.Verdict.Verdict = r.verdict
 	return out, nil
 }

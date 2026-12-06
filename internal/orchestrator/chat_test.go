@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -152,5 +153,17 @@ func TestChatCannotActEvenWhenModelAsks(t *testing.T) {
 		if req.Act {
 			t.Fatalf("chat committee acted: %+v", req)
 		}
+	}
+}
+
+func TestCommitteeSpendCountsAgainstTurnTokens(t *testing.T) {
+	m := llmtest.New("", llmtest.ToolCall("a", TOOL_COMMITTEE, map[string]any{"asset": "HBAR"}), llmtest.Text("summary"))
+	limits := DEFAULT_TURN_LIMITS
+	limits.MaxTokens = 1_000
+	c, runner := newChat(m, limits)
+	runner.tokens = 50_000
+	got := turn(t, c, "run the committee on HBAR")
+	if len(m.Calls()) != 1 || !slices.Contains(types(got), EventError) {
+		t.Fatalf("model calls %d events %v", len(m.Calls()), types(got))
 	}
 }

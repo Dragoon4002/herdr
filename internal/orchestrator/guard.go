@@ -100,6 +100,16 @@ func (g *turnGuard) afterModel(_ agent.CallbackContext, resp *model.LLMResponse,
 	return nil, nil
 }
 
+// addCommittee charges a nested committee run to this turn; cached results cost nothing.
+func (g *turnGuard) addCommittee(o Outcome) {
+	if o.Cached || o.Committee == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.tokens += o.Committee.Tokens
+}
+
 func (g *turnGuard) trip(err error) (map[string]any, error) {
 	g.tripped = err
 	return map[string]any{"error": err.Error()}, nil

@@ -63,17 +63,25 @@ func (c *Chat) Turn(ctx context.Context, sessionID, message string, emit func(Ch
 	if sessionID, err = c.ensureSession(ctx, sessionID); err != nil {
 		return err
 	}
-	limits := c.Limits
-	if limits == (TurnLimits{}) {
-		limits = DEFAULT_TURN_LIMITS
-	}
-	guard := newTurnGuard(limits, time.Now())
+	limits := c.limits()
 	ctx, cancel := context.WithTimeout(ctx, max(limits.WallClock, 0))
 	defer cancel()
-	r, err := c.runner(m, guard)
+	r, err := c.runner(m, newTurnGuard(limits, time.Now()))
 	if err != nil {
 		return err
 	}
+	stream(ctx, r, sessionID, message, emit)
+	return nil
+}
+
+func (c *Chat) limits() TurnLimits {
+	if c.Limits == (TurnLimits{}) {
+		return DEFAULT_TURN_LIMITS
+	}
+	return c.Limits
+}
+
+func stream(ctx context.Context, r *runner.Runner, sessionID, message string, emit func(ChatEvent)) {
 	for ev, err := range r.Run(ctx, CHAT_USER, sessionID, genai.NewContentFromText(message, genai.RoleUser), agent.RunConfig{}) {
 		if err != nil {
 			emit(ChatEvent{Type: EventError, Data: errorPayload(err)})
@@ -82,7 +90,6 @@ func (c *Chat) Turn(ctx context.Context, sessionID, message string, emit func(Ch
 		translate(ev, emit)
 	}
 	emit(ChatEvent{Type: EventDone, Data: map[string]any{"session_id": sessionID}})
-	return nil
 }
 
 func (c *Chat) ensureSession(ctx context.Context, sessionID string) (string, error) {
@@ -99,7 +106,7 @@ func (c *Chat) ensureSession(ctx context.Context, sessionID string) (string, err
 
 func (c *Chat) runner(m model.LLM, guard *turnGuard) (*runner.Runner, error) {
 	a, err := llmagent.New(llmagent.Config{
-		Name: CHAT_AGENT, Model: m, InstructionProvider: c.instruction, Tools: c.tools(),
+		Name: CHAT_AGENT, Model: m, InstructionProvider: c.instruction, Tools: c.tools(guard),
 		BeforeToolCallbacks:  []llmagent.BeforeToolCallback{guard.beforeTool},
 		AfterToolCallbacks:   []llmagent.AfterToolCallback{guard.afterTool},
 		BeforeModelCallbacks: []llmagent.BeforeModelCallback{guard.beforeModel},
@@ -120,7 +127,7 @@ func (c *Chat) instruction(ctx agent.ReadonlyContext) (string, error) {
 	return base + "\n\nUser profile (goals, risk appetite, preferences):\n" + c.Memory.Profile(ctx), nil
 }
 
-func (c *Chat) tools() []tool.Tool {
+func (c *Chat) tools(guard *turnGuard) []tool.Tool {
 	out := append([]tool.Tool{}, c.Tools...)
 	out = append(out, tools.New(TOOL_COMMITTEE, "Run the full committee (snapshot, Kronos, analysts, debate, risk team, PM). act=true sends the verdict to the risk gate.",
 		func(ctx context.Context, a committeeArgs) (any, error) {
@@ -128,6 +135,7 @@ func (c *Chat) tools() []tool.Tool {
 			if err != nil {
 				return nil, err
 			}
+			guard.addCommittee(out)
 			return committeeReply(out), nil
 		}))
 	if c.Compile != nil {
