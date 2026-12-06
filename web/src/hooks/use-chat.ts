@@ -26,8 +26,10 @@ function applyEvent(turn: ChatTurn, e: ChatEvent): ChatTurn {
     case "token":
       return { ...turn, text: turn.text + e.data.text };
     case "tool_call": {
+      // The done event carries no args; keep the ones from the running event so charts know the asset.
+      const prev = turn.tools.find((t) => t.id === e.data.id);
       const others = turn.tools.filter((t) => t.id !== e.data.id);
-      return { ...turn, tools: [...others, e.data] };
+      return { ...turn, tools: [...others, { ...prev, ...e.data, args: e.data.args ?? prev?.args }] };
     }
     case "verdict":
       return { ...turn, verdict: e.data };

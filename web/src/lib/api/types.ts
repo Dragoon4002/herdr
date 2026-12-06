@@ -368,6 +368,7 @@ export interface Decision {
   action: Action | null;
   risk_result: RiskResult | null;
   hcs: HcsRecord[];
+  forecast?: Forecast;
 }
 
 export type LlmType = "openai" | "anthropic";
@@ -401,7 +402,7 @@ export interface DecisionWire {
     trader?: string;
     risk_team?: Record<string, string>;
     pm?: CommitteeVerdict;
-    forecast?: { p_up?: number } | null;
+    forecast?: Partial<Forecast> | null;
     reason?: string;
   } | null;
   debate: { round: number; side: string; text: string }[] | null;
@@ -464,6 +465,7 @@ export interface ToolCall {
   name: string;
   args?: Record<string, unknown>;
   status: "running" | "done" | "error";
+  result?: Record<string, unknown>;
 }
 
 export interface ChatProposal {

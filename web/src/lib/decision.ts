@@ -1,4 +1,4 @@
-import type { AnalystReport, DebateTurn, Decision, DecisionWire, RiskResult, Verdict } from "./api/types";
+import type { AnalystReport, DebateTurn, Decision, DecisionWire, Forecast, RiskResult, Verdict } from "./api/types";
 
 const titled = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -62,5 +62,7 @@ export function toDecision(w: DecisionWire): Decision {
     action: w.action,
     risk_result: risk(w),
     hcs: w.hcs ?? [],
+    // A forecast without bands (filter-only runs) has nothing to chart.
+    forecast: w.reports?.forecast?.end_p50 ? (w.reports.forecast as Forecast) : undefined,
   };
 }

@@ -1,5 +1,7 @@
 import type { ChatProposal, ToolCall, Verdict } from "./api/types";
 
+const FORECAST_TOOL = "forecast_run";
+
 export interface HistoryTurn {
   id: string;
   role: "user" | "assistant";
@@ -27,6 +29,7 @@ function applyPart(turn: HistoryTurn, p: Part) {
   if (!res) return;
   const tool = turn.tools.find((t) => t.id === (res.id || res.name));
   if (tool && res.response?.error) tool.status = "error";
+  else if (tool && res.name === FORECAST_TOOL) tool.result = res.response;
   if (res.response?.card) turn.verdict = res.response.card as Verdict;
   if (res.response?.proposal) turn.proposal = res.response.proposal as ChatProposal;
 }

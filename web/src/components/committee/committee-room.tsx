@@ -11,6 +11,7 @@ import type { DecisionSummary, HToken } from "@/lib/api/types";
 import { committeeRuns, isActive, runFor, settle } from "@/lib/committee";
 import { messagesOf, transcriptOf } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
+import { ForecastChart } from "@/components/forecast/forecast-chart";
 import { AgentChat } from "./agent-chat";
 import { DecisionOutcome } from "./live-committee";
 
@@ -108,6 +109,7 @@ function Conversation({ id }: { id: number }) {
     return (
       <div className="space-y-8">
         <AgentChat messages={transcriptOf(decision.data)} />
+        {decision.data.forecast && <ForecastChart asset={decision.data.verdict.asset} forecast={decision.data.forecast} />}
         {decision.data.state === "failed" ? <p className="text-sm text-bear">The committee stopped before a verdict.</p> : <DecisionOutcome decisionId={id} />}
       </div>
     );

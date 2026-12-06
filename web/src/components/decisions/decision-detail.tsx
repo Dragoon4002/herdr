@@ -4,6 +4,7 @@ import { ArrowLeft, ShieldCheck, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { VerdictCard } from "@/components/chat/verdict-card";
 import { AgentChat } from "@/components/committee/agent-chat";
+import { ForecastChart } from "@/components/forecast/forecast-chart";
 import { DecisionOutcome } from "@/components/committee/live-committee";
 import { Panel } from "@/components/herd/panel";
 import { QueryState } from "@/components/herd/query-state";
@@ -111,7 +112,10 @@ export function DecisionDetail({ id }: { id: string }) {
               <LiveRun decision={d} />
             ) : (
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
-                <Transcript decision={d} />
+                <div className="min-w-0 space-y-6">
+                  {d.forecast && <ForecastChart asset={d.verdict.asset} forecast={d.forecast} />}
+                  <Transcript decision={d} />
+                </div>
                 <div className="space-y-6">
                   {d.action && !d.risk_result ? <DecisionOutcome decisionId={d.id} debateLink={false} /> : <VerdictCard verdict={d.verdict} debateLink={false} />}
                   <Outcome decision={d} />
