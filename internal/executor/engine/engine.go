@@ -120,6 +120,9 @@ func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (Pro
 		return ProposeResult{}, err
 	}
 	risk := riskgate.Evaluate(snap.input)
+	if a.SkipRisk {
+		risk = riskgate.Result{Passed: true, Reason: "risk gate skipped by the manager", Checks: risk.Checks, NotionalUSD: risk.NotionalUSD}
+	}
 	defer e.auditAsync(a, snap.mode, risk)
 	res, err := e.route(ctx, a, snap, risk, lin)
 	res.Mode = snap.mode

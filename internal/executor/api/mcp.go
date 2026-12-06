@@ -54,7 +54,7 @@ func (c *Core) MCPHandler(token string) http.Handler {
 func (c *Core) addTradingTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "propose", Description: "Submit an action to the risk gate; executes, queues for approval, or denies."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a trade.Action) (*mcp.CallToolResult, engine.ProposeResult, error) {
-			a.Source = MCP_SOURCE
+			a.Source, a.SkipRisk = MCP_SOURCE, false
 			res, err := c.Engine.Propose(ctx, a)
 			return nil, res, err
 		})

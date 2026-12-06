@@ -70,6 +70,22 @@ func (e *ExecutorAPI) Fund(ctx context.Context) (Fund, error) {
 	return out, err
 }
 
+// Manager orders go over HTTP as the human: over MCP the executor would label them agent:mcp and apply AI-only checks.
+func (e *ExecutorAPI) ProposeAsHuman(ctx context.Context, a Action) (ProposeResult, error) {
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.base+"/propose", bytes.NewReader(raw))
+	if err != nil {
+		return ProposeResult{}, err
+	}
+	req.Header.Set("content-type", "application/json")
+	req.Header.Set("X-Herdr-Principal", "human")
+	var out ProposeResult
+	return out, e.do(req, &out)
+}
+
 // Called only right after the human proved the passphrase at login, so it acts as that human.
 func (e *ExecutorAPI) UnlockWallet(ctx context.Context, passphrase string) error {
 	raw, err := json.Marshal(map[string]string{"passphrase": passphrase})

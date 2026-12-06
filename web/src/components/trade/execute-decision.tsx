@@ -9,7 +9,7 @@ import { useExecuteDecision } from "@/lib/api/queries";
 import type { ProposeResult } from "@/lib/api/types";
 import { RiskChecks } from "./risk-checks";
 
-export function ExecuteOutcome({ result }: { result: ProposeResult }) {
+export function ExecuteOutcome({ result, onOverride, overriding }: { result: ProposeResult; onOverride?: () => void; overriding?: boolean }) {
   if (result.result === "executed") {
     return (
       <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm text-bull">
@@ -36,6 +36,11 @@ export function ExecuteOutcome({ result }: { result: ProposeResult }) {
         <ShieldX aria-hidden className="size-4" /> Not executed
       </p>
       <RiskChecks risk={result.risk} />
+      {onOverride && (
+        <Button variant="outline" className="h-9" disabled={overriding} onClick={onOverride}>
+          {overriding ? "Executing…" : "Execute anyway, skip risk checks"}
+        </Button>
+      )}
     </div>
   );
 }
@@ -50,13 +55,20 @@ export function ExecuteDecision({ decisionId, label = "Execute", allowDismiss = 
   const execute = useExecuteDecision();
   const [dismissed, setDismissed] = useState(false);
 
-  if (execute.data) return <ExecuteOutcome result={execute.data.proposal} />;
+  const run = (skipRisk: boolean) => execute.mutate({ id: decisionId, skipRisk });
+  if (execute.data) {
+    const denied = execute.data.proposal.result === "denied";
+    return <ExecuteOutcome result={execute.data.proposal} onOverride={denied ? () => run(true) : undefined} overriding={execute.isPending} />;
+  }
   if (dismissed) return <p className="text-sm text-muted-foreground">Skipped. Nothing was sent.</p>;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <Button className="h-9" disabled={execute.isPending} onClick={() => execute.mutate(decisionId)}>
+        <Button className="h-9" disabled={execute.isPending} onClick={() => run(false)}>
           {execute.isPending ? "Checking risk…" : label}
+        </Button>
+        <Button variant="outline" className="h-9" disabled={execute.isPending} onClick={() => run(true)}>
+          Execute without risk checks
         </Button>
         {allowDismiss && (
           <Button variant="outline" className="h-9" disabled={execute.isPending} onClick={() => setDismissed(true)}>

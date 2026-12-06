@@ -75,6 +75,8 @@ type Action struct {
 	PUp          string `json:"p_up,omitempty"`
 	Forecast     string `json:"forecast,omitempty"`
 	CauseEventID *int64 `json:"cause_event_id,omitempty"`
+	// SkipRisk is a human-only override: the manager executes despite the gate.
+	SkipRisk bool `json:"skip_risk,omitempty"`
 }
 
 func (a Action) Validate() error {
