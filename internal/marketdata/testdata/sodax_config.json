@@ -1,0 +1,117 @@
+{
+ "version": 2040099,
+ "config": {
+  "chains": {
+   "hedera": {
+    "chain": {
+     "name": "Hedera",
+     "key": "hedera",
+     "type": "EVM",
+     "chainId": 295,
+     "mainnet": true,
+     "logo": "https://raw.githubusercontent.com/gosodax/sodax-sdks/main/packages/assets/chain/hedera.png",
+     "explorer": {
+      "baseUrl": "https://hashscan.io/mainnet/",
+      "txUrl": "https://hashscan.io/mainnet/transaction/",
+      "addressUrl": "https://hashscan.io/mainnet/account/",
+      "contractUrl": "https://hashscan.io/mainnet/contract/"
+     }
+    },
+    "supportedTokens": {
+     "HBAR": {
+      "symbol": "HBAR",
+      "name": "HBAR",
+      "decimals": 8,
+      "address": "0x0000000000000000000000000000000000000000",
+      "chainKey": "hedera",
+      "hubAsset": "0x5c18c543b6B6EA97dE739F48C49CfC291B3AD465",
+      "vault": "0x3BB956cc8922E1Ba4148dc10eD1b4Fa19aa599c4"
+     },
+     "USDC": {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "decimals": 6,
+      "address": "0x000000000000000000000000000000000006f89a",
+      "chainKey": "hedera",
+      "hubAsset": "0xafafae0c1476424c4b81f09095bd7dcb858047c8",
+      "vault": "0xAbbb91c0617090F0028BDC27597Cd0D038F3A833"
+     },
+     "bnUSD": {
+      "symbol": "bnUSD",
+      "name": "bnUSD",
+      "decimals": 8,
+      "address": "0x0000000000000000000000000000000000a0286a",
+      "chainKey": "hedera",
+      "hubAsset": "0x44be1984cd279334a630469fa357305c7dba2837",
+      "vault": "0xE801CA34E19aBCbFeA12025378D19c4FBE250131"
+     },
+     "ETH": {
+      "symbol": "ETH",
+      "name": "Ethereum",
+      "decimals": 8,
+      "address": "0x0000000000000000000000000000000000a4e7fa",
+      "chainKey": "hedera",
+      "hubAsset": "0x486d114536aad26f74e8c399febe1b394bd22c6d",
+      "vault": "0x4effB5813271699683C25c734F4daBc45B363709"
+     },
+     "NVDA": {
+      "symbol": "NVDA",
+      "isRwa": true,
+      "name": "NVIDIA",
+      "decimals": 8,
+      "address": "0x0000000000000000000000000000000000a5669f",
+      "chainKey": "hedera",
+      "hubAsset": "0xfef4B7437485062D07EfdC46C667163E4beaa451",
+      "vault": "0x2D5D2250EE426cA318efBd03ddf926B23c96f74B"
+     },
+     "AAPL": {
+      "symbol": "AAPL",
+      "isRwa": true,
+      "name": "Apple",
+      "decimals": 8,
+      "address": "0x0000000000000000000000000000000000a567e1",
+      "chainKey": "hedera",
+      "hubAsset": "0xFDFf1e1Bec68fC9c75A2c89474C848A31Be49242",
+      "vault": "0x4712D2D49Ba3be41DA334FCB3616FDdc0d745185"
+     }
+    }
+   },
+   "sonic": {
+    "chain": {
+     "name": "Sonic",
+     "key": "sonic",
+     "type": "EVM",
+     "chainId": 146,
+     "mainnet": true,
+     "logo": "https://raw.githubusercontent.com/gosodax/sodax-sdks/main/packages/assets/chain/sonic.png",
+     "explorer": {
+      "baseUrl": "https://sonicscan.org/",
+      "txUrl": "https://sonicscan.org/tx/",
+      "addressUrl": "https://sonicscan.org/address/",
+      "contractUrl": "https://sonicscan.org/address/"
+     }
+    },
+    "supportedTokens": {
+     "S": {
+      "symbol": "S",
+      "name": "Sonic",
+      "decimals": 18,
+      "address": "0x0000000000000000000000000000000000000000",
+      "chainKey": "sonic",
+      "hubAsset": "0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38",
+      "vault": "0x62ecc3Eeb80a162c57624B3fF80313FE69f5203e"
+     },
+     "bnUSDd": {
+      "symbol": "bnUSDd",
+      "name": "Balanced Dollar",
+      "decimals": 18,
+      "address": "0x94dC79ce9C515ba4AE4D195da8E6AB86c69BFc38",
+      "chainKey": "sonic",
+      "hubAsset": "0x94dC79ce9C515ba4AE4D195da8E6AB86c69BFc38",
+      "vault": "0xE801CA34E19aBCbFeA12025378D19c4FBE250131"
+     }
+    }
+   }
+  }
+ }
+}

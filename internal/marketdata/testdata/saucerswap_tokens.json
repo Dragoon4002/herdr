@@ -1,0 +1,58 @@
+[
+ {
+  "id": "0.0.1062664",
+  "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.1062664.svg",
+  "name": "WHBAR [old]",
+  "decimals": 8,
+  "price": "100000000",
+  "priceUsd": 0.04851141,
+  "symbol": "HBAR",
+  "dueDiligenceComplete": true,
+  "isFeeOnTransferToken": false,
+  "createdAt": null,
+  "inTopPools": false,
+  "inV2Pools": false
+ },
+ {
+  "id": "0.0.1456986",
+  "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.1456986.svg",
+  "name": "WHBAR [new]",
+  "decimals": 8,
+  "price": "100000000",
+  "priceUsd": 0.04851141,
+  "symbol": "HBAR",
+  "dueDiligenceComplete": true,
+  "isFeeOnTransferToken": false,
+  "createdAt": null,
+  "inTopPools": true,
+  "inV2Pools": true
+ },
+ {
+  "id": "0.0.731861",
+  "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.731861.png",
+  "name": "SAUCE",
+  "decimals": 6,
+  "price": "15330217",
+  "priceUsd": 0.00743689973886227,
+  "symbol": "SAUCE",
+  "dueDiligenceComplete": true,
+  "isFeeOnTransferToken": false,
+  "createdAt": null,
+  "inTopPools": true,
+  "inV2Pools": true
+ },
+ {
+  "id": "0.0.456858",
+  "icon": "https://dwk1opv266jxs.cloudfront.net/icons/tokens/0.0.456858.svg",
+  "name": "USD Coin",
+  "decimals": 6,
+  "price": "2058565956",
+  "priceUsd": 0.9986393731348118,
+  "symbol": "USDC",
+  "dueDiligenceComplete": true,
+  "isFeeOnTransferToken": false,
+  "createdAt": null,
+  "inTopPools": true,
+  "inV2Pools": true
+ }
+]

@@ -98,6 +98,8 @@ func TestQuoteErrors(t *testing.T) {
 		{http.StatusBadGateway, `{"message":"solver timeout"}`, ErrSolver},
 		{http.StatusTooManyRequests, ``, ErrRateLimited},
 		{http.StatusBadRequest, `{"message":"amount must be positive"}`, ErrBadRequest},
+		{http.StatusUnprocessableEntity, `{"message":"getQuote failed: No path was found between 0xa and 0xb"}`, ErrNoPath},
+		{http.StatusUnprocessableEntity, `{"message":"getQuote failed: Input amount too low","code":-23}`, ErrBadRequest},
 	}
 	for _, c := range cases {
 		client := fixtureServer(t, func(w http.ResponseWriter, _ *http.Request) {
