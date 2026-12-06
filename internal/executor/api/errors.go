@@ -34,6 +34,7 @@ var errorTable = []struct {
 	{ledger.ErrNotFound, apiError{http.StatusNotFound, "not_found"}},
 	{limitorders.ErrNotOpen, apiError{http.StatusConflict, "order_not_open"}},
 	{engine.ErrLiveUnavailable, apiError{http.StatusConflict, "live_unavailable"}},
+	{engine.ErrDuplicateDecision, apiError{http.StatusConflict, "duplicate_decision"}},
 	{engine.ErrNoAccount, apiError{http.StatusConflict, "account_pending"}},
 	{wallet.ErrLocked, apiError{http.StatusConflict, "wallet_locked"}},
 	{wallet.ErrNoWallet, apiError{http.StatusNotFound, "wallet_missing"}},

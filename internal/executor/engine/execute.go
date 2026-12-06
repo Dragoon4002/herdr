@@ -2,10 +2,13 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/snehendu098/herdr/internal/executor/ledger"
 	"github.com/snehendu098/herdr/internal/executor/paper"
@@ -13,10 +16,14 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/riskgate"
 	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/executor/trade"
+	"github.com/snehendu098/herdr/internal/hedera"
 	"github.com/snehendu098/herdr/internal/money"
 )
 
-const PRICE_DIGITS = 8
+const (
+	PRICE_DIGITS     = 8
+	UNIQUE_VIOLATION = "23505"
+)
 
 func (e *Engine) execute(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, lin policy.Lineage) (ProposeResult, error) {
 	if snap.mode == trade.Live && e.Live == nil {
@@ -58,6 +65,9 @@ func (e *Engine) createOrder(ctx context.Context, a trade.Action, mode trade.Mod
 		order, err = ledger.CreateOrder(ctx, tx, a, mode, initialStatus(a, halt))
 		return err
 	})
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == UNIQUE_VIOLATION {
+		return order, halt, ErrDuplicateDecision
+	}
 	return order, halt, err
 }
 
@@ -115,14 +125,23 @@ func (e *Engine) executeLive(ctx context.Context, order ledger.Order, snap snaps
 	if err == nil {
 		return nil
 	}
-	failErr := pgx.BeginFunc(context.WithoutCancel(ctx), e.DB, func(tx pgx.Tx) error {
-		current, lockErr := ledger.LockOrder(ctx, tx, order.ID)
-		if lockErr != nil || current.Status != ledger.StatusSubmitted {
-			return lockErr
-		}
-		return ledger.Fail(ctx, tx, order, err.Error(), policy.SourceLineage(order.Source))
+	recordErr := pgx.BeginFunc(context.WithoutCancel(ctx), e.DB, func(tx pgx.Tx) error {
+		return recordLiveError(context.WithoutCancel(ctx), tx, order, err)
 	})
-	return fmt.Errorf("engine: live %s order %d: %w", order.Venue, order.ID, joinErr(err, failErr))
+	return fmt.Errorf("engine: live %s order %d: %w", order.Venue, order.ID, joinErr(err, recordErr))
+}
+
+// A broadcast that may have landed is parked as unknown; only pre-broadcast and reverted errors fail outright.
+func recordLiveError(ctx context.Context, tx pgx.Tx, order ledger.Order, err error) error {
+	current, lockErr := ledger.LockOrder(ctx, tx, order.ID)
+	if lockErr != nil || current.Status != ledger.StatusSubmitted {
+		return lockErr
+	}
+	if uncertain := (*hedera.UncertainError)(nil); errors.As(err, &uncertain) {
+		slog.Warn("engine: live order outcome unknown", "order", order.ID, "tx", uncertain.TxHash)
+		return ledger.MarkUnknown(ctx, tx, order.ID, uncertain.TxHash)
+	}
+	return ledger.Fail(ctx, tx, order, err.Error(), policy.SourceLineage(order.Source))
 }
 
 func joinErr(primary, secondary error) error {

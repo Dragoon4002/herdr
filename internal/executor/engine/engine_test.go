@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"math/big"
 	"slices"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/tokens"
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/hedera"
+	"github.com/snehendu098/herdr/internal/money"
 )
 
 type fixedPrices map[string]string
@@ -272,5 +274,69 @@ func TestPauseDuringDecideBlocksExecution(t *testing.T) {
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM exec.fills`).Scan(&fills)
 	if fills != 0 {
 		t.Fatalf("executed while paused: %d fills", fills)
+	}
+}
+
+func TestDuplicateDecisionRejected(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	id := int64(42)
+	a := buy("1000000")
+	a.DecisionID = &id
+	if res, err := e.Propose(ctx, a); err != nil || res.Result != ResultExecuted {
+		t.Fatalf("first %+v %v", res, err)
+	}
+	if _, err := e.Propose(ctx, a); !errors.Is(err, ErrDuplicateDecision) {
+		t.Fatalf("duplicate err %v", err)
+	}
+	var n int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM exec.orders WHERE decision_id = 42`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("orders %d", n)
+	}
+}
+
+type fakeQuoter struct{ out money.Amount }
+
+func (q fakeQuoter) QuoteOut(context.Context, trade.Action) (*money.Amount, error) {
+	return &q.out, nil
+}
+
+type fakeLive struct{ err error }
+
+func (fakeLive) Ready(context.Context) error { return nil }
+func (fakeLive) Balances(context.Context) (map[string]money.Amount, error) {
+	return map[string]money.Amount{"USDC": trade.USD("1000"), "HBAR": money.FromUnits(big.NewInt(0), 8)}, nil
+}
+func (l fakeLive) Execute(context.Context, ledger.Order, int64, string) error { return l.err }
+
+func liveEngine(t *testing.T, execErr error) (*Engine, *pgxpool.Pool) {
+	e, pool := newEngine(t)
+	if err := policy.GoLive(context.Background(), pool, "user", policy.GO_LIVE_PHRASE); err != nil {
+		t.Fatal(err)
+	}
+	e.Live = fakeLive{err: execErr}
+	e.Quotes = fakeQuoter{out: money.FromUnits(big.NewInt(400_000_000), 8)}
+	return e, pool
+}
+
+func TestUncertainLiveOrderIsUnknownAndCounts(t *testing.T) {
+	e, pool := liveEngine(t, &hedera.UncertainError{TxHash: "0xabc", Err: context.DeadlineExceeded})
+	ctx := context.Background()
+	res, err := e.Propose(ctx, buy("1000000"))
+	if !errors.Is(err, hedera.ErrUncertain) || res.OrderID == nil {
+		t.Fatalf("propose %+v %v", res, err)
+	}
+	got, _ := ledger.GetOrder(ctx, pool, *res.OrderID)
+	if got.Status != ledger.StatusUnknown || got.VenueRef == nil || *got.VenueRef != "0xabc" {
+		t.Fatalf("order %+v", got)
+	}
+	spent, _ := ledger.SpentToday(ctx, pool, trade.Live, time.Now(), func(string) (*big.Rat, bool) { return big.NewRat(1, 4), true })
+	if spent.String() != "1" {
+		t.Fatalf("unknown order not counted: %s", spent)
+	}
+	again, _ := e.Propose(ctx, buy("1000000"))
+	if again.Risk.FailedCheck != riskgate.Cooldown {
+		t.Fatalf("re-proposal %+v", again)
 	}
 }

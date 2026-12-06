@@ -71,6 +71,17 @@ func (m Mirror) Associated(ctx context.Context, accountID, tokenID string) (bool
 	return false, nil
 }
 
+const RESULT_SUCCESS = "SUCCESS"
+
+// ContractResult returns the EVM tx result ("SUCCESS" or a revert code); ErrNotFound if it never landed.
+func (m Mirror) ContractResult(ctx context.Context, txHash string) (string, error) {
+	var res struct {
+		Result string `json:"result"`
+	}
+	err := m.get(ctx, "/api/v1/contracts/results/"+url.PathEscape(txHash), &res)
+	return res.Result, err
+}
+
 // Public mirror nodes throttle per IP, so 429s back off instead of failing the trade.
 func (m Mirror) get(ctx context.Context, path string, out any) error {
 	var err error

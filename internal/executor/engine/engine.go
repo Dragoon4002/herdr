@@ -28,7 +28,10 @@ const (
 	AUDIT_TIMEOUT         = 30 * time.Second
 )
 
-var ErrLiveUnavailable = errors.New("engine: live trading unavailable (wallet locked or not set up)")
+var (
+	ErrLiveUnavailable   = errors.New("engine: live trading unavailable (wallet locked or not set up)")
+	ErrDuplicateDecision = errors.New("engine: decision already has an order or pending approval")
+)
 
 type LiveExecutor interface {
 	Ready(ctx context.Context) error
@@ -88,6 +91,9 @@ func (e *Engine) DecideApproval(ctx context.Context, id int64, approve bool) (ap
 }
 
 func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (ProposeResult, error) {
+	if err := e.checkDuplicate(ctx, a, approved); err != nil {
+		return ProposeResult{}, err
+	}
 	snap, err := e.snapshot(ctx, a, approved)
 	if err != nil {
 		return ProposeResult{}, err
@@ -105,6 +111,22 @@ func (e *Engine) decide(ctx context.Context, a trade.Action, approved bool) (Pro
 		return e.requestApproval(ctx, a, snap, risk, lin)
 	}
 	return e.execute(ctx, a, snap, risk, lin)
+}
+
+// The approved re-run skips approvals: its own row is the one being executed.
+func (e *Engine) checkDuplicate(ctx context.Context, a trade.Action, approved bool) error {
+	if a.DecisionID == nil {
+		return nil
+	}
+	var dup bool
+	err := e.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM exec.orders
+			WHERE decision_id = $1 AND status NOT IN ('denied', 'moved'))
+		OR (NOT $2 AND EXISTS (SELECT 1 FROM exec.approvals WHERE decision_id = $1 AND status = 'pending'))`,
+		*a.DecisionID, approved).Scan(&dup)
+	if err == nil && dup {
+		return ErrDuplicateDecision
+	}
+	return err
 }
 
 func (e *Engine) deny(ctx context.Context, a trade.Action, snap snapshot, risk riskgate.Result, lin policy.Lineage) (ProposeResult, error) {

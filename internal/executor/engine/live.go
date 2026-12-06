@@ -163,9 +163,13 @@ func (l *Live) swapSaucer(ctx context.Context, order ledger.Order, reg tokens.Re
 		return err
 	}
 	fill := ledger.Fill{QtyOut: money.FromUnits(res.AmountOut, reg[order.AssetOut].Decimals), Price: pxOut, TxID: res.TxHash}
-	return pgx.BeginFunc(ctx, l.DB, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, l.DB, func(tx pgx.Tx) error {
 		return ledger.ApplyFill(ctx, tx, order, fill, policy.SourceLineage(order.Source))
 	})
+	if err != nil {
+		return &hedera.UncertainError{TxHash: res.TxHash, Err: err}
+	}
+	return nil
 }
 
 // SODAX settles asynchronously: submit now, poll in the background until solved, failed or timed out.

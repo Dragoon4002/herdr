@@ -117,7 +117,7 @@ func startBackground(ctx context.Context, cfg settings, deps service.Deps, core 
 			slog.Error("executor: paper matcher stopped", "err", err)
 		}
 	}()
-	go sweepStale(ctx, core.Engine, cfg.priceVenues)
+	go sweepStale(ctx, core, cfg.priceVenues)
 	go func() {
 		<-ctx.Done()
 		core.Live.Close()
@@ -137,7 +137,7 @@ func serveMCP(ctx context.Context, addr string, handler http.Handler) {
 	}
 }
 
-func sweepStale(ctx context.Context, eng *engine.Engine, venues []string) {
+func sweepStale(ctx context.Context, core api.Core, venues []string) {
 	ticker := time.NewTicker(STALE_SWEEP_EVERY)
 	defer ticker.Stop()
 	for {
@@ -145,7 +145,10 @@ func sweepStale(ctx context.Context, eng *engine.Engine, venues []string) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			markStale(ctx, eng, venues, now)
+			markStale(ctx, core.Engine, venues, now)
+			if err := core.Live.Reconcile(ctx); err != nil {
+				slog.Warn("executor: reconcile", "err", err)
+			}
 		}
 	}
 }

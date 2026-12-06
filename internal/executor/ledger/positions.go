@@ -193,7 +193,8 @@ func markPrice(p Position, price PriceFunc) *big.Rat {
 func SpentToday(ctx context.Context, q policy.DBTX, mode trade.Mode, now time.Time, price PriceFunc) (money.Amount, error) {
 	dayStart := now.UTC().Truncate(24 * time.Hour)
 	rows, err := q.Query(ctx, `SELECT asset_in, mode, amount::text, decimals, '0' FROM exec.orders
-		WHERE mode = $1 AND side = 'buy' AND created_at >= $2 AND status NOT IN ('denied', 'failed', 'cancelled', 'moved')`,
+		WHERE mode = $1 AND side = 'buy' AND created_at >= $2 AND status NOT IN ('denied', 'cancelled', 'moved')
+		AND NOT (status = 'failed' AND (mode = 'paper' OR reconciled_at IS NOT NULL))`,
 		mode, dayStart)
 	if err != nil {
 		return money.Amount{}, fmt.Errorf("ledger: spent today: %w", err)
@@ -208,6 +209,9 @@ func SpentToday(ctx context.Context, q policy.DBTX, mode trade.Mode, now time.Ti
 func RecentDenials(ctx context.Context, q policy.DBTX, since time.Time) ([]riskgate.Decision, error) {
 	rows, err := q.Query(ctx, `
 		SELECT asset_in, asset_out, created_at FROM exec.orders WHERE status = 'denied' AND created_at >= $1
+		UNION ALL
+		SELECT asset_in, asset_out, now() FROM exec.orders
+		WHERE status = 'unknown' OR (status = 'failed' AND mode = 'live' AND reconciled_at IS NULL)
 		UNION ALL
 		SELECT action->>'asset_in', action->>'asset_out', CASE WHEN status = 'expired' THEN expires_at ELSE created_at END
 		FROM exec.approvals WHERE status IN ('rejected', 'expired') AND expires_at >= $1`, since)

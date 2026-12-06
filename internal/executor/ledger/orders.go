@@ -123,12 +123,42 @@ func SetVenueRef(ctx context.Context, q policy.DBTX, id int64, ref string) error
 	return nil
 }
 
+// Fail records a failure the chain confirms moved no funds.
 func Fail(ctx context.Context, tx pgx.Tx, order Order, reason string, lin policy.Lineage) error {
-	if err := SetStatus(ctx, tx, order.ID, StatusFailed); err != nil {
-		return err
+	return fail(ctx, tx, order, reason, true, lin)
+}
+
+// FailUnconfirmed keeps the order counting toward caps until reconciliation proves no funds moved.
+func FailUnconfirmed(ctx context.Context, tx pgx.Tx, order Order, reason string, lin policy.Lineage) error {
+	return fail(ctx, tx, order, reason, false, lin)
+}
+
+func fail(ctx context.Context, tx pgx.Tx, order Order, reason string, confirmed bool, lin policy.Lineage) error {
+	_, err := tx.Exec(ctx, `UPDATE exec.orders SET status = $2,
+		reconciled_at = CASE WHEN $3::boolean THEN now() END WHERE id = $1`, order.ID, StatusFailed, confirmed)
+	if err != nil {
+		return fmt.Errorf("ledger: fail order: %w", err)
 	}
 	return publish(ctx, tx, events.OrderFailed, events.Warn, map[string]any{
 		"order_id": order.ID, "mode": order.Mode, "venue": order.Venue, "reason": reason}, lin)
+}
+
+// MarkUnknown parks a live order whose broadcast may have landed until the mirror node settles it.
+func MarkUnknown(ctx context.Context, q policy.DBTX, id int64, txHash string) error {
+	_, err := q.Exec(ctx, `UPDATE exec.orders SET status = $2, venue_ref = COALESCE(NULLIF($3, ''), venue_ref)
+		WHERE id = $1`, id, StatusUnknown, txHash)
+	if err != nil {
+		return fmt.Errorf("ledger: mark unknown: %w", err)
+	}
+	return nil
+}
+
+func MarkReconciled(ctx context.Context, q policy.DBTX, id int64, status string) error {
+	_, err := q.Exec(ctx, `UPDATE exec.orders SET status = $2, reconciled_at = now() WHERE id = $1`, id, status)
+	if err != nil {
+		return fmt.Errorf("ledger: reconcile: %w", err)
+	}
+	return nil
 }
 
 func publish(ctx context.Context, tx pgx.Tx, typ, severity string, payload any, lin policy.Lineage) error {
