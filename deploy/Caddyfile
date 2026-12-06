@@ -17,9 +17,6 @@
 	handle_path /api/executor/* {
 		reverse_proxy executor:8084
 	}
-	handle_path /api/forecast/* {
-		reverse_proxy forecast:8090
-	}
 
 	# Static export of web/: ids that were not prerendered get the "_" shell, which reads the id from the URL.
 	root * /srv

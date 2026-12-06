@@ -1,6 +1,6 @@
 import type { ApiErrorBody } from "./types";
 
-export type Service = "orchestrator" | "marketdata" | "strategy" | "executor" | "forecast";
+export type Service = "orchestrator" | "marketdata" | "strategy" | "executor";
 
 export class ApiError extends Error {
   constructor(

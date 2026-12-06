@@ -83,24 +83,12 @@ export function useHistory(asset: string, tf = "1h") {
   });
 }
 
-async function fetchForecast(history: History, signal: AbortSignal): Promise<Forecast> {
-  try {
-    return await api<Forecast>("forecast", `/forecast/latest${qs({ asset: history.asset, tf: history.tf })}`, { signal });
-  } catch (err) {
-    if (!(err instanceof ApiError && err.status === 404)) throw err;
-    return api<Forecast>("forecast", "/forecast", {
-      signal,
-      body: { asset: history.asset, tf: history.tf, candles: history.candles.slice(-512), horizon: 24, temperature: 1.0, top_p: 0.9 },
-    });
-  }
-}
-
 export function useForecast(history: History | undefined) {
   return useQuery({
     queryKey: ["forecast", history?.asset, history?.candles.at(-1)?.ts],
     enabled: !!history?.candles.length,
     retry: false,
-    queryFn: ({ signal }) => fetchForecast(history!, signal),
+    queryFn: ({ signal }) => api<Forecast>("orchestrator", `/forecast/latest${qs({ asset: history!.asset, tf: history!.tf })}`, { signal }),
   });
 }
 

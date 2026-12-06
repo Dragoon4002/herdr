@@ -326,19 +326,13 @@ export const handlers = [
     }),
   ),
 
-  http.get(api("/forecast/forecast/latest"), ({ request }) => {
+  http.get(api("/orchestrator/forecast/latest"), ({ request }) => {
     const asset = new URL(request.url).searchParams.get("asset") ?? "HBAR";
     if (db.forecast.backend === "off") return err(503, "forecast_unavailable", "Forecasting is turned off in Settings.");
-    if (!db.forecast.watchlist.includes(asset)) return err(404, "not_ready", `${asset} is not precomputed`);
     const last = F.PRICES[asset] ?? 1;
     const f = (k: number) => (last * k).toPrecision(5);
-    return HttpResponse.json({ p_up: asset === "NVDA" ? 0.68 : 0.74, last: String(last), end_p5: f(0.955), end_p50: f(1.018), end_p95: f(1.071), low_p10: f(0.962), regime: "up", model: "Kronos-small", latency_ms: 0, as_of: new Date().toISOString(), stale: false });
-  }),
-  http.post(api("/forecast/forecast"), async ({ request }) => {
-    const body = (await request.json()) as { asset: string };
-    const last = F.PRICES[body.asset] ?? 1;
-    const f = (k: number) => (last * k).toPrecision(5);
-    return HttpResponse.json({ p_up: body.asset === "NVDA" ? 0.68 : 0.74, last: String(last), end_p5: f(0.955), end_p50: f(1.018), end_p95: f(1.071), low_p10: f(0.962), regime: "up", model: "Kronos-small", latency_ms: 1830 });
+    const precomputed = db.forecast.watchlist.includes(asset);
+    return HttpResponse.json({ p_up: asset === "NVDA" ? 0.68 : 0.74, last: String(last), end_p5: f(0.955), end_p50: f(1.018), end_p95: f(1.071), low_p10: f(0.962), regime: "up", model: "Kronos-small", latency_ms: precomputed ? 0 : 1830, as_of: new Date().toISOString(), stale: false });
   }),
 
   http.get(api("/strategy/strategies"), () => HttpResponse.json({ strategies: db.strategies })),
