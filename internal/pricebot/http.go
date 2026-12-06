@@ -79,13 +79,13 @@ func (b *Bot) syncEvery(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
+		if _, err := b.Sync(ctx, nil); err != nil {
+			slog.Warn("pricebot: periodic sync", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if _, err := b.Sync(ctx, nil); err != nil {
-				slog.Warn("pricebot: periodic sync", "err", err)
-			}
 		}
 	}
 }
