@@ -57,7 +57,7 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 		Pipeline: pipeline, Memory: memory, Sessions: sessions, Limits: DEFAULT_TURN_LIMITS,
 		Compile: compiler(gw, strategy),
 	}
-	server := &Server{Auth: NewAuth(deps.Redis, passphrase), Store: store, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
+	server := &Server{Auth: NewAuth(deps.Redis, passphrase), Store: store, Executor: executor, LLM: llmStore, Gateway: gw, Chat: chat, Sessions: sessions, Waker: waker, Forecast: forecast, Market: market}
 	server.Register(mux)
 	go consumeForever(ctx, func(ctx context.Context) error { return waker.Consume(ctx, deps.DB) })
 	return nil

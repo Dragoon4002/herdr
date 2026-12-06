@@ -21,7 +21,10 @@ const (
 	MAX_LIST_LIMIT     = 500
 )
 
-var ErrNotFound = errors.New("orchestrator: not found")
+var (
+	ErrNotFound      = errors.New("orchestrator: not found")
+	ErrNotExecutable = errors.New("orchestrator: decision has no pending action")
+)
 
 type Decision struct {
 	Trigger    json.RawMessage
@@ -99,6 +102,17 @@ func (s *Store) Decision(ctx context.Context, id int64) (DecisionDetail, error) 
 	}
 	d.HCS = json.RawMessage("null")
 	return d, err
+}
+
+// ClaimExecution atomically marks a decision's action as taken so a double click cannot trade twice.
+func (s *Store) ClaimExecution(ctx context.Context, id int64) (svc.Action, error) {
+	var a svc.Action
+	err := s.pool.QueryRow(ctx, `UPDATE agent.decisions SET risk_result = '{"result":"pending"}'
+		WHERE id = $1 AND action IS NOT NULL AND risk_result IS NULL RETURNING action`, id).Scan(&a)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return svc.Action{}, ErrNotExecutable
+	}
+	return a, err
 }
 
 func (s *Store) Event(ctx context.Context, id int64) (events.Event, error) {

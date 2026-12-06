@@ -18,6 +18,7 @@ import (
 type Server struct {
 	Auth     *Auth
 	Store    *Store
+	Executor Executor
 	LLM      *llm.Store
 	Gateway  *llm.Gateway
 	Chat     *Chat
@@ -36,6 +37,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	routes.HandleFunc("GET /sessions/{id}/messages", s.messages)
 	routes.HandleFunc("GET /decisions", s.decisions)
 	routes.HandleFunc("GET /decisions/{id}", s.decision)
+	routes.HandleFunc("POST /decisions/{id}/execute", humanOnly(s.execute))
 	routes.HandleFunc("POST /trigger", s.trigger)
 	routes.HandleFunc("GET /inbox", s.inbox)
 	routes.HandleFunc("POST /inbox/{event_id}/ack", s.ack)
@@ -201,4 +203,28 @@ func orEmptySlice[T any](xs []T) []T {
 		return []T{}
 	}
 	return xs
+}
+
+// execute is the only path from a chat verdict to a trade: a human clicks Execute on the card.
+func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	action, err := s.Store.ClaimExecution(r.Context(), id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	action.DecisionID, action.Source = id, SOURCE_USER
+	res, err := s.Executor.Propose(r.Context(), action)
+	if err != nil {
+		risk, _ := json.Marshal(map[string]string{"error": err.Error()})
+		_ = s.Store.SetRiskResult(r.Context(), id, risk)
+		writeError(w, http.StatusBadGateway, "executor_unavailable", err.Error())
+		return
+	}
+	risk, _ := json.Marshal(res)
+	_ = s.Store.SetRiskResult(r.Context(), id, risk)
+	writeJSON(w, http.StatusOK, map[string]any{"decision_id": id, "proposal": res})
 }

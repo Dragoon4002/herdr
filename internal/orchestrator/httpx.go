@@ -97,6 +97,8 @@ func statusFor(err error) (int, string) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return http.StatusNotFound, "not_found"
+	case errors.Is(err, ErrNotExecutable):
+		return http.StatusConflict, "not_executable"
 	case errors.Is(err, ErrInvalidSettings):
 		return http.StatusBadRequest, "invalid_settings"
 	}

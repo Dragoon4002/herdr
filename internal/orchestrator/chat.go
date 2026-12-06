@@ -48,7 +48,6 @@ type Chat struct {
 type committeeArgs struct {
 	Asset string `json:"asset" jsonschema:"asset symbol, e.g. HBAR or NVDA"`
 	Kind  string `json:"kind,omitempty" jsonschema:"crypto (default) or stock"`
-	Act   bool   `json:"act,omitempty" jsonschema:"true only when the user asked to trade; the verdict then goes to the risk gate"`
 }
 
 type compileArgs struct {
@@ -125,7 +124,7 @@ func (c *Chat) tools() []tool.Tool {
 	out := append([]tool.Tool{}, c.Tools...)
 	out = append(out, tools.New(TOOL_COMMITTEE, "Run the full committee (snapshot, Kronos, analysts, debate, risk team, PM). act=true sends the verdict to the risk gate.",
 		func(ctx context.Context, a committeeArgs) (any, error) {
-			out, err := c.Pipeline.Run(ctx, Request{Asset: a.Asset, Kind: a.Kind, Source: SOURCE_USER, SkipFilter: !a.Act, Act: a.Act})
+			out, err := c.Pipeline.Run(ctx, Request{Asset: a.Asset, Kind: a.Kind, Source: SOURCE_USER, SkipFilter: true})
 			if err != nil {
 				return nil, err
 			}

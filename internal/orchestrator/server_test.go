@@ -16,6 +16,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/llm"
 	"github.com/snehendu098/herdr/internal/llm/llmtest"
+	"github.com/snehendu098/herdr/internal/orchestrator/svc"
 	"github.com/snehendu098/herdr/internal/redisx/redistest"
 )
 
@@ -25,6 +26,7 @@ type api struct {
 	t      *testing.T
 	url    string
 	server *Server
+	exec   *fakeExec
 }
 
 func newAPI(t *testing.T) *api {
@@ -34,9 +36,10 @@ func newAPI(t *testing.T) *api {
 	gw := llm.New(llmStore, llmStore, func(context.Context, string, map[string]any) {})
 	sessions := NewSessions(pool)
 	runner := &fakeRunner{verdict: "Buy"}
+	exec := &fakeExec{}
 	s := &Server{
 		Auth:  NewAuth(redistest.Start(t), testPassphrase),
-		Store: store, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
+		Store: store, Executor: exec, LLM: llmStore, Gateway: gw, Sessions: sessions, Market: newFakeMarket(),
 		Waker:    NewWaker(runner, store, func(context.Context) bool { return false }),
 		Forecast: NewForecastRouter(pool, llm.NewPassphraseCipher("pw"), "http://forecast.invalid", ""),
 		Chat: &Chat{
@@ -48,7 +51,7 @@ func newAPI(t *testing.T) *api {
 	s.Register(mux)
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-	return &api{t: t, url: ts.URL, server: s}
+	return &api{t: t, url: ts.URL, server: s, exec: exec}
 }
 
 // do sends the request as Caddy would forward it, with principal in X-Herdr-Principal.
@@ -273,4 +276,28 @@ func TestForecastSettingsEndpoints(t *testing.T) {
 func jsonNum(f float64) string {
 	raw, _ := json.Marshal(f)
 	return string(raw)
+}
+
+func TestExecuteDecisionNeedsHumanAndRunsOnce(t *testing.T) {
+	a := newAPI(t)
+	id, err := a.server.Store.SaveDecision(t.Context(), Decision{
+		Trigger: json.RawMessage(`{}`), Source: SOURCE_USER, Asset: "HBAR", InputsHash: "h", Verdict: "Buy",
+		Action: &svc.Action{Type: "swap", AssetIn: "USDC", AssetOut: "HBAR", Amount: "1", Decimals: 6, Source: SOURCE_COMMITTEE},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/decisions/" + jsonNum(float64(id)) + "/execute"
+	if status, _, _ := a.do("POST", path, "agent:1", nil); status != http.StatusForbidden && status != http.StatusUnauthorized {
+		t.Fatalf("agent executed: %d", status)
+	}
+	if status, out, _ := a.do("POST", path, PRINCIPAL_HUMAN, nil); status != 200 || out["proposal"] == nil {
+		t.Fatalf("execute %d %v", status, out)
+	}
+	if status, out, _ := a.do("POST", path, PRINCIPAL_HUMAN, nil); status != http.StatusConflict || errorCode(out) != "not_executable" {
+		t.Fatalf("second execute %d %v", status, out)
+	}
+	if len(a.exec.proposed) != 1 || a.exec.proposed[0].Source != SOURCE_USER || a.exec.proposed[0].DecisionID != id {
+		t.Fatalf("proposed %+v", a.exec.proposed)
+	}
 }
