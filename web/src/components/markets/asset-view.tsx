@@ -15,6 +15,7 @@ import type { Forecast } from "@/lib/api/types";
 import { formatPct, formatPrice, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { LivePrice } from "./live-price";
+import { MARKET_CLOSED_TEXT } from "./stocks-notice";
 
 const PriceChart = dynamic(() => import("./price-chart"), { ssr: false, loading: () => <Skeleton className="h-[380px] w-full bg-raised" /> });
 
@@ -112,9 +113,9 @@ function MarketHours({ ticker }: { ticker: string }) {
           <div className="space-y-2 text-sm">
             <p className={cn("flex items-center gap-2", p.market_open ? "text-bull" : "text-brass")}>
               <Clock aria-hidden className="size-4" />
-              {p.market_open ? "US market open" : "US market closed: expect a gap at the open"}
+              {p.market_open ? "US stock market open: tokenized stocks are trading" : MARKET_CLOSED_TEXT}
             </p>
-            <p className="text-muted-foreground">Tokenized {ticker} trades on Hedera around the clock; its oracle price follows the US session.</p>
+            <p className="text-muted-foreground">The risk gate blocks {ticker} trades while the market is closed, in paper and live.</p>
           </div>
         )}
       </QueryState>

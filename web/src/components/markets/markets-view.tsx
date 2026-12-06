@@ -14,7 +14,7 @@ import type { SodaxToken } from "@/lib/api/types";
 import { DEFAULT_WATCHLIST, PREF } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { LivePrice } from "./live-price";
-import { useStocksNotice } from "./stocks-notice";
+import { MARKET_CLOSED_TEXT, useStocksNotice } from "./stocks-notice";
 
 const TABS = [
   { id: "crypto", label: "Crypto", kinds: ["native", "crypto"] },
@@ -28,7 +28,7 @@ function MarketHoursNote({ stock }: { stock: string }) {
   return (
     <p className="mb-3 flex items-start gap-2 rounded-lg border border-brass/40 bg-brass/5 px-3 py-2 text-sm">
       <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-brass" />
-      US markets are closed. Tokenized stocks still trade on Hedera, but the oracle price is frozen until the open, so expect a gap.
+      {MARKET_CLOSED_TEXT}. Stock trades are blocked until the open.
     </p>
   );
 }
