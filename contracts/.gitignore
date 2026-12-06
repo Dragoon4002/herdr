@@ -1,0 +1,7 @@
+# deps: forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0
+/lib/
+/out/
+/cache/
+/broadcast/
+/deployments/*
+!/deployments/testnet.json
