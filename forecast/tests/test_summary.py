@@ -46,6 +46,15 @@ def test_single_path():
     assert summary.regime == "up"
 
 
+def test_thirty_default_paths_resolve_regime_threshold():
+    closes = flat_paths([1.5] * 21 + [0.5] * 9)
+    summary = summarize_paths(closes, closes, last=1.0)
+    assert summary.p_up == pytest.approx(0.7)
+    assert summary.regime == "up"
+    assert summary.end_p5 == pytest.approx(0.5)
+    assert summary.end_p95 == pytest.approx(1.5)
+
+
 def test_regime_reported_from_p_up():
     closes = flat_paths([0.5] * 8 + [1.5] * 2)
     assert summarize_paths(closes, closes, last=1.0).regime == "down"

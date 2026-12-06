@@ -76,7 +76,7 @@ def test_forecast_delegates_to_service(fake):
     assert res.status_code == 200
     assert res.json() == {"p_up": 0.5, "model": "fake"}
     req = fake.requests[0]
-    assert req.paths == 100
+    assert req.paths == 30
     assert req.temperature == 1.0
     assert req.top_p == 0.9
 
@@ -91,14 +91,14 @@ def test_forecast_unavailable_when_inference_fails(fake):
     assert res.json()["error"]["code"] == "forecast_unavailable"
 
 
-def test_forecast_keeps_most_recent_512_candles_sorted(fake):
+def test_forecast_keeps_most_recent_256_candles_sorted(fake):
     candles = make_candles(600)
     res = client.post("/forecast", json=make_body(candles=list(reversed(candles))))
     assert res.status_code == 200
     used = fake.requests[0].candles
-    assert len(used) == 512
+    assert len(used) == 256
     assert used[-1].ts.isoformat() == candles[-1]["ts"]
-    assert used[0].ts.isoformat() == candles[88]["ts"]
+    assert used[0].ts.isoformat() == candles[344]["ts"]
 
 
 @pytest.mark.parametrize(

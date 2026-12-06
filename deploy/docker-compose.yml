@@ -59,8 +59,8 @@ services:
     build: { context: ../forecast }
     restart: unless-stopped
     environment: &forecast-env
-      DEFAULT_PATHS: ${FORECAST_DEFAULT_PATHS:-100}
-      MAX_CONTEXT: "512"
+      DEFAULT_PATHS: ${FORECAST_DEFAULT_PATHS:-30}
+      MAX_CONTEXT: ${FORECAST_MAX_CONTEXT:-256}
       CACHE_SIZE: "256"
       SEED: ${FORECAST_SEED:-}
     healthcheck: &forecast-health
