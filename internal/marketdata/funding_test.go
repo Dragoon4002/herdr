@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/snehendu098/herdr/internal/redisx"
 	"github.com/snehendu098/herdr/internal/redisx/redistest"
@@ -40,8 +41,10 @@ func TestHyperliquidFundingNormalisedTo8h(t *testing.T) {
 	if len(rows) != 2 || hbar.Mark == "" || hbar.Index == "" || hbar.OI == "" || hbar.TS.IsZero() {
 		t.Fatalf("rows %+v", rows)
 	}
-	if got := per8h("0.0000125"); got != "0.0001" {
-		t.Fatalf("per8h %s", got)
+	for in, want := range map[string]string{"0.0000125": "0.0001", "-0.00000123456789": "-0.00000987654312", "0.1": "0.8"} {
+		if got := per8h(in); got != want {
+			t.Errorf("per8h(%s) = %s want %s", in, got, want)
+		}
 	}
 }
 
@@ -68,5 +71,22 @@ func TestFundingStoredPublishedAndServed(t *testing.T) {
 	code := getBody(t, newMux(&API{DB: pool, Redis: rdb}), "/funding?symbol=HBAR", &body)
 	if code != http.StatusOK || len(body.Rows) != 1 || body.Rows[0].Rate != "0.00005485" {
 		t.Fatalf("funding %d %+v", code, body)
+	}
+}
+
+func TestFundingStalenessIsPerVenue(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Minute)
+	_ = storeFunding(ctx, pool, Funding{Symbol: "HBAR", Venue: VenueBinance, Rate: "0.0001", TS: now.Add(-time.Hour)})
+	_ = storeFunding(ctx, pool, Funding{Symbol: "HBAR", Venue: VenueHyperliquid, Rate: "0.0002", TS: now})
+	var body fundingResponse
+	getBody(t, newMux(&API{DB: pool}), "/funding?symbol=HBAR", &body)
+	stale := map[string]bool{}
+	for _, row := range body.Rows {
+		stale[row.Venue] = row.Stale
+	}
+	if !stale[VenueBinance] || stale[VenueHyperliquid] || body.Stale {
+		t.Fatalf("rows %+v stale %v", body.Rows, body.Stale)
 	}
 }

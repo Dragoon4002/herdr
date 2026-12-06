@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +31,7 @@ type Funding struct {
 	Mark   string    `json:"mark"`
 	Index  string    `json:"index"`
 	TS     time.Time `json:"ts"`
+	Stale  bool      `json:"stale" db:"-"`
 }
 
 type FundingSource interface {
@@ -64,7 +64,7 @@ func (b Binance) fundingFor(ctx context.Context, symbol string) (Funding, error)
 		return Funding{}, fmt.Errorf("binance open interest: %w", err)
 	}
 	ts := time.UnixMilli(premium.Time).UTC().Truncate(FUNDING_INTERVAL)
-	return Funding{symbol, VenueBinance, premium.LastFundingRate, oi.OpenInterest, premium.MarkPrice, premium.IndexPrice, ts}, nil
+	return Funding{symbol, VenueBinance, premium.LastFundingRate, oi.OpenInterest, premium.MarkPrice, premium.IndexPrice, ts, false}, nil
 }
 
 type hyperliquidContext struct {
@@ -86,18 +86,17 @@ func (h Hyperliquid) Funding(ctx context.Context, symbols []string) ([]Funding, 
 	for i, asset := range meta.Universe {
 		if i < len(contexts) && slices.Contains(symbols, asset.Name) {
 			c := contexts[i]
-			rows = append(rows, Funding{asset.Name, VenueHyperliquid, per8h(c.Funding), c.OpenInterest, c.MarkPx, c.OraclePx, ts})
+			rows = append(rows, Funding{asset.Name, VenueHyperliquid, per8h(c.Funding), c.OpenInterest, c.MarkPx, c.OraclePx, ts, false})
 		}
 	}
 	return rows, nil
 }
 
 func per8h(hourly string) string {
-	rate, err := strconv.ParseFloat(hourly, 64)
-	if err != nil {
-		return hourly
+	if scaled, ok := scaleDecimal(hourly, HYPERLIQUID_PERIODS_PER_8H); ok {
+		return scaled
 	}
-	return strconv.FormatFloat(rate*HYPERLIQUID_PERIODS_PER_8H, 'g', -1, 64)
+	return hourly
 }
 
 func syncFunding(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, source FundingSource, symbols []string) error {
@@ -154,16 +153,19 @@ func (a *API) funding(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, fundingResponse{rows, fundingFreshness(rows)})
+	writeJSON(w, http.StatusOK, fundingResponse{rows, markFundingStaleness(rows)})
 }
 
-func fundingFreshness(rows []Funding) freshness {
+// Each venue goes stale on its own; the envelope is stale only when no venue is fresh.
+func markFundingStaleness(rows []Funding) freshness {
 	var newest time.Time
 	venues := make([]string, 0, len(rows))
-	for _, row := range rows {
-		venues = append(venues, row.Venue)
-		if row.TS.After(newest) {
-			newest = row.TS
+	for i := range rows {
+		rows[i].TS = rows[i].TS.UTC()
+		rows[i].Stale = time.Since(rows[i].TS) > STALE_FUNDING_AGE
+		venues = append(venues, rows[i].Venue)
+		if rows[i].TS.After(newest) {
+			newest = rows[i].TS
 		}
 	}
 	return freshness{strings.Join(venues, ","), newest, time.Since(newest) > STALE_FUNDING_AGE}
