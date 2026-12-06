@@ -96,7 +96,7 @@ function FundDashboard({ fund, onNewFund }: { fund: Fund; onNewFund: () => void 
           </dl>
         </section>
         <Holdings fund={fund} />
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 2xl:grid-cols-2">
           <AllocationPanel fund={fund} />
           <FundActivity fund={fund} />
         </div>

@@ -89,7 +89,7 @@ export function SharePriceChart({ fund }: { fund: Fund }) {
               <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} hide />
               <YAxis dataKey="price" domain={["auto", "auto"]} orientation="right" width={56} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickFormatter={(v: number) => `$${v.toFixed(3)}`} />
               <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--border)" }} />
-              <Area type="monotone" dataKey="price" stroke="var(--brass)" strokeWidth={1.5} fill="url(#share-fill)" isAnimationActive={false} />
+              <Area type="linear" dataKey="price" stroke="var(--brass)" strokeWidth={1.5} fill="url(#share-fill)" isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         ) : (
