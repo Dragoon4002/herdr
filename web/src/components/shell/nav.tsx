@@ -19,7 +19,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SidebarLink, useSidebar } from "@/components/ui/sidebar";
-import { useApprovals } from "@/lib/api/queries";
+import { useApprovals, useChatSessions } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -154,6 +154,28 @@ export function NavList({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ))}
     </nav>
+  );
+}
+
+const RECENT_CHATS = 8;
+
+export function RecentChats() {
+  const { open } = useSidebar();
+  const sessions = (useChatSessions().data ?? []).slice(0, RECENT_CHATS);
+  if (!open || !sessions.length) return null;
+  return (
+    <motion.div {...fade} className="mt-6">
+      <p className="mb-1 px-1 text-sm text-neutral-500">Recent chats</p>
+      <ul className="flex flex-col">
+        {sessions.map((c) => (
+          <li key={c.id}>
+            <Link href={`/?session=${c.id}`} title={c.title} className="block truncate rounded-lg px-1 py-1.5 text-sm text-neutral-300 hover:text-foreground">
+              {c.title || "Untitled chat"}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </motion.div>
   );
 }
 

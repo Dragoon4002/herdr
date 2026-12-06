@@ -553,6 +553,10 @@ export const handlers = [
     progress("verdict", undefined, "Buy, 72% confident");
     return HttpResponse.json({ accepted: true, asset }, { status: 202 });
   }),
+  http.get(api("/orchestrator/sessions"), () =>
+    HttpResponse.json({ sessions: [{ id: "7", title: "How does NVDA look right now?", updated_at: new Date().toISOString(), messages: 4 }] }),
+  ),
+  http.get(api("/orchestrator/sessions/:id/messages"), () => HttpResponse.json({ messages: [] })),
   http.get(api("/orchestrator/decisions"),({ request }) => {
     const asset = new URL(request.url).searchParams.get("asset");
     return HttpResponse.json({ decisions: asset ? db.decisions.filter((d) => d.asset === asset) : db.decisions });

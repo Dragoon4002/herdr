@@ -16,7 +16,7 @@ import { useMode } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 import { EventFeed } from "./event-feed";
 import { KillSwitch } from "./kill-switch";
-import { CommitteeCard, NavItemLink, NavList, SETTINGS, SidebarHeader } from "./nav";
+import { CommitteeCard, NavItemLink, NavList, RecentChats, SETTINGS, SidebarHeader } from "./nav";
 import { SidebarSignOut } from "./sign-out";
 
 function NetworkBadge({ className }: { className?: string }) {
@@ -76,6 +76,7 @@ function DeskSidebar() {
         <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
           <SidebarHeader />
           <NavList />
+          <RecentChats />
           <CommitteeCard />
         </div>
         <div className="flex flex-col border-t pt-3">

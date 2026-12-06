@@ -1,9 +1,12 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { keys, useChatHistory } from "@/lib/api/queries";
 import { apiStream, errorMessage } from "@/lib/api/client";
 import type { ChatEvent, ChatProposal, ToolCall, Verdict } from "@/lib/api/types";
 import { goToLogin, isSessionExpired } from "@/lib/session";
+import { turnsFromHistory } from "@/lib/chat-history";
 import { readSSE } from "@/lib/sse";
 
 export interface ChatTurn {
@@ -45,10 +48,13 @@ function parseEvent(event: string, data: string): ChatEvent | null {
   }
 }
 
-export function useChat() {
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+// A stored session replays as history; new messages append after it and continue the same session.
+export function useChat(resume?: string) {
+  const qc = useQueryClient();
+  const history = useChatHistory(resume);
+  const [live, setTurns] = useState<ChatTurn[]>([]);
   const [isStreaming, setStreaming] = useState(false);
-  const sessionId = useRef<string | undefined>(undefined);
+  const sessionId = useRef<string | undefined>(resume);
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => () => abort.current?.abort(), []);
@@ -81,9 +87,10 @@ export function useChat() {
         if (!controller.signal.aborted) updateLast((t) => ({ ...t, error: errorMessage(err) }));
       } finally {
         if (abort.current === controller) setStreaming(false);
+        qc.invalidateQueries({ queryKey: keys.chats, exact: true });
       }
     },
-    [updateLast],
+    [updateLast, qc],
   );
 
   const stop = useCallback(() => {
@@ -91,5 +98,6 @@ export function useChat() {
     setStreaming(false);
   }, []);
 
-  return { turns, isStreaming, send, stop };
+  const turns: ChatTurn[] = [...turnsFromHistory(history.data ?? []), ...live];
+  return { turns, isStreaming, send, stop, loading: history.isLoading };
 }

@@ -72,8 +72,8 @@ function FollowUps({ items, onPick }: { items: string[]; onPick: (s: string) => 
   );
 }
 
-export function ChatView({ rail }: { rail?: ReactNode }) {
-  const { turns, isStreaming, send, stop } = useChat();
+export function ChatView({ rail, session }: { rail?: ReactNode; session?: string }) {
+  const { turns, isStreaming, send, stop, loading } = useChat(session);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -86,6 +86,7 @@ export function ChatView({ rail }: { rail?: ReactNode }) {
     inputRef.current?.focus();
   };
 
+  if (loading) return <p className="py-24 text-center text-muted-foreground">Opening the conversation…</p>;
   if (turns.length === 0) return <Hero onSend={onSend} streaming={isStreaming} onStop={stop} />;
 
   return (

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toFund, toFundSummaries, toHTokens, toSettle } from "./normalize";
+import type { StoredMessage } from "@/lib/chat-history";
 import { toDecision } from "@/lib/decision";
 import { toOrder } from "@/lib/orders";
 import { api, ApiError } from "./client";
@@ -72,6 +73,7 @@ export const keys = {
   network: ["network-settings"] as const,
   telegram: ["telegram"] as const,
   fund: ["fund"] as const,
+  chats: ["chats"] as const,
 };
 
 export function useTokens(kind?: TokenKind) {
@@ -376,3 +378,26 @@ export const useSetActiveFund = () => useInvalidating((vault: string) => api<unk
 
 export const useSaveNetworkSettings = () =>
   useInvalidating((body: NetworkSettingsUpdate) => api<NetworkSettings>("executor", "/settings/network", { method: "PUT", body }), [keys.network]);
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  updated_at: string;
+  messages: number;
+}
+
+export function useChatSessions() {
+  return useQuery({
+    queryKey: keys.chats,
+    queryFn: ({ signal }) => api<{ sessions: ChatSession[] }>("orchestrator", "/sessions?limit=30", { signal }).then((r) => r.sessions),
+  });
+}
+
+export function useChatHistory(id?: string) {
+  return useQuery({
+    queryKey: [...keys.chats, id],
+    enabled: !!id,
+    staleTime: Infinity,
+    queryFn: ({ signal }) => api<{ messages: StoredMessage[] }>("orchestrator", `/sessions/${id}/messages`, { signal }).then((r) => r.messages),
+  });
+}
