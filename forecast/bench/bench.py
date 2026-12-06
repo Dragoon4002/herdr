@@ -148,7 +148,9 @@ def main() -> None:
             row = {"env": args.env} | run_isolated(device, paths, context)
             print(row, flush=True)
             rows.append(row)
-    print(write_csv(f"latency-{args.env}-{device}", rows))
+            # Rewrite after every cell so a crash mid-grid keeps what was measured.
+            path = write_csv(f"latency-{args.env}-{device}", rows)
+    print(path)
 
 
 if __name__ == "__main__":
