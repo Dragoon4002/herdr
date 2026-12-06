@@ -12,10 +12,7 @@ contract HToken is ERC20, Ownable {
 
     event MinterSet(address indexed who, bool ok);
 
-    constructor(string memory name_, string memory symbol_, uint8 decimals_)
-        ERC20(name_, symbol_)
-        Ownable(msg.sender)
-    {
+    constructor(string memory name_, string memory symbol_, uint8 decimals_) ERC20(name_, symbol_) Ownable(msg.sender) {
         _decimals = decimals_;
     }
 

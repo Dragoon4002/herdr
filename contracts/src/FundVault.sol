@@ -108,7 +108,11 @@ contract FundVault is ERC20, ReentrancyGuard {
         return supply == 0 ? USD : navUsd() * 1e18 / supply;
     }
 
-    function holdings() external view returns (address[] memory tokens, uint256[] memory balances, uint256[] memory valuesUsd) {
+    function holdings()
+        external
+        view
+        returns (address[] memory tokens, uint256[] memory balances, uint256[] memory valuesUsd)
+    {
         tokens = _allowed;
         balances = new uint256[](tokens.length);
         valuesUsd = new uint256[](tokens.length);

@@ -29,7 +29,17 @@ contract FundFactory {
         vault = address(
             new FundVault(
                 FundVault.Config(
-                    name, symbol, msg.sender, executor, venue, asset, allowedAssets, tvlCap, maxTradeBps, uaid, decisionsTopic
+                    name,
+                    symbol,
+                    msg.sender,
+                    executor,
+                    venue,
+                    asset,
+                    allowedAssets,
+                    tvlCap,
+                    maxTradeBps,
+                    uaid,
+                    decisionsTopic
                 )
             )
         );
