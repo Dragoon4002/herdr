@@ -72,7 +72,7 @@ function DeskSidebar() {
   const [open, setOpen] = useSidebarOpen();
   return (
     <Sidebar open={open} setOpen={setOpen}>
-      <SidebarBody className="justify-between gap-6 border-r bg-background px-3 dark:bg-background">
+      <SidebarBody className="justify-between gap-6 overflow-hidden border-r bg-background px-3 dark:bg-background">
         <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <SidebarHeader />
           <NavList />
