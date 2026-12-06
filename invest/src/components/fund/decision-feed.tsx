@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Scale } from "lucide-react";
+import { ArrowRight, ChevronDown, Scale } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { hashscan } from "@/config/chain";
 import { useDecisionFeed } from "@/hooks/queries";
@@ -34,17 +34,19 @@ function TradeLine({ trade }: { trade: TradeMsg }) {
 
 function DecisionCard({ d, trade }: { d: DecisionMsg; trade?: TradeMsg }) {
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
+    <details className="group">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 [&::-webkit-details-marker]:hidden">
         <Verdict verdict={d.verdict} />
         <span className="flex items-center gap-1.5 text-base"><TokenLogo symbol={d.asset} />{d.asset}</span>
         <span className="num text-sm text-muted-foreground">{formatPercent(d.conf, 0)} confidence</span>
         {d.pUp !== undefined && <span className="num text-sm text-muted-foreground">P(up) {formatPercent(d.pUp, 0)}</span>}
-      </div>
+        {trade && <span className="text-sm text-primary">Traded</span>}
+        <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
       <p className="mt-2 max-w-[68ch] text-[0.95rem] [overflow-wrap:anywhere]">{d.summary}</p>
       {trade ? <TradeLine trade={trade} /> : <p className="mt-2 text-sm text-muted-foreground">No trade placed for this decision.</p>}
       {d.hash && <p className="mt-2 truncate font-mono text-xs text-muted-foreground" title="Hash of the full committee debate">debate {d.hash}</p>}
-    </>
+    </details>
   );
 }
 
