@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -81,8 +82,10 @@ func TestWatcherFiresOnceAndPersists(t *testing.T) {
 	var payload struct {
 		MonitorID int64  `json:"monitor_id"`
 		Px        string `json:"px"`
+		Source    string `json:"source"`
 	}
-	if err := json.Unmarshal(got[0].Payload, &payload); err != nil || payload.MonitorID != m.ID || payload.Px != "0.0999" {
+	err := json.Unmarshal(got[0].Payload, &payload)
+	if err != nil || payload.MonitorID != m.ID || payload.Px != "0.0999" || payload.Source != fmt.Sprintf("rule:monitor:%d", m.ID) {
 		t.Fatalf("payload %s", got[0].Payload)
 	}
 	stored, err := store.Get(ctx, m.ID)

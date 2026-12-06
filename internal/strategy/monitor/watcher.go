@@ -96,7 +96,7 @@ func (w *Watcher) persist(ctx context.Context, m Monitor, tick redisx.Tick, fire
 			return err
 		}
 		_, err = events.Publish(ctx, tx, events.Draft{Source: SOURCE, Type: events.MonitorFired, Payload: map[string]any{
-			"monitor_id": m.ID, "asset": tick.Asset, "venue": tick.Venue, "px": tick.Px,
+			"monitor_id": m.ID, "source": fmt.Sprintf("rule:monitor:%d", m.ID), "asset": tick.Asset, "venue": tick.Venue, "px": tick.Px,
 			"condition": m.Condition, "action": m.Action,
 		}})
 		return err
