@@ -16,14 +16,17 @@ import (
 
 	"github.com/snehendu098/herdr/internal/config"
 	"github.com/snehendu098/herdr/internal/db"
+	"github.com/snehendu098/herdr/internal/settings"
+	"github.com/snehendu098/herdr/internal/vault"
 )
 
 const SHUTDOWN_GRACE = 10 * time.Second
 
 type Deps struct {
-	Env   *config.Env
-	DB    *pgxpool.Pool
-	Redis *redis.Client
+	Env      *config.Env
+	DB       *pgxpool.Pool
+	Redis    *redis.Client
+	Settings *settings.Store
 }
 
 type Register func(ctx context.Context, mux *http.ServeMux, deps Deps) error
@@ -56,12 +59,12 @@ func connect(ctx context.Context) (Deps, string, error) {
 	if err := env.Err(); err != nil {
 		return Deps{}, "", err
 	}
-	pool, err := db.Connect(ctx, dbURL)
+	keys, err := vault.Load(env.String("HERDR_KEY_FILE", vault.DEFAULT_KEY_PATH))
 	if err != nil {
 		return Deps{}, "", err
 	}
-	if err := db.Migrate(ctx, pool); err != nil {
-		pool.Close()
+	pool, err := openDB(ctx, dbURL)
+	if err != nil {
 		return Deps{}, "", err
 	}
 	opts, err := redis.ParseURL(redisURL)
@@ -69,7 +72,20 @@ func connect(ctx context.Context) (Deps, string, error) {
 		pool.Close()
 		return Deps{}, "", fmt.Errorf("redis url: %w", err)
 	}
-	return Deps{Env: env, DB: pool, Redis: redis.NewClient(opts)}, addr, nil
+	store := &settings.Store{Pool: pool, Vault: keys, Env: env}
+	return Deps{Env: env, DB: pool, Redis: redis.NewClient(opts), Settings: store}, addr, nil
+}
+
+func openDB(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	pool, err := db.Connect(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Migrate(ctx, pool); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return pool, nil
 }
 
 func serve(ctx context.Context, name, addr string, mux *http.ServeMux) error {
