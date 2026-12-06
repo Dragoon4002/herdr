@@ -62,6 +62,9 @@ func TestBuyVerdictProposesUSDCSwap(t *testing.T) {
 	if a.AssetIn != "USDC" || a.AssetOut != "HBAR" || a.Amount != "20000000" || a.Decimals != 6 || a.DecisionID != out.DecisionID || a.Stop != "0.08" {
 		t.Fatalf("action %+v", a)
 	}
+	if a.PUp != "0.8" || a.Forecast != "" {
+		t.Fatalf("buy must carry p_up: %+v", a)
+	}
 	if h.decisions.risk[out.DecisionID] == nil || h.decisions.saved[0].InputsHash == "" {
 		t.Fatalf("risk not stored: %+v", h.decisions)
 	}
@@ -109,6 +112,9 @@ func TestForecastFailureUsesATRStopAndEmitsEvent(t *testing.T) {
 	if stop := h.exec.proposed[0].Stop; stop == "0.08" || stop == "" {
 		t.Fatalf("stop %q should be ATR-based", stop)
 	}
+	if a := h.exec.proposed[0]; a.Forecast != "" || a.PUp != "" {
+		t.Fatalf("unavailable forecast must not claim off or p_up: %+v", a)
+	}
 }
 
 func TestForecastOffDisablesFilterWithoutEvent(t *testing.T) {
@@ -118,6 +124,9 @@ func TestForecastOffDisablesFilterWithoutEvent(t *testing.T) {
 	}
 	if len(h.events.types) != 0 || h.committee.runs != 1 || h.exec.proposed[0].Stop == "0.08" {
 		t.Fatalf("events %v runs %d action %+v", h.events.types, h.committee.runs, h.exec.proposed)
+	}
+	if a := h.exec.proposed[0]; a.Forecast != FORECAST_OFF || a.PUp != "" {
+		t.Fatalf("forecast off must be declared: %+v", a)
 	}
 }
 

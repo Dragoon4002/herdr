@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 
@@ -120,8 +121,29 @@ func (o Outcome) failedToAct(req Request) bool {
 	return req.Act && o.Action != nil && o.Proposal == nil
 }
 
+// FORECAST_OFF matches the executor: the user disabled the forecast backend, so its p_up check does not apply.
+const FORECAST_OFF = "off"
+
+type forecastInfo struct {
+	raw          string
+	pUp          *float64
+	fallbackStop string
+	off          bool
+}
+
+// stamp tells the executor's gate what the filter saw; an unavailable forecast stamps nothing, so buys fail closed.
+func (f forecastInfo) stamp(a *svc.Action) {
+	switch {
+	case f.off:
+		a.Forecast = FORECAST_OFF
+	case f.pUp != nil:
+		a.PUp = strconv.FormatFloat(*f.pUp, 'f', -1, 64)
+	}
+}
+
 func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outcome, error) {
-	forecast, pUp, fallbackStop := p.forecast(ctx, snap)
+	fc := p.forecast(ctx, snap)
+	forecast, pUp, fallbackStop := fc.raw, fc.pUp, fc.fallbackStop
 	if pUp != nil && !req.SkipFilter && *pUp < p.threshold() {
 		return p.skip(ctx, req, snap, forecast, pUp)
 	}
@@ -133,6 +155,9 @@ func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outc
 	res.Verdict = guardBlindSell(res.Verdict, in.Portfolio)
 	stop := firstNonEmpty(fallbackStop, res.Verdict.Stop, snap.atrStop())
 	action := p.actionFor(ctx, res.Verdict, snap, stop)
+	if action != nil {
+		fc.stamp(action)
+	}
 	id, err := p.Decisions.SaveDecision(ctx, committeeDecision(req, snap, forecast, res, action))
 	if err != nil {
 		return Outcome{}, err
@@ -146,17 +171,17 @@ func (p *Pipeline) decide(ctx context.Context, req Request, snap Snapshot) (Outc
 }
 
 // forecast returns a 2xATR stop when Kronos is down, which also disables the p_up filter.
-func (p *Pipeline) forecast(ctx context.Context, snap Snapshot) (string, *float64, string) {
+func (p *Pipeline) forecast(ctx context.Context, snap Snapshot) forecastInfo {
 	res, err := p.Forecast.Run(ctx, svc.ForecastRequest{Asset: snap.Asset, TF: SNAPSHOT_TF, Candles: snap.Candles, Horizon: FORECAST_HORIZON})
 	if errors.Is(err, ErrForecastOff) {
-		return "", nil, snap.atrStop()
+		return forecastInfo{fallbackStop: snap.atrStop(), off: true}
 	}
 	if err != nil {
 		p.Publish(ctx, events.ForecastUnavailable, map[string]any{"asset": snap.Asset, "error": err.Error()})
-		return "", nil, snap.atrStop()
+		return forecastInfo{fallbackStop: snap.atrStop()}
 	}
 	raw, _ := json.Marshal(res)
-	return string(raw), &res.PUp, ""
+	return forecastInfo{raw: string(raw), pUp: &res.PUp}
 }
 
 func (p *Pipeline) skip(ctx context.Context, req Request, snap Snapshot, forecast string, pUp *float64) (Outcome, error) {
