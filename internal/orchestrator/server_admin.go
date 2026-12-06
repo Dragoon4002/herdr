@@ -8,6 +8,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/llm"
 	"github.com/snehendu098/herdr/internal/orchestrator/svc"
+	"github.com/snehendu098/herdr/internal/orchestrator/tools"
 	"github.com/snehendu098/herdr/internal/settings"
 )
 
@@ -244,7 +245,7 @@ func (s *Server) testForecast(w http.ResponseWriter, r *http.Request) {
 	if len(settings.Watchlist) > 0 {
 		asset = settings.Watchlist[0]
 	}
-	candles, err := s.Market.History(r.Context(), asset, settings.TF, time.Now().Add(-SNAPSHOT_LOOKBACK), time.Time{})
+	candles, err := s.Market.History(r.Context(), asset, settings.TF, time.Now().Add(-tools.ForecastLookback(settings.TF)), time.Time{})
 	if err != nil {
 		writeJSON(w, http.StatusOK, ForecastTest{Error: "market data: " + err.Error()})
 		return
