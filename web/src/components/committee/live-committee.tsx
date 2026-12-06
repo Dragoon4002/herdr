@@ -1,16 +1,18 @@
 "use client";
 
-import { Gavel, Loader2 } from "lucide-react";
+import { CheckCircle2, Gavel, Loader2, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { VerdictCard } from "@/components/chat/verdict-card";
 import { Panel } from "@/components/herd/panel";
 import { ExecuteDecision } from "@/components/trade/execute-decision";
+import { RiskChecks } from "@/components/trade/risk-checks";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useDecision, useEventLog, useRunCommittee } from "@/lib/api/queries";
+import type { RiskResult } from "@/lib/api/types";
 import { isActive, latestRun, settle, type CommitteeRun } from "@/lib/committee";
 import { CommitteeTimeline } from "./committee-timeline";
 
@@ -56,6 +58,29 @@ export function RunCommitteeButton({ asset, kind, busy, onStarted }: { asset: st
   );
 }
 
+// Executing refetches the decision, which then carries the gate's answer; show it instead of letting the button vanish silently.
+function GateOutcome({ risk }: { risk: RiskResult }) {
+  return (
+    <div className="space-y-2 rounded-xl border bg-card px-4 py-3">
+      {risk.passed ? (
+        <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-bull">
+          <CheckCircle2 aria-hidden className="size-4" /> Executed. See it on the
+          <Link href="/orders" className="underline underline-offset-4">
+            orders page
+          </Link>
+        </p>
+      ) : (
+        <>
+          <p role="alert" className="flex items-center gap-2 text-sm text-bear">
+            <ShieldX aria-hidden className="size-4" /> Not executed: {risk.reason ?? "the risk gate denied it"}
+          </p>
+          {risk.checks.length > 0 && <RiskChecks risk={risk} />}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function DecisionOutcome({ decisionId, debateLink = true }: { decisionId: number; debateLink?: boolean }) {
   const decision = useDecision(String(decisionId));
   const d = decision.data;
@@ -65,11 +90,12 @@ export function DecisionOutcome({ decisionId, debateLink = true }: { decisionId:
     <div className="space-y-3">
       <VerdictCard verdict={d.verdict} debateLink={debateLink} />
       {executable && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3">
           <p className="text-sm text-muted-foreground">Act on this verdict? The risk gate still checks it.</p>
           <ExecuteDecision decisionId={d.id} allowDismiss={false} />
         </div>
       )}
+      {d.risk_result && <GateOutcome risk={d.risk_result} />}
     </div>
   );
 }

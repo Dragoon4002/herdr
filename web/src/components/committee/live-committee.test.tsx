@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { HerdrEvent } from "@/lib/api/types";
 import { server } from "@/mocks/server";
 import { renderWithClient } from "@/test/render";
-import { LiveCommittee } from "./live-committee";
+import { DecisionOutcome, LiveCommittee } from "./live-committee";
 
 const step = (id: number, payload: Record<string, unknown>): HerdrEvent => ({
   id,
@@ -66,5 +66,12 @@ describe("LiveCommittee", () => {
     const { user } = renderWithClient(<LiveCommittee asset="HBAR" kind="crypto" />);
     await user.click(await screen.findByRole("button", { name: "Run committee now" }));
     expect(await screen.findByRole("button", { name: /committee running/i })).toBeDisabled();
+  });
+});
+
+describe("DecisionOutcome", () => {
+  it("shows the gate's answer once the decision was executed", async () => {
+    renderWithClient(<DecisionOutcome decisionId={37} />);
+    expect(await screen.findByText(/Not executed:/)).toBeInTheDocument();
   });
 });
