@@ -25,9 +25,11 @@ const (
 
 var alwaysNotify = []string{events.MonitorFired, events.StrategySignal, events.ApprovalPending, events.ApprovalTimeout}
 
+// Read per alert so a token saved in settings applies without a restart.
+type ConfigFunc func(ctx context.Context) (token, chatID string, err error)
+
 type Telegram struct {
-	Token   string
-	ChatID  string
+	Config  ConfigFunc
 	BaseURL string
 }
 
@@ -57,14 +59,18 @@ func (t Telegram) Handle(ctx context.Context, e events.Event) error {
 	if !shouldNotify(e) {
 		return nil
 	}
-	return t.send(ctx, fmt.Sprintf("[%s] %s #%d\n%s", e.Severity, e.Type, e.ID, e.Payload))
+	token, chatID, err := t.Config(ctx)
+	if err != nil || token == "" || chatID == "" {
+		return err
+	}
+	return t.send(ctx, token, chatID, fmt.Sprintf("[%s] %s #%d\n%s", e.Severity, e.Type, e.ID, e.Payload))
 }
 
-func (t Telegram) send(ctx context.Context, text string) error {
-	body, _ := json.Marshal(map[string]string{"chat_id": t.ChatID, "text": text})
+func (t Telegram) send(ctx context.Context, token, chatID, text string) error {
+	body, _ := json.Marshal(map[string]string{"chat_id": chatID, "text": text})
 	ctx, cancel := context.WithTimeout(ctx, SEND_TIMEOUT)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.BaseURL+"/bot"+t.Token+"/sendMessage", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.BaseURL+"/bot"+token+"/sendMessage", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
