@@ -20,6 +20,8 @@ Testnet only. h-tokens are synthetic and have no redeemable backing. Do not trea
 
 ## Token ownership
 
+h-tokens have no fixed supply on testnet (see [h-tokens](../contracts/overview.md#h-tokens-htoken-plain-erc-20)).
+
 The deployer owns every `HToken` and can call `setMinter` to authorise any address. A minter can mint h-tokens straight into a vault, which raises NAV without a matching deposit. The `Faucet` mints 10,000 hUSDC per address per day with no sybil protection. h-tokens are synthetic by design and carry no redeemable value.
 
 ## Key concentration

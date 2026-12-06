@@ -51,6 +51,10 @@ flowchart LR
 | hSP500 | 18 | index | `xyz:SP500` |
 | hNDX | 18 | index | `xyz:XYZ100` |
 
+:::note[No fixed supply on testnet]
+h-tokens have no cap and no backing. Supply is created on demand: the `Faucet` mints 10,000 hUSDC per address per day, and `HerdrVenue` mints the output token and burns the input token on every swap. Balances, NAV and share prices on testnet are therefore synthetic and carry no value.
+:::
+
 - Owner = deployer. Minters = `HerdrVenue` (every token) and `Faucet` (hUSDC only), set in `Deploy.s.sol`. `mint` and `burnFrom` (no allowance needed) are minter-only; `setMinter` is owner-only, so the owner can add any minter.
 - Plain ERC-20, not HTS, so no token association is needed for vaults or MetaMask users.
 
