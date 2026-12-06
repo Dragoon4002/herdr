@@ -102,9 +102,20 @@ func (s *Store) ListConnections(ctx context.Context) ([]Connection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("llm: list connections: %w", err)
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Connection, error) {
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Connection, error) {
 		return scanConnection(row)
 	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		sec, err := s.secret(ctx, list[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		list[i].HasKey = sec.APIKey != ""
+	}
+	return list, nil
 }
 
 func (s *Store) Connection(ctx context.Context, id int64) (Connection, error) {
@@ -115,16 +126,24 @@ func (s *Store) Connection(ctx context.Context, id int64) (Connection, error) {
 	if err != nil {
 		return Connection{}, err
 	}
+	sec, err := s.secret(ctx, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	c.APIKey, c.Headers, c.HasKey = sec.APIKey, sec.Headers, sec.APIKey != ""
+	return c, nil
+}
+
+func (s *Store) secret(ctx context.Context, id int64) (connSecret, error) {
+	var sec connSecret
 	raw, ok, err := s.secrets.Secret(ctx, secretName(id))
 	if err != nil || !ok {
-		return c, err
+		return sec, err
 	}
-	var sec connSecret
 	if err := json.Unmarshal([]byte(raw), &sec); err != nil {
-		return Connection{}, fmt.Errorf("llm: connection %d secret: %w", id, err)
+		return sec, fmt.Errorf("llm: connection %d secret: %w", id, err)
 	}
-	c.APIKey, c.Headers = sec.APIKey, sec.Headers
-	return c, nil
+	return sec, nil
 }
 
 const CONNECTION_SELECT = `SELECT id, name, type, base_url, extra_params,

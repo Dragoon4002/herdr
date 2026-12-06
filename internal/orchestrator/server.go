@@ -60,6 +60,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	routes.HandleFunc("POST /llm/connections", humanOnly(s.createConnection))
 	routes.HandleFunc("DELETE /llm/connections/{id}", humanOnly(s.deleteConnection))
 	routes.HandleFunc("POST /llm/connections/{id}/test", humanOnly(s.testConnection))
+	routes.HandleFunc("POST /llm/models", humanOnly(s.listModels))
 	routes.HandleFunc("GET /llm/embedding", humanOnly(s.embedding))
 	routes.HandleFunc("PUT /llm/embedding", humanOnly(s.setEmbedding))
 	routes.HandleFunc("GET /llm/roles", humanOnly(s.roles))
