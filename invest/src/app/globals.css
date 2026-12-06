@@ -2,12 +2,14 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Ghost Finance institutional dark theme (frontend/ + client/ tokens), applied to Herdr Invest. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --font-heading: "Bricolage Grotesque Variable", "IBM Plex Sans", sans-serif;
+  --font-heading: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Anton", "Poppins", sans-serif;
 
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -25,64 +27,59 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --color-pine: var(--pine-950);
-  --color-pine-900: var(--pine-900);
-  --color-pine-800: var(--pine-800);
-  --color-pine-700: var(--pine-700);
-  --color-bone: var(--bone);
-  --color-lichen: var(--lichen);
-  --color-brass: var(--brass);
-  --color-brass-ink: var(--brass-ink);
+  --color-new-pink: #e2a9f1;
+  --color-ghost-purple: #a855f7;
+  --color-ghost-dark: #101010;
+  --color-ghost-surface: #1a1a1a;
+  --color-ghost-card: #161616;
+  --color-pink: var(--pink);
   --color-bull: var(--bull);
   --color-bear: var(--bear);
-  --color-sky: var(--sky);
 
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 18px;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
 
-  --ease-herd: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
+  --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
+  @keyframes shimmer-slide {
+    to { transform: translate(calc(100cqw - 100%), 0); }
+  }
+  @keyframes spin-around {
+    0% { transform: translateZ(0) rotate(0); }
+    15%, 35% { transform: translateZ(0) rotate(90deg); }
+    65%, 85% { transform: translateZ(0) rotate(270deg); }
+    100% { transform: translateZ(0) rotate(360deg); }
+  }
 }
 
-/* Pine day: the desk's pine-night palette turned to daylight for investors. Pine ink, brass for the AI. */
 :root {
-  --pine-950: #0a191c;
-  --pine-900: #0f2327;
-  --pine-850: #143036;
-  --pine-800: #1a3b42;
-  --pine-700: #2a4c53;
-  --bone: #ece7da;
-  --lichen: #9cb2ad;
-
-  --background: #f2f5f3;
-  --foreground: var(--pine-950);
-  --card: #ffffff;
-  --card-foreground: var(--pine-950);
-  --popover: #ffffff;
-  --popover-foreground: var(--pine-950);
-  --primary: var(--pine-900);
-  --primary-foreground: var(--bone);
-  --secondary: #e4ebe7;
-  --secondary-foreground: var(--pine-900);
-  --muted: #e8eeea;
-  --muted-foreground: #4b625e;
-  --accent: #e4ebe7;
-  --accent-foreground: var(--pine-900);
-  --destructive: #b8364a;
-  --border: #d5dfda;
-  --input: #c5d2cc;
-  --ring: #b8860f;
-  --radius: 10px;
-
-  --brass: #e3b14e;
-  --brass-ink: #8a6210;
-  --bull: #157a5c;
-  --bear: #b8364a;
-  --sky: #2f6fa8;
-
-  color-scheme: light;
+  --radius: 0.625rem;
+  --background: #101010;
+  --foreground: oklch(0.985 0 0);
+  --card: #161616;
+  --card-foreground: oklch(0.985 0 0);
+  --popover: #1a1a1a;
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: #e2a9f1;
+  --primary-foreground: #111827;
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: #a1a1aa;
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #e2a9f1;
+  --pink: #e2a9f1;
+  --bull: #34d399;
+  --bear: #f87171;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -90,19 +87,15 @@
     @apply border-border outline-ring/50;
   }
   html {
-    @apply font-sans;
-    font-size: 16px;
-    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
   }
   body {
-    @apply bg-background text-foreground;
-    line-height: 1.55;
+    @apply bg-background font-sans text-foreground;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   h1, h2, h3 {
-    font-family: var(--font-heading);
-    font-variation-settings: "opsz" 96;
     letter-spacing: -0.02em;
-    line-height: 1.12;
     text-wrap: balance;
   }
   button:not(:disabled),
@@ -120,10 +113,40 @@
   font-feature-settings: "tnum";
 }
 
-@utility contour {
-  background-image:
-    radial-gradient(110% 90% at 85% 0%, color-mix(in oklab, var(--brass) 14%, transparent), transparent 55%),
-    repeating-radial-gradient(circle at 82% -20%, transparent 0 26px, color-mix(in oklab, var(--bone) 5%, transparent) 26px 27px);
+.glass-card {
+  background: rgba(26, 26, 26, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.4), 0 2px 8px -2px rgba(0, 0, 0, 0.2);
+}
+
+.feature-card {
+  position: relative;
+  overflow: hidden;
+}
+.feature-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(168, 85, 247, 0.04) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.hover-lift {
+  transition: transform 0.25s cubic-bezier(0.33, 1, 0.68, 1), box-shadow 0.25s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.4);
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -131,4 +154,5 @@
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+  .hover-lift:hover { transform: none; }
 }

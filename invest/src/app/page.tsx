@@ -1,6 +1,6 @@
 import { Hero } from "@/components/landing/hero";
 import { FundList } from "@/components/landing/fund-list";
-import { HowItWorks } from "@/components/landing/how-it-works";
+import { CtaBanner, HowItWorks } from "@/components/landing/how-it-works";
 
 export default function HomePage() {
   return (
@@ -8,6 +8,7 @@ export default function HomePage() {
       <Hero />
       <FundList />
       <HowItWorks />
+      <CtaBanner />
     </>
   );
 }

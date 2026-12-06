@@ -19,7 +19,8 @@ export type Position = { shares: bigint; usdcBalance: bigint; allowance: bigint;
 
 export type AgentProfile = { displayName?: string; model?: string; accountId?: string; profileTopic?: string };
 
-const mocks = () => import("./mock");
+// Prod builds alias @/lib/mock to an empty module (next.config.ts); only reached when USE_MOCKS.
+const mocks = () => import("@/lib/mock");
 
 const vaultRead = <T>(address: Address, functionName: string, args: unknown[] = []) =>
   publicClient.readContract({ address, abi: vaultAbi, functionName, args } as never) as Promise<T>;

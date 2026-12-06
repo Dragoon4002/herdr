@@ -16,7 +16,7 @@ export function PriceLog() {
     <Panel
       title="Oracle prices"
       id="prices"
-      action={<ExternalLink href={hashscan.topic(deployments.pricesTopic)} className="text-sm text-muted-foreground">Topic {deployments.pricesTopic}</ExternalLink>}
+      action={deployments.pricesTopic && <ExternalLink href={hashscan.topic(deployments.pricesTopic)} className="text-sm text-muted-foreground">Topic {deployments.pricesTopic}</ExternalLink>}
     >
       <p className="-mt-2 mb-4 text-sm text-muted-foreground">Latest Hyperliquid price per token, as posted to Hedera before each trade or settlement.</p>
       {error ? (
@@ -33,7 +33,7 @@ export function PriceLog() {
               <li key={symbol} className="rounded-xl border px-3.5 py-3">
                 <p className="text-sm text-muted-foreground">{symbol}</p>
                 <p className="num font-heading text-lg font-semibold">{formatUsd(p.price)}</p>
-                <p className={`num text-xs ${stale ? "text-brass-ink" : "text-muted-foreground"}`}>{timeAgo(p.ts)}{stale && ", stale"}</p>
+                <p className={`num text-xs ${stale ? "text-pink" : "text-muted-foreground"}`}>{timeAgo(p.ts)}{stale && ", stale"}</p>
               </li>
             );
           })}

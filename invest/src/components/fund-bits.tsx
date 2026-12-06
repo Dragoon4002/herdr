@@ -4,8 +4,8 @@ import type { Holding } from "@/lib/reads";
 import { usdFromE8, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const SERIES = ["#1a3b42", "#c9952e", "#157a5c", "#2f6fa8", "#8c5a9e", "#b8364a", "#5b8a83"];
-const CASH = "#b9c7c2";
+const SERIES = ["#e2a9f1", "#a855f7", "#818cf8", "#34d399", "#60a5fa", "#fbbf24", "#f472b6"];
+const CASH = "#52525b";
 
 export type Slice = { symbol: string; weight: number; color: string; valueUsd: number };
 
@@ -39,7 +39,7 @@ export function AiBadge({ uaid, name }: { uaid: string; name?: string }) {
     return <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground">No AI identity yet</span>;
   }
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-brass/15 px-2.5 py-0.5 text-xs font-medium text-brass-ink" title={uaid}>
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-pink/10 px-2.5 py-0.5 text-xs font-medium text-pink" title={uaid}>
       <Bot className="size-3.5 shrink-0" aria-hidden="true" />
       <span className="truncate">{name ?? "Verified AI agent"}</span>
     </span>
@@ -56,14 +56,10 @@ export function ExternalLink({ href, children, className }: { href: string; chil
   );
 }
 
-export function Stat({ label, value, hint, className }: { label: string; value: ReactNode; hint?: ReactNode; className?: string }) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="num mt-1 font-heading text-2xl font-semibold tracking-tight">{value}</dd>
-      {hint && <dd className="num mt-0.5 text-sm text-muted-foreground">{hint}</dd>}
-    </div>
-  );
+const ICON_GRADIENTS = ["from-indigo-400 to-purple-500", "from-emerald-500 to-teal-400", "from-pink-300 to-fuchsia-500", "from-sky-400 to-indigo-500"];
+
+export function FundIcon({ seed, className }: { seed: number; className?: string }) {
+  return <span aria-hidden="true" className={cn("block size-8 shrink-0 rounded-full bg-gradient-to-br", ICON_GRADIENTS[seed % ICON_GRADIENTS.length], className)} />;
 }
 
 export function Panel({ title, action, children, className, id }: { title: string; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {

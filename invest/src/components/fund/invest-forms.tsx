@@ -5,7 +5,7 @@ import type { Address } from "viem";
 import { usdc } from "@/config/chain";
 import { useTxFlow, type TxStep } from "@/hooks/wallet";
 import { erc20Abi, vaultAbi } from "@/lib/abi";
-import { formatAmount } from "@/lib/format";
+import { formatAmount, formatUsdE8 } from "@/lib/format";
 import type { Fund, Position } from "@/lib/reads";
 import { isBusy } from "@/lib/tx";
 import { simulateAndWrite } from "@/lib/writes";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { TxStatus } from "@/components/tx-status";
 import { AmountField, checkAmount } from "./amount-field";
 
-const PRIMARY = "h-11 w-full text-[0.95rem]";
+const PRIMARY = "h-auto w-full rounded-2xl py-4 text-lg font-medium";
 
 export function DepositForm({ fund, position }: { fund: Fund; position: Position }) {
   const [input, setInput] = useState("");
@@ -35,7 +35,7 @@ export function DepositForm({ fund, position }: { fund: Fund; position: Position
   if (fund.paused) return <p className="rounded-lg bg-muted px-3 py-3 text-sm text-muted-foreground">Deposits are closed while the manager has the fund paused.</p>;
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      <AmountField label="Deposit amount" unit="hUSDC" value={input} onChange={setInput} max={position.usdcBalance} decimals={usdc.decimals} error={error} disabled={busy} />
+      <AmountField label="You're depositing" unit="hUSDC" value={input} onChange={setInput} max={position.usdcBalance} decimals={usdc.decimals} error={error} disabled={busy} hint={`≈ ${formatUsdE8(value * 100n)}`} />
       {value > 0n && !error && (
         <ol className="space-y-1 text-sm text-muted-foreground">
           {needsApproval && <li>1. Approve the vault to take {formatAmount(value, usdc.decimals)} hUSDC</li>}
@@ -81,7 +81,7 @@ export function RedeemForm({ fund, position }: { fund: Fund; position: Position 
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      <AmountField label="Shares to redeem" unit={fund.symbol} value={input} onChange={setInput} max={position.shares} decimals={18} error={error} disabled={busy} />
+      <AmountField label="You're redeeming" unit={fund.symbol} value={input} onChange={setInput} max={position.shares} decimals={18} error={error} disabled={busy} hint={`≈ ${formatUsdE8((value * fund.sharePriceUsd) / 10n ** 18n)} at the current share price`} icon={<span aria-hidden="true" className="size-5 rounded-full bg-gradient-to-r from-indigo-400 to-purple-500" />} />
       <p className="text-sm text-muted-foreground">Your shares are held in escrow and paid out in hUSDC at the next settlement&apos;s NAV.</p>
       <Button type="submit" className={PRIMARY} disabled={busy || !!error || value === 0n}>
         {busy ? "Working…" : "Request redemption"}

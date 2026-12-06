@@ -51,7 +51,7 @@ function DecisionCard({ d, trade }: { d: DecisionMsg; trade?: TradeMsg }) {
 function SettleCard({ s }: { s: SettleMsg }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <span className="flex items-center gap-1.5 font-semibold"><Scale className="size-4 text-brass-ink" aria-hidden="true" /> Settlement</span>
+      <span className="flex items-center gap-1.5 font-semibold"><Scale className="size-4 text-pink" aria-hidden="true" /> Settlement</span>
       <span className="num">NAV ${Number(s.nav).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
       <span className="num">Share ${s.share}</span>
       <span className="num text-muted-foreground">{s.deposits} deposits · {s.redemptions} redemptions</span>
@@ -68,7 +68,7 @@ function Entry({ item }: { item: TimelineItem }) {
   const dot = item.kind === "decision" ? verdictTone(item.decision.verdict) : "neutral";
   return (
     <>
-      <span aria-hidden="true" className={cn("absolute -left-[5px] top-1.5 size-2.5 rounded-full ring-4 ring-card", dot === "bull" ? "bg-bull" : dot === "bear" ? "bg-bear" : "bg-brass")} />
+      <span aria-hidden="true" className={cn("absolute -left-[5px] top-1.5 size-2.5 rounded-full ring-4 ring-card", dot === "bull" ? "bg-bull" : dot === "bear" ? "bg-bear" : "bg-pink")} />
       <p className="num mb-1.5 text-xs text-muted-foreground">
         <time dateTime={new Date(itemTs(item) * 1000).toISOString()}>{timeAgo(itemTs(item))}</time> · message #{item.seq}
       </p>

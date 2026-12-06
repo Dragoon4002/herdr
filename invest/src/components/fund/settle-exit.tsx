@@ -42,7 +42,7 @@ export function SettleNow({ fund, account }: { fund: Fund; account: Address }) {
       {nothingPending ? (
         <p className="text-sm text-muted-foreground">Nothing is waiting to settle.</p>
       ) : blocked && (
-        <p className="flex gap-2 rounded-lg bg-brass/12 px-3 py-2.5 text-sm text-brass-ink">
+        <p className="flex gap-2 rounded-lg bg-pink/10 px-3 py-2.5 text-sm text-pink">
           <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           {blocked.stale ? STALE_PRICE_MESSAGE : humanizeError(blocked.error)}
         </p>

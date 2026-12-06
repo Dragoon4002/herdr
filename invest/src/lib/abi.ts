@@ -28,12 +28,21 @@ export const vaultAbi = parseAbi([
   "function requestRedeem(uint256 shares)",
   "function settle()",
   "function emergencyExit(uint256 shares)",
-  "error StalePrice()",
-  "error PriceJump()",
-  "error Slippage()",
+  "error StalePrice(address asset)",
+  "error PriceJump(address asset, uint256 previous, uint256 next)",
+  "error Slippage(uint256 out, uint256 minOut)",
+  "error TvlCapExceeded()",
+  "error IsPaused()",
+  "error NothingPending()",
+  "error ZeroAmount()",
+  "error BelowMinimum()",
+  "error InsufficientBalance()",
+  "error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)",
+  "error ERC20InsufficientAllowance(address spender, uint256 allowance, uint256 needed)",
 ]);
 
 export const faucetAbi = parseAbi([
   "function drip()",
   "function nextDripAt(address who) view returns (uint256)",
+  "error TooSoon(uint256 nextAt)",
 ]);

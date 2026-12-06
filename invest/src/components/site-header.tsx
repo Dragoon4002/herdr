@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { WalletButton, NetworkBanner } from "./wallet-button";
 
@@ -12,47 +13,46 @@ const NAV = [
 
 export function Logo() {
   return (
-    <span className="flex items-center gap-2.5">
-      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-        <rect width="28" height="28" rx="8" fill="var(--brass)" />
-        <path d="M7 20V8M7 14h7m0-6v12M18 20c0-4 1.5-6 4-6" stroke="var(--pine-950)" strokeWidth="2.4" strokeLinecap="round" fill="none" />
-      </svg>
-      <span className="font-heading text-[1.15rem] font-semibold tracking-tight">
-        Herdr <span className="font-normal text-lichen">Invest</span>
-      </span>
+    <span className="flex items-center gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo-mark.png" alt="" width={32} height={32} className="size-8" />
+      <span className="font-display text-[1.6rem] leading-none tracking-wide text-[#efeafd]">HERDR</span>
     </span>
   );
 }
 
+function isActive(href: string, pathname: string) {
+  return href === "/" ? pathname === "/" || pathname.startsWith("/fund") : pathname.startsWith(href);
+}
+
 export function SiteHeader() {
   const pathname = usePathname();
+  const overlay = pathname === "/";
   return (
-    <header className="sticky top-0 z-30 bg-pine text-bone">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
-        <Link href="/" aria-label="Herdr Invest home" className="rounded-md">
-          <Logo />
-        </Link>
-        <nav aria-label="Main" className="flex items-center gap-1">
-          {NAV.map((item) => {
-            const active = item.href === "/" ? pathname === "/" || pathname.startsWith("/fund") : pathname.startsWith(item.href.replace(/\/$/, ""));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "rounded-md px-2.5 py-1.5 text-sm text-lichen transition-colors hover:text-bone",
-                  active && "bg-pine-800 text-bone",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="ml-auto">
-          <WalletButton />
+    <header className={cn("z-50 w-full", overlay ? "fixed inset-x-0 top-0 bg-transparent backdrop-blur-md" : "sticky top-0 bg-[#101010]/85 backdrop-blur-md")}>
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="flex items-center gap-1">
+          <Link href="/" aria-label="Herdr Invest home" className="mr-2 rounded-full sm:mr-4">
+            <Logo />
+          </Link>
+          <nav aria-label="Main" className="flex items-center gap-0.5">
+            {NAV.map((item) => {
+              const active = isActive(item.href, pathname);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn("relative rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:px-4", active ? "text-background" : "text-muted-foreground hover:text-foreground")}
+                >
+                  {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-foreground" transition={{ type: "spring", stiffness: 400, damping: 30 }} />}
+                  <span className="relative z-10">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
         </div>
+        <WalletButton />
       </div>
       <NetworkBanner />
     </header>

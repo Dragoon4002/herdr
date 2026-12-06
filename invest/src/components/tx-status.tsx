@@ -8,8 +8,8 @@ export function TxStatus({ state, successText, onDismiss }: { state: TxState; su
   return (
     <div aria-live="polite" className="empty:hidden">
       {state.status === "signing" && (
-        <p className="flex items-start gap-2 rounded-lg bg-brass/12 px-3 py-2.5 text-sm">
-          <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-brass-ink" aria-hidden="true" />
+        <p className="flex items-start gap-2 rounded-lg bg-pink/10 px-3 py-2.5 text-sm">
+          <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-pink" aria-hidden="true" />
           <span>{state.total > 1 && `Step ${state.step} of ${state.total}: `}confirm <strong className="font-medium">{state.label}</strong> in MetaMask.</span>
         </p>
       )}

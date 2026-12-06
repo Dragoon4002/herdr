@@ -16,7 +16,7 @@ import { InvestPanel } from "./invest-panel";
 
 function BackLink() {
   return (
-    <Link href="/" className="inline-flex items-center gap-1.5 rounded-md text-sm text-lichen hover:text-bone">
+    <Link href="/" className="inline-flex items-center gap-1.5 rounded-full text-sm text-white/70 hover:text-white">
       <ArrowLeft className="size-4" aria-hidden="true" /> All funds
     </Link>
   );
@@ -24,15 +24,10 @@ function BackLink() {
 
 export function FundSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading fund">
-      <div className="bg-pine">
-        <div className="mx-auto max-w-6xl space-y-5 px-4 py-10 sm:px-6">
-          <Skeleton className="h-4 w-20 bg-pine-800" />
-          <Skeleton className="h-10 w-72 max-w-full bg-pine-800" />
-          <div className="flex gap-8"><Skeleton className="h-12 w-32 bg-pine-800" /><Skeleton className="h-12 w-32 bg-pine-800" /></div>
-        </div>
-      </div>
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div aria-busy="true" aria-label="Loading fund" className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6">
+      <Skeleton className="h-64 rounded-2xl bg-card" />
+      <Skeleton className="h-28 rounded-2xl bg-card" />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <Skeleton className="h-72 rounded-2xl bg-card" />
         <Skeleton className="h-96 rounded-2xl bg-card" />
       </div>
@@ -42,14 +37,11 @@ export function FundSkeleton() {
 
 function NotFound({ message }: { message: string }) {
   return (
-    <>
-      <div className="bg-pine"><div className="mx-auto max-w-6xl px-4 py-6 sm:px-6"><BackLink /></div></div>
-      <div className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6">
-        <h1 className="text-3xl font-semibold">Fund not found</h1>
-        <p className="mt-3 text-muted-foreground">{message}</p>
-        <Link href="/" className="mt-6 inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-pine-800">Browse open funds</Link>
-      </div>
-    </>
+    <div className="mx-auto max-w-xl px-4 py-24 text-center sm:px-6">
+      <h1 className="text-3xl font-semibold tracking-tight">Fund not found</h1>
+      <p className="mt-3 text-muted-foreground [overflow-wrap:anywhere]">{message}</p>
+      <Link href="/" className="mt-8 inline-flex rounded-full bg-[#e2a9f1] px-6 py-2.5 text-sm font-semibold text-gray-900 hover:opacity-90">Browse open funds</Link>
+    </div>
   );
 }
 
@@ -67,7 +59,7 @@ export function FundView() {
   return (
     <>
       <FundHeader fund={fund} back={<BackLink />} />
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
         <div className="order-2 min-w-0 space-y-6 lg:order-1">
           <Holdings fund={fund} />
           <DecisionFeed topic={fund.decisionsTopic} />
