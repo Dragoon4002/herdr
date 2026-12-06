@@ -22,7 +22,8 @@ test("a held trade is approved and becomes an order", async ({ page }) => {
   await expect(page.getByRole("article", { name: "Buy NVDA with $250" })).toBeVisible();
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Nothing waiting for you")).toBeVisible();
-  await page.getByRole("link", { name: "Orders" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Orders" }).click();
   await page.getByRole("tab", { name: /History/ }).click();
   await expect(page.getByText(/NVDA/).first()).toBeVisible();
 });

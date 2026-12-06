@@ -7,7 +7,9 @@ import type {
   Backtest,
   ChatEvent,
   ForecastSettings,
+  CreateFundInput,
   DecisionSummary,
+  Fund,
   HerdrEvent,
   LlmConnectionInput,
   LlmRoleBinding,
@@ -51,6 +53,7 @@ function freshDb() {
     telegram: { configured: false, chat_id: null as string | null },
     decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
+    fund: null as Fund | null,
     network: { hedera_rpc: { url_masked: "https://mainnet.hashio.io/api", source: "default" }, sodax_key_set: false } as NetworkSettings,
     forecast: { backend: "builtin_cpu", url: "http://forecast:8090", token_set: false, preset: "balanced", paths: 30, max_context: 256, watchlist: ["HBAR", "NVDA", "SAUCE"], tf: "1h" } as ForecastSettings,
   };
@@ -92,6 +95,24 @@ function pushEvent(e: Omit<HerdrEvent, "id" | "ts">): HerdrEvent {
   const full = { ...e, id: db.nextId++, ts: new Date().toISOString() };
   db.events.unshift(full);
   return full;
+}
+
+const randomTx = () => `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`;
+
+function settleFund(fund: Fund): string {
+  const tx = randomTx();
+  const deposit = Number(fund.pending.depositUsdc);
+  const redeemUsd = Number(fund.pending.redeemShares) * Number(fund.sharePriceUsd);
+  const cash = fund.holdings.find((h) => h.symbol === "hUSDC");
+  if (cash) cash.balance = cash.valueUsd = (Number(cash.valueUsd) + deposit - redeemUsd).toFixed(2);
+  const nav = fund.holdings.reduce((s, h) => s + Number(h.valueUsd), 0);
+  fund.holdings.forEach((h) => (h.weight = Number(h.valueUsd) / nav));
+  fund.navUsd = nav.toFixed(2);
+  const settled = fund.pending.investors;
+  fund.pending = { depositUsdc: "0", redeemShares: "0", investors: 0 };
+  fund.lastSettle = { ts: new Date().toISOString(), tx };
+  pushEvent({ source: "executor", type: "fund.settled", severity: "info", payload: { fund: fund.vault, nav: fund.navUsd, share: fund.sharePriceUsd, deposits: settled, redemptions: 0, tx }, cause_id: null, depth: 0 });
+  return tx;
 }
 
 const usdOf = (a: Action) => Number(a.amount) / 10 ** a.decimals;
@@ -396,7 +417,30 @@ export const handlers = [
   }),
   http.get(api("/strategy/events"), () => HttpResponse.json({ events: db.events })),
 
-  http.get(api("/executor/portfolio"), () => HttpResponse.json({ ...F.PORTFOLIO, mode: db.mode.current })),
+  http.get(api("/marketdata/htokens"), () => HttpResponse.json(F.HTOKENS)),
+  http.get(api("/executor/fund"), () => (db.fund ? HttpResponse.json(db.fund) : err(404, "no_fund", "You have not created a fund yet."))),
+  http.get(api("/executor/funds"), () =>
+    HttpResponse.json(db.fund ? [{ vault: db.fund.vault, name: db.fund.name, symbol: db.fund.symbol, navUsd: db.fund.navUsd }] : []),
+  ),
+  http.post(api("/executor/fund"), async ({ request }) => {
+    const body = (await request.json()) as CreateFundInput;
+    if (!body.name?.trim() || !/^[A-Z0-9]{2,8}$/.test(body.symbol ?? "")) return err(422, "invalid_fund", "Give the fund a name and a 2–8 character symbol.");
+    await sleep(3200);
+    db.fund = F.makeFund(body.name.trim(), body.symbol);
+    F.fundEvents(db.fund).toReversed().forEach((e) => db.events.unshift({ ...e, id: db.nextId++ }));
+    return HttpResponse.json(db.fund, { status: 201 });
+  }),
+  http.post(api("/executor/fund/settle"), async () => {
+    if (!db.fund) return err(404, "no_fund", "You have not created a fund yet.");
+    await sleep(1400);
+    return HttpResponse.json({ tx: settleFund(db.fund) });
+  }),
+  http.post(api("/executor/fund/active"), async ({ request }) => {
+    const { vault } = (await request.json()) as { vault: string };
+    if (db.fund?.vault !== vault) return err(404, "unknown_fund", "No fund with that vault address.");
+    return HttpResponse.json({ vault });
+  }),
+  http.get(api("/executor/portfolio"),() => HttpResponse.json({ ...F.PORTFOLIO, mode: db.mode.current })),
   http.get(api("/executor/orders"), ({ request }) => {
     const status = new URL(request.url).searchParams.get("status");
     return HttpResponse.json({ orders: (status ? db.orders.filter((o) => o.status === status) : db.orders).map(F.toWireOrder) });
@@ -496,7 +540,18 @@ export const handlers = [
       send("done", { session_id: session_id ?? "ses_demo" });
     });
   }),
-  http.get(api("/orchestrator/decisions"), ({ request }) => {
+  http.post(api("/orchestrator/trigger"), async ({ request }) => {
+    const { asset } = (await request.json()) as { asset: string };
+    const decision_id = registerDecision(asset, "Buy");
+    const progress = (stage: string, agent: string | undefined, summary: string) =>
+      pushEvent({ source: "orchestrator", type: "committee.progress", severity: "info", payload: { decision_id, asset, stage, agent, status: "done", summary }, cause_id: null, depth: 0 });
+    progress("start", undefined, "");
+    progress("analysts", "market", "Trend intact above the 50-day average.");
+    progress("pm", "pm", "Buy, sized small with a 3% stop.");
+    progress("verdict", undefined, "Buy, 72% confident");
+    return HttpResponse.json({ accepted: true, asset }, { status: 202 });
+  }),
+  http.get(api("/orchestrator/decisions"),({ request }) => {
     const asset = new URL(request.url).searchParams.get("asset");
     return HttpResponse.json({ decisions: asset ? db.decisions.filter((d) => d.asset === asset) : db.decisions });
   }),

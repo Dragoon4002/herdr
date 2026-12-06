@@ -32,7 +32,10 @@ const DESCRIBERS: Record<string, Describer> = {
   "forecast.unavailable": () => ({ title: "Forecast model unavailable; filter is off" }),
   "llm.unavailable": () => ({ title: "AI model unreachable; committee paused", href: "/settings" }),
   "llm.budget_exhausted": () => ({ title: "Daily AI token budget used up", href: "/settings" }),
-  "agent.call": (p) => ({ title: `Connected agent ${str(p.client)} called ${str(p.tool)}` }),
+  "fund.trade": (p) => ({ title: `Fund swapped ${str(p.amountIn)} ${str(p.in)} for ${str(p.amountOut)} ${str(p.out)}`, href: "/fund" }),
+  "fund.settled": (p) => ({ title: `Fund settled: ${str(p.deposits ?? 0)} deposits, ${str(p.redemptions ?? 0)} redemptions`, href: "/fund" }),
+  "fund.created": (p) => ({ title: `Fund ${str(p.name)} (${str(p.symbol)}) deployed`, href: "/fund" }),
+  "agent.call":(p) => ({ title: `Connected agent ${str(p.client)} called ${str(p.tool)}` }),
   "committee.progress": (p) => {
     const href = `/decisions/${str(p.decision_id)}`;
     if (p.stage === "verdict") return { title: `Committee verdict on ${str(p.asset)}: ${str(p.summary)}`, href };

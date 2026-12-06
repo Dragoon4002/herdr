@@ -15,8 +15,17 @@ const SCALE: VerdictRating[] = ["Sell", "Underweight", "Hold", "Overweight", "Bu
 const TONE_TEXT = { bull: "text-bull", bear: "text-bear", neutral: "text-foreground" };
 const SIGNAL_RING = { bullish: "ring-bull text-bull", neutral: "ring-muted-foreground text-muted-foreground", bearish: "ring-bear text-bear" };
 const pct = (n: number | null) => (n == null || !Number.isFinite(n) ? "n/a" : `${Math.round(n * 100)}%`);
-// Committee and legend confidence arrive on a 0-100 scale.
-const score = (n: number) => `${Math.round(n)}%`;
+// Committee and legend confidence arrive on a 0-100 scale; older runs stored 0-1.
+const score = (n: number) => `${Math.round(n > 0 && n <= 1 ? n * 100 : n)}%`;
+
+// Agents report signals and names loosely ("Bullish", "buy", "legend_warren_buffett").
+function signalOf(raw: string): keyof typeof SIGNAL_RING {
+  const s = raw.toLowerCase();
+  if (s.startsWith("bull") || s === "buy") return "bullish";
+  if (s.startsWith("bear") || s === "sell") return "bearish";
+  return "neutral";
+}
+const legendName = (raw: string) => raw.replace(/^legend_/, "").replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 function RatingRail({ verdict }: { verdict: VerdictRating }) {
   const index = SCALE.indexOf(verdict);
@@ -51,33 +60,37 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
   if (!legends.length) return null;
   return (
     <div className="mt-5">
-      <p className="mb-2 text-sm text-muted-foreground">Legends panel</p>
+      <p className="mb-2 text-sm text-muted-foreground">Investor legends, each a prompted persona. Pick one to read its take.</p>
       <div role="group" aria-label="Legends" className="flex flex-wrap gap-2">
-        {legends.map((l) => (
-          <button
-            key={l.legend}
-            type="button"
-            data-reveal="legend"
-            aria-pressed={selected === l.legend}
-            aria-label={`${l.legend}: ${l.signal}, ${score(l.confidence)} confident`}
-            onClick={() => setSelected((s) => (s === l.legend ? null : l.legend))}
-            className={cn(
-              "flex items-center gap-2 rounded-full border bg-raised py-1 pr-3 pl-1 text-sm transition-colors hover:border-foreground/40",
-              selected === l.legend && "border-brass",
-            )}
-          >
-            <span className={cn("grid size-7 place-items-center rounded-full bg-card font-heading text-xs font-bold ring-2", SIGNAL_RING[l.signal])}>
-              {l.legend[0]}
-            </span>
-            <span>{l.legend}</span>
-            <span className="num text-xs text-muted-foreground">{score(l.confidence)}</span>
-          </button>
-        ))}
+        {legends.map((l) => {
+          const name = legendName(l.legend);
+          const signal = signalOf(l.signal);
+          return (
+            <button
+              key={l.legend}
+              type="button"
+              data-reveal="legend"
+              aria-pressed={selected === l.legend}
+              aria-label={`${name}: ${signal}, ${score(l.confidence)} confident`}
+              onClick={() => setSelected((s) => (s === l.legend ? null : l.legend))}
+              className={cn(
+                "flex max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border bg-raised py-1 pr-3 pl-1 text-sm transition-colors hover:border-foreground/40",
+                selected === l.legend && "border-brass",
+              )}
+            >
+              <span className={cn("grid size-7 shrink-0 place-items-center rounded-full bg-card font-heading text-xs font-bold ring-2", SIGNAL_RING[signal])}>
+                {name[0]}
+              </span>
+              <span className="truncate">{name}</span>
+              <span className="num text-xs text-muted-foreground">{score(l.confidence)}</span>
+            </button>
+          );
+        })}
       </div>
       {active && (
-        <blockquote aria-live="polite" className="mt-3 border-l-2 border-brass pl-3 text-sm">
-          <span className="font-semibold capitalize">{active.signal}.</span> {active.reasoning}
-          <footer className="mt-1 text-xs text-muted-foreground">{active.legend}, as prompted persona</footer>
+        <blockquote aria-live="polite" className="mt-3 border-l-2 border-brass pl-3 text-sm break-words">
+          <span className="font-semibold capitalize">{signalOf(active.signal)}.</span> {active.reasoning || "No reasoning recorded."}
+          <footer className="mt-1 text-xs text-muted-foreground">{legendName(active.legend)}, as prompted persona</footer>
         </blockquote>
       )}
     </div>
@@ -87,6 +100,18 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
 export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; debateLink?: boolean }) {
   const root = useRef<HTMLElement>(null);
   const tone = VERDICT_TONE[verdict.verdict];
+  const stats: [string, string, string?][] = [
+    ["Confidence", score(verdict.confidence)],
+    ["Kronos p(up)", pct(verdict.p_up)],
+    ...(verdict.stop ? [["Stop", formatPrice(verdict.stop), "text-bear"] as [string, string, string]] : []),
+    ...(verdict.target ? [["Target", formatPrice(verdict.target), "text-bull"] as [string, string, string]] : []),
+  ];
+  const cases = (
+    [
+      ["Bull", verdict.bull_summary],
+      ["Bear", verdict.bear_summary],
+    ] as const
+  ).filter(([, text]) => text?.trim());
 
   useGSAP(
     () => {
@@ -103,40 +128,42 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
     <article
       ref={root}
       aria-label={`Committee verdict on ${verdict.asset}: ${verdict.verdict}`}
-      className="relative overflow-hidden rounded-2xl border bg-card"
+      className="@container relative overflow-hidden rounded-2xl border bg-card"
     >
       <div aria-hidden className={cn("absolute inset-x-0 top-0 h-0.5", tone === "bull" ? "bg-bull" : tone === "bear" ? "bg-bear" : "bg-brass")} />
-      <div className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div data-reveal="rating">
+      <div className="p-4 @md:p-6">
+        <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
+          <div data-reveal="rating" className="min-w-0">
             <p className="text-sm text-muted-foreground">Committee verdict on {verdict.asset}</p>
-            <p className={cn("font-heading text-4xl font-bold tracking-tight sm:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
+            <p className={cn("font-heading text-4xl font-bold tracking-tight break-words @md:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
           </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm" data-reveal="rating">
-            <dt className="text-muted-foreground">Confidence</dt>
-            <dd className="num text-right font-semibold">{score(verdict.confidence)}</dd>
-            <dt className="text-muted-foreground">Kronos p(up)</dt>
-            <dd className="num text-right font-semibold">{pct(verdict.p_up)}</dd>
-            <dt className="text-muted-foreground">Stop</dt>
-            <dd className="num text-right font-semibold text-bear">{formatPrice(verdict.stop)}</dd>
-            <dt className="text-muted-foreground">Target</dt>
-            <dd className="num text-right font-semibold text-bull">{formatPrice(verdict.target)}</dd>
+          <dl className="grid grid-cols-2 gap-2 text-sm @lg:w-64" data-reveal="rating">
+            {stats.map(([label, value, className]) => (
+              <div key={label} className="rounded-lg bg-raised px-2.5 py-1.5">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className={cn("num font-semibold", className)}>{value}</dd>
+              </div>
+            ))}
           </dl>
         </div>
         <RatingRail verdict={verdict.verdict} />
         <LegendsStrip legends={verdict.legends} />
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <section data-reveal="case" className="rounded-xl border border-bull/25 bg-bull/5 p-3.5">
-            <h3 className="text-sm font-semibold text-bull">Bull case</h3>
-            <p className="mt-1 text-sm">{verdict.bull_summary}</p>
-          </section>
-          <section data-reveal="case" className="rounded-xl border border-bear/25 bg-bear/5 p-3.5">
-            <h3 className="text-sm font-semibold text-bear">Bear case</h3>
-            <p className="mt-1 text-sm">{verdict.bear_summary}</p>
-          </section>
-        </div>
+        {cases.length > 0 && (
+          <div className={cn("mt-5 grid gap-3", cases.length === 2 && "@md:grid-cols-2")}>
+            {cases.map(([side, text]) => (
+              <section
+                key={side}
+                data-reveal="case"
+                className={cn("rounded-xl border p-3.5", side === "Bull" ? "border-bull/25 bg-bull/5" : "border-bear/25 bg-bear/5")}
+              >
+                <h3 className={cn("text-sm font-semibold", side === "Bull" ? "text-bull" : "text-bear")}>{side} case</h3>
+                <p className="mt-1 text-sm break-words">{text}</p>
+              </section>
+            ))}
+          </div>
+        )}
       </div>
-      <footer data-reveal="footer" className="flex items-center justify-between gap-3 border-t px-5 py-3 sm:px-6">
+      <footer data-reveal="footer" className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 @md:px-6">
         <span className="num text-xs text-muted-foreground">Decision #{verdict.decision_id}</span>
         {debateLink && (
           <Link href={`/decisions/${verdict.decision_id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-brass hover:underline">

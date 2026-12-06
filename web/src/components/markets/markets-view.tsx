@@ -1,102 +1,57 @@
 "use client";
 
-import { Clock, Star } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { PageHeader } from "@/components/herd/panel";
 import { EmptyBlock, QueryState, SkeletonRows } from "@/components/herd/query-state";
 import { AssetMark } from "@/components/herd/signals";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useStored } from "@/hooks/use-stored";
-import { useTicks, type LiveTick } from "@/hooks/use-ticks";
-import { usePrice, useTokens } from "@/lib/api/queries";
-import type { SodaxToken } from "@/lib/api/types";
-import { DEFAULT_WATCHLIST, PREF } from "@/lib/prefs";
-import { cn } from "@/lib/utils";
-import { LivePrice } from "./live-price";
-import { MARKET_CLOSED_TEXT, useStocksNotice } from "./stocks-notice";
+import { useHTokens } from "@/lib/api/queries";
+import type { HToken } from "@/lib/api/types";
+import { bareSymbol, formatPrice, shortId } from "@/lib/format";
 
 const TABS = [
-  { id: "crypto", label: "Crypto", kinds: ["native", "crypto"] },
-  { id: "stocks", label: "Stocks", kinds: ["stock"] },
-  { id: "stables", label: "Stables", kinds: ["stable"] },
+  { id: "crypto", label: "Crypto" },
+  { id: "stock", label: "Stocks" },
+  { id: "index", label: "Index" },
 ] as const;
 
-function MarketHoursNote({ stock }: { stock: string }) {
-  const price = usePrice(stock);
-  if (price.data?.market_open !== false) return null;
-  return (
-    <p className="mb-3 flex items-start gap-2 rounded-lg border border-brass/40 bg-brass/5 px-3 py-2 text-sm">
-      <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-brass" />
-      {MARKET_CLOSED_TEXT}. Stock trades are blocked until the open.
-    </p>
-  );
-}
+export const priceSource = (t: Pick<HToken, "source" | "kind">) => (t.kind === "stable" ? "Fixed at $1.00" : `Hyperliquid ${t.source}`);
 
-function PriceCell({ asset, tick }: { asset: string; tick?: LiveTick }) {
-  const price = usePrice(asset);
+function MarketRows({ tokens }: { tokens: HToken[] }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
-      {price.data?.stale && !tick && <span className="rounded bg-brass/15 px-1.5 text-xs text-brass">stale</span>}
-      <LivePrice tick={tick} fallback={price.data?.px} />
-    </span>
-  );
-}
-
-interface RowsProps {
-  tokens: SodaxToken[];
-  watchlist: string[];
-  onToggle: (t: SodaxToken) => void;
-}
-
-function MarketRows({ tokens, watchlist, onToggle }: RowsProps) {
-  const ticks = useTicks(tokens.map((t) => t.symbol));
-  const sorted = tokens.toSorted((a, b) => Number(watchlist.includes(b.symbol)) - Number(watchlist.includes(a.symbol)));
-  return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
+    <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted-foreground">
-          <tr className="border-b">
-            <th scope="col" className="w-10 py-2.5 pl-4 font-medium">
-              <span className="sr-only">Watchlist</span>
-            </th>
-            <th scope="col" className="py-2.5 font-medium">Asset</th>
-            <th scope="col" className="py-2.5 text-right font-medium">Price</th>
-            <th scope="col" className="hidden py-2.5 pr-4 text-right font-medium sm:table-cell">Trades against</th>
+        <thead className="text-left text-muted-foreground">
+          <tr className="border-b bg-accent/30">
+            <th scope="col" className="hidden w-12 px-4 py-3 font-medium sm:table-cell">#</th>
+            <th scope="col" className="px-4 py-3 font-medium sm:pl-0">Name</th>
+            <th scope="col" className="hidden py-3 font-medium sm:table-cell">Price source</th>
+            <th scope="col" className="hidden py-3 font-medium md:table-cell">Contract</th>
+            <th scope="col" className="px-4 py-3 text-right font-medium">Price</th>
           </tr>
         </thead>
         <tbody>
-          {sorted.map((t) => {
-            const watched = watchlist.includes(t.symbol);
-            return (
-              <tr key={t.symbol} className="border-b last:border-0 hover:bg-raised/60">
-                <td className="py-2 pl-4">
-                  <button
-                    type="button"
-                    aria-pressed={watched}
-                    aria-label={watched ? `Remove ${t.symbol} from watchlist` : `Add ${t.symbol} to watchlist`}
-                    onClick={() => onToggle(t)}
-                    className="grid size-8 place-items-center rounded-md hover:bg-raised"
-                  >
-                    <Star aria-hidden className={cn("size-4", watched ? "fill-brass text-brass" : "text-muted-foreground")} />
-                  </button>
-                </td>
-                <td className="py-2">
-                  <Link href={`/markets/${t.symbol}`} className="flex items-center gap-3 rounded-md hover:text-brass">
-                    <AssetMark symbol={t.symbol} kind={t.kind} />
-                    <span className="min-w-0">
-                      <span className="block font-medium">{t.symbol}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{t.name}</span>
-                    </span>
-                  </Link>
-                </td>
-                <td className="py-2 pr-4 text-right font-medium sm:pr-0">
-                  <PriceCell asset={t.symbol} tick={ticks[t.symbol]} />
-                </td>
-                <td className="hidden py-2 pr-4 text-right text-muted-foreground sm:table-cell">{t.tradable_quotes.join(", ")}</td>
-              </tr>
-            );
-          })}
+          {tokens.map((t, i) => (
+            <tr key={t.symbol} className="border-b transition-colors last:border-0 hover:bg-accent/50">
+              <td className="hidden px-4 py-4 text-muted-foreground sm:table-cell">{i + 1}</td>
+              <td className="px-4 py-4 sm:pl-0">
+                <Link href={`/markets/${bareSymbol(t.symbol)}`} className="flex items-center gap-3 rounded-md hover:text-brass">
+                  <AssetMark symbol={bareSymbol(t.symbol)} kind={t.kind} />
+                  <span className="min-w-0">
+                    <span className="block font-medium">{t.symbol}</span>
+                    <span className="block truncate text-xs text-muted-foreground sm:hidden">{priceSource(t)}</span>
+                  </span>
+                </Link>
+              </td>
+              <td className="hidden py-4 text-muted-foreground sm:table-cell">{priceSource(t)}</td>
+              <td className="hidden py-4 font-mono text-xs text-muted-foreground md:table-cell">{shortId(t.address)}</td>
+              <td className="num px-4 py-4 text-right font-medium">
+                <span className="inline-flex items-center gap-1.5">
+                  {t.stale && <span className="rounded bg-brass/15 px-1.5 text-xs text-brass">stale</span>}${formatPrice(t.price)}
+                </span>
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -104,46 +59,36 @@ function MarketRows({ tokens, watchlist, onToggle }: RowsProps) {
 }
 
 export function MarketsView() {
-  const tokens = useTokens();
-  const firstStock = tokens.data?.find((x) => x.kind === "stock")?.symbol;
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("crypto");
-  const [watchlist, setWatchlist] = useStored(PREF.watchlist, DEFAULT_WATCHLIST);
-  const notice = useStocksNotice();
-
-  const toggle = (t: SodaxToken) => {
-    const flip = () => setWatchlist(watchlist.includes(t.symbol) ? watchlist.filter((s) => s !== t.symbol) : [...watchlist, t.symbol]);
-    if (t.kind === "stock" && !watchlist.includes(t.symbol)) notice.guard(flip);
-    else flip();
-  };
-
+  const tokens = useHTokens();
   return (
     <>
-      <PageHeader title="Markets" description="Everything here trades on Hedera mainnet: tokens on SaucerSwap, tokenized stocks through SODAX. Prices stream live." />
-      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList className="mb-4 h-10">
+      <PageHeader
+        title="Markets"
+        description="The h-tokens your fund can hold on Hedera testnet. Prices follow Hyperliquid, including its xyz stock and index perps, and refresh every 15 seconds."
+      />
+      <Tabs defaultValue="crypto">
+        <TabsList className="mb-4">
           {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="px-4">
+            <TabsTrigger key={t.id} value={t.id} className="px-5">
               {t.label}
             </TabsTrigger>
           ))}
         </TabsList>
         {TABS.map((t) => (
           <TabsContent key={t.id} value={t.id}>
-            {t.id === "stocks" && firstStock && <MarketHoursNote stock={firstStock} />}
             <QueryState query={tokens} label="markets" skeleton={<SkeletonRows rows={6} />}>
               {(list) => {
-                const rows = list.filter((x) => (t.kinds as readonly string[]).includes(x.kind));
+                const rows = list.filter((x) => x.kind === t.id);
                 return rows.length ? (
-                  <MarketRows tokens={rows} watchlist={watchlist} onToggle={toggle} />
+                  <MarketRows tokens={rows} />
                 ) : (
-                  <EmptyBlock title={`No ${t.label.toLowerCase()} available`}>SODAX lists nothing in this group on Hedera right now.</EmptyBlock>
+                  <EmptyBlock title={`No ${t.label.toLowerCase()} tokens yet`}>None are deployed in this group on testnet.</EmptyBlock>
                 );
               }}
             </QueryState>
           </TabsContent>
         ))}
       </Tabs>
-      {notice.dialog}
     </>
   );
 }

@@ -203,7 +203,7 @@ export function AssetView({ asset }: { asset: string }) {
           </p>
         </div>
       </header>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel title="Hourly candles with Kronos 24h forecast" bodyClassName="p-2 sm:p-3">
           {history.isError ? (
             <ErrorBlock label="price history" error={history.error} onRetry={() => history.refetch()} />

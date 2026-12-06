@@ -4,7 +4,9 @@ import type {
   Candle,
   DecisionSummary,
   DecisionWire,
+  Fund,
   HcsRecord,
+  HToken,
   HerdrEvent,
   Limits,
   LlmConnection,
@@ -240,7 +242,7 @@ export const hcsRecords = (id: number): HcsRecord[] => [
     seq: 1200 + id,
     topic_id: "0.0.4821990",
     tx_id: `0.0.4821337@17650${id}0001.000`,
-    hashscan_url: `https://hashscan.io/mainnet/topic/0.0.4821990/message/${1200 + id}`,
+    hashscan_url: `https://hashscan.io/testnet/topic/0.0.4821990/message/${1200 + id}`,
   },
 ];
 
@@ -378,3 +380,69 @@ export const NEWS: NewsItem[] = [
 ];
 
 export const LEGEND_NAMES = LEGENDS;
+
+const addr = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+const htoken = (symbol: string, kind: HToken["kind"], source: string, price: number, n: number): HToken => ({
+  symbol,
+  address: addr(0x4a00 + n),
+  decimals: symbol === "hUSDC" ? 6 : 18,
+  kind,
+  source,
+  price: String(price),
+  stale: false,
+});
+
+export const HTOKENS: HToken[] = [
+  htoken("hUSDC", "stable", "", 1, 0),
+  htoken("hHBAR", "crypto", "HBAR", 0.2814, 1),
+  htoken("hBTC", "crypto", "BTC", 98_455.1, 2),
+  htoken("hETH", "crypto", "ETH", 3_714.8, 3),
+  htoken("hSOL", "crypto", "SOL", 231.4, 4),
+  htoken("hNVDA", "stock", "xyz:NVDA", 184.62, 5),
+  htoken("hAAPL", "stock", "xyz:AAPL", 241.18, 6),
+  htoken("hTSLA", "stock", "xyz:TSLA", 402.77, 7),
+  htoken("hMSFT", "stock", "xyz:MSFT", 468.21, 8),
+  htoken("hGOOGL", "stock", "xyz:GOOGL", 192.36, 9),
+  htoken("hAMZN", "stock", "xyz:AMZN", 226.4, 10),
+  htoken("hSP500", "index", "xyz:SP500", 6_082.5, 11),
+  htoken("hNDX", "index", "xyz:XYZ100", 21_604.9, 12),
+];
+
+const SEED_HOLDINGS: [string, number][] = [
+  ["hUSDC", 9_820],
+  ["hNVDA", 22.4],
+  ["hBTC", 0.041],
+  ["hSP500", 0.52],
+  ["hETH", 0.6],
+];
+
+export function makeFund(name: string, symbol: string): Fund {
+  const holdings = SEED_HOLDINGS.map(([sym, qty]) => {
+    const t = HTOKENS.find((h) => h.symbol === sym)!;
+    return { symbol: sym, address: t.address, balance: String(qty), valueUsd: (qty * Number(t.price)).toFixed(2), weight: 0 };
+  });
+  const nav = holdings.reduce((s, h) => s + Number(h.valueUsd), 0);
+  return {
+    vault: "0x7a3be1c29e04d0f5b2a6c8e1d9f04b3a2c5e8d17",
+    name,
+    symbol,
+    manager: "0x5262c1cC5a74ed6BDEFC2C6908C19B1A11af9133",
+    executor: "0x5262c1cC5a74ed6BDEFC2C6908C19B1A11af9133",
+    uaid: "uaid:aid:7kVnq2pX9sGfH3mWbR8tYcLz4dE6uJ1aN5oQ;uid=0x7a3be1c29e04d0f5b2a6c8e1d9f04b3a2c5e8d17;registry=herdr;proto=hcs-10;nativeId=hedera:testnet:0.0.5148822",
+    decisionsTopic: "0.0.5148901",
+    navUsd: nav.toFixed(2),
+    sharePriceUsd: "1.0412",
+    paused: false,
+    holdings: holdings.map((h) => ({ ...h, weight: Number(h.valueUsd) / nav })),
+    pending: { depositUsdc: "2500", redeemShares: "120", investors: 3 },
+    lastSettle: { ts: ago(6), tx: "0x9f1c2b7e4d3a0c8b6e5f4a3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b" },
+    hashscan: "https://hashscan.io/testnet",
+  };
+}
+
+export const fundEvents = ({ vault, name, symbol }: Fund): Omit<HerdrEvent, "id">[] => [
+  { ts: ago(0.3), source: "executor", type: "fund.trade", severity: "info", payload: { fund: vault, decision_id: 42, in: "hUSDC", out: "hNVDA", amountIn: "1000", amountOut: "5.41", tx: "0x3b9d1e7a5c2f4e6d8a0b1c3e5f7a9d2b4c6e8f0a1b3d5e7f9a2c4b6d8e0f1a3c" }, cause_id: null, depth: 1 },
+  { ts: ago(2.5), source: "executor", type: "fund.trade", severity: "info", payload: { fund: vault, decision_id: 40, in: "hUSDC", out: "hBTC", amountIn: "4000", amountOut: "0.0406", tx: "0x5c1e9a3b7d2f4c6e8a0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c" }, cause_id: null, depth: 1 },
+  { ts: ago(6), source: "executor", type: "fund.settled", severity: "info", payload: { fund: vault, nav: "24871.30", share: "1.0412", deposits: 4, redemptions: 1, tx: "0x9f1c2b7e4d3a0c8b6e5f4a3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b" }, cause_id: null, depth: 0 },
+  { ts: ago(30), source: "executor", type: "fund.created", severity: "info", payload: { fund: vault, name, symbol }, cause_id: null, depth: 0 },
+];

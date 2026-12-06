@@ -19,11 +19,14 @@ const INVALIDATES: Record<string, QueryKey[]> = {
   "mode.changed": [keys.mode, keys.portfolio],
   "limits.changed": [keys.limits],
   "risk.breach": [keys.mode, keys.decisions],
+  "fund.trade": [keys.fund],
+  "fund.settled": [keys.fund],
+  "fund.created": [keys.fund],
 };
 
 const ENDS_RUN = new Set(["verdict", "failed"]);
 
-const TOASTED = new Set(["order.filled", "approval.pending", "risk.breach", "llm.unavailable", "llm.budget_exhausted", "monitor.fired"]);
+const TOASTED = new Set(["fund.trade", "fund.settled", "order.filled","approval.pending", "risk.breach", "llm.unavailable", "llm.budget_exhausted", "monitor.fired"]);
 
 export function useLiveEvents() {
   const qc = useQueryClient();

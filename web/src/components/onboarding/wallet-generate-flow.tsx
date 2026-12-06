@@ -33,8 +33,8 @@ function FundPanel({ address, onFunded }: { address: string; onFunded: (w: Walle
 
   return (
     <div className="grid max-w-2xl gap-5 rounded-xl border p-4 sm:grid-cols-[auto_1fr]">
-      <div className="w-fit rounded-lg bg-[#ece7da] p-2.5">
-        <QRCodeSVG value={address} size={132} bgColor="#ece7da" fgColor="#0a191c" title={`QR code for ${address}`} />
+      <div className="w-fit rounded-lg bg-white p-2.5">
+        <QRCodeSVG value={address} size={132} bgColor="#ffffff" fgColor="#101010" title={`QR code for ${address}`} />
       </div>
       <div className="min-w-0 space-y-3">
         <p className="text-sm">Send at least {MIN_FUNDING_HBAR} HBAR to this address. Hedera creates the account on the first deposit.</p>
