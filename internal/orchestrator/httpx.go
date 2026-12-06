@@ -103,6 +103,8 @@ func statusFor(err error) (int, string) {
 		return http.StatusTooManyRequests, "busy"
 	case errors.Is(err, ErrNotExecutable):
 		return http.StatusConflict, "not_executable"
+	case errors.Is(err, ErrNotWakeable):
+		return http.StatusConflict, "not_wakeable"
 	case errors.Is(err, ErrInvalidSettings):
 		return http.StatusBadRequest, "invalid_settings"
 	}

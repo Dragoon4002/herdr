@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -50,13 +51,36 @@ func (w *Waker) Consume(ctx context.Context, pool *pgxpool.Pool) error {
 	return events.Consume(ctx, pool, WAKE_CONSUMER, WAKE_TYPES, w.Handle)
 }
 
-// Handle wakes the committee only for depth-0 allowlisted events; AI-caused events are notify-only.
+var ErrNotWakeable = errors.New("orchestrator: event cannot wake the committee")
+
+// Wakeable admits only depth-0 allowlisted events for an asset; AI-caused events are notify-only.
+func Wakeable(e events.Event) (wakePayload, error) {
+	p := parsePayload(e.Payload)
+	if !slices.Contains(WAKE_TYPES, e.Type) || e.Depth > 0 || p.Asset == "" || p.alreadyExecuted() {
+		return p, ErrNotWakeable
+	}
+	return p, nil
+}
+
+func wakeRequest(e events.Event, p wakePayload, skipFilter bool) Request {
+	return Request{Asset: p.Asset, Kind: p.Kind, Source: p.source(), Trigger: wakeTrigger(e), Act: true, CauseEventID: e.ID, SkipFilter: skipFilter}
+}
+
+// Trigger is a manual wake: it bypasses the hold backoff, never the depth rule.
+func (w *Waker) Trigger(ctx context.Context, e events.Event, skipFilter bool) (Outcome, error) {
+	p, err := Wakeable(e)
+	if err != nil {
+		return Outcome{}, err
+	}
+	return w.pipeline.Run(ctx, wakeRequest(e, p, skipFilter))
+}
+
 func (w *Waker) Handle(ctx context.Context, e events.Event) error {
 	if !slices.Contains(WAKE_TYPES, e.Type) {
 		return nil
 	}
-	payload := parsePayload(e.Payload)
-	if e.Depth > 0 || payload.Asset == "" || payload.alreadyExecuted() || !w.llmReady(ctx) {
+	payload, err := Wakeable(e)
+	if err != nil || !w.llmReady(ctx) {
 		return w.inbox.AddInbox(ctx, e.ID)
 	}
 	now := w.now()
@@ -64,7 +88,7 @@ func (w *Waker) Handle(ctx context.Context, e events.Event) error {
 		slog.Info("wake: asset backing off after holds", "asset", payload.Asset, "event", e.ID)
 		return w.inbox.AddInbox(ctx, e.ID)
 	}
-	out, err := w.pipeline.Run(ctx, Request{Asset: payload.Asset, Kind: payload.Kind, Source: payload.source(), Trigger: wakeTrigger(e), Act: true, CauseEventID: e.ID})
+	out, err := w.pipeline.Run(ctx, wakeRequest(e, payload, false))
 	if err != nil {
 		// A failed run must not wedge the cursor; the human sees it in the inbox instead.
 		slog.Warn("wake: pipeline failed", "event", e.ID, "err", err)
@@ -96,7 +120,7 @@ func parsePayload(raw json.RawMessage) wakePayload {
 func (p wakePayload) source() string {
 	switch {
 	case p.MonitorID != nil:
-		return fmt.Sprintf("rule:%d", *p.MonitorID)
+		return fmt.Sprintf("rule:monitor:%d", *p.MonitorID)
 	case p.StrategyID != nil:
 		return fmt.Sprintf("rule:strategy:%d", *p.StrategyID)
 	}

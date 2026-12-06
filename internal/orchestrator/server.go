@@ -152,12 +152,16 @@ func (s *Server) decision(w http.ResponseWriter, r *http.Request) {
 // trigger replays one stored event through the wake path (same guards) without blocking the caller.
 func (s *Server) trigger(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		EventID int64 `json:"event_id"`
+		EventID    int64 `json:"event_id"`
+		SkipFilter bool  `json:"skip_filter"`
 	}
 	if !decodeBody(w, r, &req) {
 		return
 	}
 	e, err := s.Store.Event(r.Context(), req.EventID)
+	if err == nil {
+		_, err = Wakeable(e)
+	}
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -171,8 +175,8 @@ func (s *Server) trigger(w http.ResponseWriter, r *http.Request) {
 		defer done()
 		ctx, cancel := context.WithTimeout(ctx, TRIGGER_TIMEOUT)
 		defer cancel()
-		if err := s.Waker.Handle(ctx, e); err != nil {
-			slog.Warn("trigger: handle", "event", e.ID, "err", err)
+		if _, err := s.Waker.Trigger(ctx, e, req.SkipFilter); err != nil {
+			slog.Warn("trigger: run", "event", e.ID, "err", err)
 		}
 	}(context.WithoutCancel(r.Context()))
 	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "event_id": e.ID})
