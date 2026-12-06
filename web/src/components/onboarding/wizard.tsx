@@ -8,6 +8,7 @@ import { useStored } from "@/hooks/use-stored";
 import { PREF } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { AssociateStep } from "./associate-step";
+import { ConnectionsStep } from "./connections-step";
 import { FinishStep } from "./finish-step";
 import { ForecastStep } from "./forecast-step";
 import { ModelStep } from "./model-step";
@@ -21,6 +22,7 @@ const STEPS = [
   { id: "model", label: "AI model" },
   { id: "forecast", label: "Forecasting", optional: true },
   { id: "wallet", label: "Wallet" },
+  { id: "connections", label: "Connections", optional: true },
   { id: "associate", label: "Token access", optional: true },
   { id: "risk", label: "Risk" },
   { id: "watchlist", label: "Watchlist" },
@@ -28,7 +30,7 @@ const STEPS = [
 ] as const;
 
 // The passphrase lives only in memory, so a reload before the wallet exists restarts from the top.
-const FIRST_RESUMABLE = STEPS.findIndex((s) => s.id === "associate");
+const FIRST_RESUMABLE = STEPS.findIndex((s) => s.id === "connections");
 
 function Progress({ current }: { current: number }) {
   return (
@@ -84,6 +86,7 @@ export function SetupWizard() {
     ),
     forecast: <ForecastStep onDone={next} />,
     wallet: <WalletStep passphrase={passphrase} onDone={next} />,
+    connections: <ConnectionsStep onDone={next} />,
     associate: <AssociateStep onDone={next} />,
     risk: <RiskStep onDone={next} />,
     watchlist: <WatchlistStep onDone={next} />,

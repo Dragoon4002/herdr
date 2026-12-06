@@ -1,5 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type {
+  NetworkSettings,
+  NetworkSettingsUpdate,
   Action,
   Approval,
   Backtest,
@@ -42,6 +44,7 @@ function freshDb() {
     nextDecisionId: 44,
     decisionActions: new Map<number, Action>(),
     demoScriptPlayed: false,
+    network: { hedera_rpc: { url_masked: "https://mainnet.hashio.io/api", source: "default" }, sodax_key_set: false } as NetworkSettings,
     forecast: { backend: "builtin_cpu", url: "http://forecast:8090", token_set: false, preset: "balanced", paths: 30, max_context: 256, watchlist: ["HBAR", "NVDA", "SAUCE"], tf: "1h" } as ForecastSettings,
   };
 }
@@ -223,6 +226,8 @@ function equityCurve(): [string, number][] {
 }
 
 const api = (path: string) => `*/api${path}`;
+
+const maskUrl = (url: string) => url.replace(/([/=])([A-Za-z0-9_-]{6})[A-Za-z0-9_-]{6,}/g, "$1$2…");
 
 // Stands in for the HttpOnly session cookie; survives reloads like a real cookie would.
 export const MOCK_SESSION_KEY = "herdr.mock.session";
@@ -536,6 +541,22 @@ export const handlers = [
     await sleep(Math.min(2500, 400 + perPath * db.forecast.paths * (db.forecast.max_context / 256) * 0.3));
     if (db.forecast.backend === "off") return err(409, "forecast_off", "Forecasting is off. Pick a backend first.");
     return HttpResponse.json({ reachable: true, device: devices[db.forecast.backend], latency_ms: Math.round(perPath * db.forecast.paths * (db.forecast.max_context / 256) + 120), p_up: 0.71 });
+  }),
+  http.get(api("/executor/settings/network"), () => HttpResponse.json(db.network)),
+  http.put(api("/executor/settings/network"), async ({ request }) => {
+    const body = (await request.json()) as NetworkSettingsUpdate;
+    await sleep(600);
+    if (body.hedera_rpc_url !== undefined) {
+      const url = body.hedera_rpc_url.trim();
+      if (url && !/^https?:\/\/[^\s/]+/.test(url)) return err(422, "rpc_invalid", "That RPC URL didn’t answer eth_chainId.");
+      if (/testnet|previewnet/.test(url)) return err(422, "rpc_wrong_chain", "That RPC is not Hedera mainnet (chain id 0x127).");
+      db.network.hedera_rpc = url ? { url_masked: maskUrl(url), source: "user" } : { url_masked: "https://mainnet.hashio.io/api", source: "default" };
+    }
+    if (body.sodax_api_key !== undefined) {
+      if (body.sodax_api_key.length < 16) return err(422, "sodax_key_invalid", "SODAX rejected that key.");
+      db.network.sodax_key_set = true;
+    }
+    return HttpResponse.json(db.network);
   }),
   http.get(api("/orchestrator/agent-tokens"), () => HttpResponse.json({ tokens: db.tokens })),
   http.post(api("/orchestrator/agent-tokens"), async ({ request }) => {

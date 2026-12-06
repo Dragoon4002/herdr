@@ -21,9 +21,11 @@ import type { LlmConnection } from "@/lib/api/types";
 import { formatQty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AgentsSection } from "./agents-section";
+import { ConnectionsForm } from "./connections-form";
 
 const SECTIONS = [
   { id: "models", title: "AI models" },
+  { id: "connections", title: "Connections" },
   { id: "forecast", title: "Forecast" },
   { id: "agents", title: "Connected agents" },
   { id: "wallet", title: "Wallet" },
@@ -196,6 +198,7 @@ function ModeSection() {
 
 const BODIES: Record<(typeof SECTIONS)[number]["id"], () => ReactNode> = {
   models: () => <ModelsSection />,
+  connections: () => <ConnectionsForm />,
   forecast: () => <ForecastForm onSaved={() => toast.success("Forecast settings saved.")} />,
   agents: () => <AgentsSection />,
   wallet: () => <WalletSection />,

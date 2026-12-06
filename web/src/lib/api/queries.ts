@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
 import type {
+  NetworkSettings,
+  NetworkSettingsUpdate,
   Action,
   AgentToken,
   Approval,
@@ -55,6 +57,7 @@ export const keys = {
   strategies: ["strategies"] as const,
   llm: ["llm"] as const,
   agentTokens: ["agent-tokens"] as const,
+  network: ["network-settings"] as const,
 };
 
 export function useTokens(kind?: TokenKind) {
@@ -315,3 +318,10 @@ export function useLogout() {
 
 export const useExecuteDecision = () =>
   useInvalidating((id: number) => api<ProposeResult>("orchestrator", `/decisions/${id}/execute`, { body: {} }), [keys.orders, keys.approvals, keys.portfolio, keys.decisions]);
+
+export function useNetworkSettings() {
+  return useQuery({ queryKey: keys.network, queryFn: ({ signal }) => api<NetworkSettings>("executor", "/settings/network", { signal }) });
+}
+
+export const useSaveNetworkSettings = () =>
+  useInvalidating((body: NetworkSettingsUpdate) => api<NetworkSettings>("executor", "/settings/network", { method: "PUT", body }), [keys.network]);

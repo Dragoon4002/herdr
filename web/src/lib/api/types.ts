@@ -397,3 +397,13 @@ export type ChatEvent =
   | { event: "proposal"; data: ChatProposal }
   | { event: "done"; data: { session_id: string } }
   | { event: "error"; data: { code: string; message: string } };
+
+export interface NetworkSettings {
+  hedera_rpc: { url_masked: string; source: "user" | "env" | "default" };
+  sodax_key_set: boolean;
+}
+
+export interface NetworkSettingsUpdate {
+  hedera_rpc_url?: string;
+  sodax_api_key?: string;
+}
