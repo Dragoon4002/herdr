@@ -134,7 +134,15 @@ func (h *HTTP) walletGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info, err := h.Wallet.Generate(r.Context(), body.Passphrase)
-	respond(w, info, err)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	backup, err := h.Wallet.Backup(r.Context())
+	respond(w, struct {
+		wallet.Info
+		Backup wallet.Backup `json:"backup"`
+	}{info, backup}, err)
 }
 
 func (h *HTTP) walletUnlock(w http.ResponseWriter, r *http.Request) {
