@@ -37,12 +37,25 @@ type SettleResult struct {
 	Redemptions   *big.Int
 }
 
+// Funds lists only vaults this key executes: the factory is shared, so another bench's fund must never become ours.
+// ponytail: one eth_call per factory fund; index FundCreated logs if the factory grows large.
 func (c *Client) Funds(ctx context.Context) ([]common.Address, error) {
 	out, err := c.call(ctx, address(c.dep.Factory), "funds")
 	if err != nil {
 		return nil, err
 	}
-	return out[0].([]common.Address), nil
+	var mine []common.Address
+	for _, vault := range out[0].([]common.Address) {
+		r := &reader{ctx: ctx, c: c, vault: vault}
+		executor := read[common.Address](r, "executor")
+		if r.err != nil {
+			return nil, r.err
+		}
+		if executor == c.from {
+			mine = append(mine, vault)
+		}
+	}
+	return mine, nil
 }
 
 func (c *Client) Quote(ctx context.Context, tokenIn, tokenOut common.Address, amountIn *big.Int) (*big.Int, error) {
