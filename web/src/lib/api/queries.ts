@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toFund, toFundSummaries, toHTokens, toSettle } from "./normalize";
 import type { StoredMessage } from "@/lib/chat-history";
 import { toDecision } from "@/lib/decision";
@@ -33,6 +33,7 @@ import type {
   LlmConnection,
   LlmConnectionInput,
   LlmRoleBinding,
+  LlmModelsQuery,
   LlmTestResult,
   ModeState,
   NewsItem,
@@ -237,6 +238,18 @@ export function useLlmRoles() {
 
 export function useAgentTokens() {
   return useQuery({
+// Own key root so connection invalidations don't re-list every provider.
+export function useLlmModels(query: LlmModelsQuery | null) {
+  return useQuery<string[]>({
+    queryKey: ["llm-models", query],
+    enabled: !!query,
+    retry: false,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => api<{ models: { id: string }[] }>("orchestrator", "/llm/models", { body: query, signal }).then((r) => r.models.map((m) => m.id)),
+  });
+}
+
     queryKey: keys.agentTokens,
     queryFn: ({ signal }) => api<{ tokens: AgentToken[] }>("orchestrator", "/agent-tokens", { signal }).then((r) => r.tokens),
   });

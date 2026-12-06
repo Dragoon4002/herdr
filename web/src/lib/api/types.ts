@@ -431,8 +431,11 @@ export interface LlmConnectionInput {
   base_url: string;
   api_key: string;
   extra_params?: Record<string, unknown>;
+  has_key: boolean;
   max_concurrency?: number;
   daily_token_budget?: number;
+export type LlmModelsQuery = { connection_id: number } | { type: LlmType; base_url: string; api_key: string };
+
 }
 
 export type LlmRole = "default" | "deep" | "quick" | "chat" | "compiler";

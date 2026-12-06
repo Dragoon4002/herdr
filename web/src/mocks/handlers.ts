@@ -12,6 +12,7 @@ import type {
   Fund,
   HerdrEvent,
   LlmConnectionInput,
+  LlmModelsQuery,
   LlmRoleBinding,
   Mode,
   Order,
@@ -576,10 +577,11 @@ export const handlers = [
   http.post(api("/orchestrator/llm/connections"), async ({ request }) => {
     const body = (await request.json()) as Omit<LlmConnectionInput, "api_key"> & { api_key?: string };
     delete body.api_key;
+    const hasKey = !!body.api_key;
     if (!body.name || !["openai", "anthropic"].includes(body.type)) return err(400, "invalid_connection", "name and type (openai|anthropic) are required");
     await sleep(300);
     const id = db.nextId++;
-    db.llm.push({ extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: false, ...body, id });
+    db.llm.push({ extra_params: {}, tls_mode: "verify", max_concurrency: 1, unlimited: false, ...body, has_key: hasKey, id });
     return HttpResponse.json({ id }, { status: 201 });
   }),
   http.post(api("/orchestrator/llm/connections/:id/test"), async ({ params }) => {
@@ -588,6 +590,14 @@ export const handlers = [
     return HttpResponse.json({ tools: true, json: true, latency_ms: 640 });
   }),
   http.get(api("/orchestrator/llm/roles"), () => HttpResponse.json({ roles: db.roles })),
+  http.post(api("/orchestrator/llm/models"), async ({ request }) => {
+    const body = (await request.json()) as LlmModelsQuery;
+    await sleep(200);
+    if ("connection_id" in body) {
+      if (!db.llm.some((c) => c.id === body.connection_id)) return err(404, "not_found", "connection not found");
+    } else if (body.api_key === "bad") return err(422, "invalid_api_key", "the provider rejected that API key");
+    return HttpResponse.json({ models: F.LLM_MODELS });
+  }),
   http.post(api("/orchestrator/llm/roles"), async ({ request }) => {
     const binding = (await request.json()) as LlmRoleBinding;
     if (!binding.role || !binding.model || !binding.connection_id) return err(400, "invalid_role", "role, connection_id and model are required");

@@ -4,13 +4,13 @@ import { Bot, CheckCircle2, Terminal, XCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/client";
-import { useAddLlmConnection, useLlmConnections, useLlmRoles, useSaveLlmRoles, useTestLlmConnection } from "@/lib/api/queries";
-import type { LlmConnectionInput, LlmType } from "@/lib/api/types";
+import { useAddLlmConnection, useLlmConnections, useLlmModels, useLlmRoles, useSaveLlmRoles, useTestLlmConnection } from "@/lib/api/queries";
+import type { LlmConnection, LlmConnectionInput, LlmModelsQuery, LlmType } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { Field, ModelField, useDebounced } from "./model-field";
 import { FieldError, StepFrame } from "./step-frame";
 
 export interface Preset {
@@ -70,16 +70,6 @@ interface FormState {
 
 const fromPreset = (p: Preset): FormState => ({ name: p.name, base_url: p.base_url, api_key: "", model: p.model, extra: p.extra, concurrency: String(p.concurrency), budget: "" });
 
-function Field({ id, label, hint, wide, children }: { id: string; label: string; hint?: string; wide?: boolean; children: React.ReactNode }) {
-  return (
-    <div className={cn("space-y-1.5", wide && "sm:col-span-2")}>
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
-
 function PresetSelect({ value, onChange }: { value: string; onChange: (p: Preset) => void }) {
   return (
     <Field id="llm-provider" label="Provider">
@@ -99,15 +89,41 @@ function PresetSelect({ value, onChange }: { value: string; onChange: (p: Preset
   );
 }
 
+function SavedKey({ conn, onReplace }: { conn: LlmConnection; onReplace: () => void }) {
+  return (
+    <div className="space-y-1.5 sm:col-span-2">
+      <p className="text-sm leading-none font-medium">API key</p>
+      <div className="flex items-center gap-3">
+        <span className="font-mono text-sm">•••• saved</span>
+        <Button type="button" variant="outline" size="sm" onClick={onReplace}>
+          Replace key
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Using the key stored for {conn.name}.</p>
+    </div>
+  );
+}
+
+function modelsQuery(preset: Preset, form: FormState, saved: LlmConnection | undefined): LlmModelsQuery | null {
+  if (saved) return { connection_id: saved.id };
+  if (preset.needsKey && !form.api_key) return null;
+  return { type: preset.type, base_url: form.base_url, api_key: form.api_key };
+}
+
 export function ConnectForm({ onConnected }: { onConnected: (c: Connected) => void }) {
   const add = useAddLlmConnection();
+  const connections = useLlmConnections();
   const [preset, setPreset] = useState(PRESETS[0]);
   const [form, setForm] = useState(() => fromPreset(PRESETS[0]));
+  const [replacing, setReplacing] = useState(false);
   const [parseError, setParseError] = useState("");
   const set = (k: keyof FormState) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const saved = replacing ? undefined : connections.data?.find((c) => c.has_key && c.type === preset.type && c.base_url === form.base_url);
+  const models = useLlmModels(useDebounced(modelsQuery(preset, form, saved)));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (saved) return onConnected({ id: saved.id, name: saved.name, model: form.model });
     let input: LlmConnectionInput;
     try {
       input = toInput(preset, form);
@@ -125,6 +141,7 @@ export function ConnectForm({ onConnected }: { onConnected: (c: Connected) => vo
         onChange={(p) => {
           setPreset(p);
           setForm(fromPreset(p));
+          setReplacing(false);
         }}
       />
       <Field id="llm-name" label="Name">
@@ -133,14 +150,13 @@ export function ConnectForm({ onConnected }: { onConnected: (c: Connected) => vo
       <Field id="llm-url" label="Base URL" wide>
         <Input id="llm-url" type="url" className="h-10" value={form.base_url} onChange={set("base_url")} required />
       </Field>
-      {preset.needsKey && (
+      {saved && preset.needsKey && <SavedKey conn={saved} onReplace={() => setReplacing(true)} />}
+      {!saved && preset.needsKey && (
         <Field id="llm-key" label="API key" hint="Stored encrypted in the vault, never shown again." wide>
           <Input id="llm-key" type="password" autoComplete="off" className="h-10" value={form.api_key} onChange={set("api_key")} required />
         </Field>
       )}
-      <Field id="llm-model" label="Model" wide>
-        <Input id="llm-model" className="h-10 font-mono" value={form.model} onChange={set("model")} required />
-      </Field>
+      <ModelField id="llm-model" label="Model" wide value={form.model} onChange={(model) => setForm((f) => ({ ...f, model }))} models={models} />
       <Field id="llm-extra" label="Extra params (JSON)" hint="Sent with every request, e.g. reasoning settings." wide>
         <Textarea id="llm-extra" className="font-mono" rows={2} value={form.extra} onChange={set("extra")} />
       </Field>
@@ -157,7 +173,7 @@ export function ConnectForm({ onConnected }: { onConnected: (c: Connected) => vo
       )}
       <div className="sm:col-span-2">
         <Button type="submit" variant="outline" className="h-10" disabled={add.isPending}>
-          {add.isPending ? "Connecting…" : "Connect"}
+          {add.isPending ? "Connecting…" : saved ? "Use saved connection" : "Connect"}
         </Button>
       </div>
     </form>
@@ -174,18 +190,11 @@ function TestLine({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
-function ModelInput({ id, label, hint, value, onChange }: { id: string; label: string; hint: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <Field id={id} label={label} hint={hint}>
-      <Input id={id} className="h-10 font-mono" value={value} onChange={(e) => onChange(e.target.value)} required />
-    </Field>
-  );
-}
-
 // Unbound roles fall back to "default", so the deep model there covers the committee and the compiler.
 export function RolePicker({ connection, onSaved }: { connection: Connected; onSaved: () => void }) {
   const test = useTestLlmConnection();
   const save = useSaveLlmRoles();
+  const models = useLlmModels({ connection_id: connection.id });
   const [deep, setDeep] = useState(connection.model);
   const [quick, setQuick] = useState(connection.model);
   const result = test.data;
@@ -198,8 +207,8 @@ export function RolePicker({ connection, onSaved }: { connection: Connected; onS
         Pick models on <span className="">{connection.name}</span>.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <ModelInput id="role-deep" label="Deep model" hint="Committee, debate and portfolio manager." value={deep} onChange={setDeep} />
-        <ModelInput id="role-quick" label="Quick model" hint="Chat replies, analysts, summaries." value={quick} onChange={setQuick} />
+        <ModelField id="role-deep" label="Deep model" hint="Committee, debate and portfolio manager." value={deep} onChange={setDeep} models={models} />
+        <ModelField id="role-quick" label="Quick model" hint="Chat replies, analysts, summaries." value={quick} onChange={setQuick} models={models} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="outline" className="h-9" disabled={test.isPending} onClick={() => test.mutate({ id: connection.id, model: deep })}>
