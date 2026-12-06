@@ -7,28 +7,15 @@ import { useState, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api/client";
+import { handleApiError } from "@/lib/session";
 
 const MOCKS_ENABLED = process.env.NEXT_PUBLIC_API_MOCKS === "1";
 const NO_RETRY_STATUSES = new Set([400, 401, 403, 404, 422]);
 
-const UNAUTHENTICATED = 401;
-const NO_LOGIN_ROUTES = ["/login", "/setup"];
-export const RETURN_TO_KEY = "herdr.return_to";
-
-function redirectToLogin(err: unknown) {
-  if (!(err instanceof ApiError) || err.status !== UNAUTHENTICATED) return;
-  const { pathname } = window.location;
-  if (NO_LOGIN_ROUTES.some((r) => pathname.startsWith(r))) return;
-  sessionStorage.setItem(RETURN_TO_KEY, pathname);
-  // Hard navigation drops every cached query that belonged to the expired session.
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.href = "/login";
-}
-
 function makeClient() {
   return new QueryClient({
-    queryCache: new QueryCache({ onError: redirectToLogin }),
-    mutationCache: new MutationCache({ onError: redirectToLogin }),
+    queryCache: new QueryCache({ onError: handleApiError }),
+    mutationCache: new MutationCache({ onError: handleApiError }),
     defaultOptions: {
       queries: {
         staleTime: 10_000,

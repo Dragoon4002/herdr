@@ -1,8 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { goToLogin } from "@/lib/session";
 import { server } from "@/mocks/server";
 import { useChat } from "./use-chat";
+
+vi.mock("@/lib/session", async (load) => ({ ...(await load<typeof import("@/lib/session")>()), goToLogin: vi.fn() }));
 
 describe("useChat", () => {
   it("streams tokens, tool calls and a verdict into one assistant turn", async () => {
@@ -31,5 +34,37 @@ describe("useChat", () => {
     await act(() => result.current.send("hi"));
     await waitFor(() => expect(result.current.turns[1]?.error).toBe("No AI model is connected."));
     expect(result.current.isStreaming).toBe(false);
+  });
+
+  it("sends an expired session to login", async () => {
+    server.use(http.post("*/api/orchestrator/chat", () => HttpResponse.json({ error: { code: "unauthenticated", message: "Sign in" } }, { status: 401 })));
+    const { result } = renderHook(() => useChat());
+    await act(() => result.current.send("hi"));
+    expect(goToLogin).toHaveBeenCalled();
+  });
+
+  it("aborts the stream when the chat unmounts", async () => {
+    let aborted = false;
+    server.use(
+      http.post("*/api/orchestrator/chat", ({ request }) => {
+        request.signal.addEventListener("abort", () => (aborted = true));
+        return new HttpResponse(new ReadableStream({ start() {} }), { headers: { "content-type": "text/event-stream" } });
+      }),
+    );
+    const { result, unmount } = renderHook(() => useChat());
+    act(() => void result.current.send("hi"));
+    await waitFor(() => expect(result.current.isStreaming).toBe(true));
+    unmount();
+    await waitFor(() => expect(aborted).toBe(true));
+  });
+
+  it("skips malformed frames", async () => {
+    const body = "event: token\ndata: {oops\n\nevent: token\ndata: {\"text\":\"ok\"}\n\nevent: done\ndata: {\"session_id\":\"s\"}\n\n";
+    server.use(http.post("*/api/orchestrator/chat", () => new HttpResponse(body, { headers: { "content-type": "text/event-stream" } })));
+    const { result } = renderHook(() => useChat());
+    await act(() => result.current.send("hi"));
+    await waitFor(() => expect(result.current.isStreaming).toBe(false));
+    expect(result.current.turns[1].text).toBe("ok");
+    expect(result.current.turns[1].error).toBeUndefined();
   });
 });

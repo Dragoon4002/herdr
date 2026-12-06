@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiStream, errorMessage } from "@/lib/api/client";
 import type { ChatEvent, ChatProposal, ToolCall, Verdict } from "@/lib/api/types";
+import { goToLogin, isSessionExpired } from "@/lib/session";
 import { readSSE } from "@/lib/sse";
 
 export interface ChatTurn {
@@ -36,11 +37,21 @@ function applyEvent(turn: ChatTurn, e: ChatEvent): ChatTurn {
   }
 }
 
+function parseEvent(event: string, data: string): ChatEvent | null {
+  try {
+    return { event, data: JSON.parse(data) } as ChatEvent;
+  } catch {
+    return null;
+  }
+}
+
 export function useChat() {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [isStreaming, setStreaming] = useState(false);
   const sessionId = useRef<string | undefined>(undefined);
   const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abort.current?.abort(), []);
 
   const updateLast = useCallback((fn: (t: ChatTurn) => ChatTurn) => {
     setTurns((prev) => [...prev.slice(0, -1), fn(prev[prev.length - 1])]);
@@ -58,13 +69,15 @@ export function useChat() {
         await readSSE(
           res,
           (m) => {
-            const e = { event: m.event, data: JSON.parse(m.data) } as ChatEvent;
+            const e = parseEvent(m.event, m.data);
+            if (!e) return;
             if (e.event === "done") sessionId.current = e.data.session_id;
             updateLast((t) => applyEvent(t, e));
           },
           controller.signal,
         );
       } catch (err) {
+        if (isSessionExpired(err)) return goToLogin();
         if (!controller.signal.aborted) updateLast((t) => ({ ...t, error: errorMessage(err) }));
       } finally {
         if (abort.current === controller) setStreaming(false);

@@ -2,10 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiStream, type Service } from "@/lib/api/client";
+import { goToLogin, isSessionExpired } from "@/lib/session";
 import { readSSE, type SSEMessage } from "@/lib/sse";
 
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 15_000;
+
+function deliver(handle: (m: SSEMessage) => void, m: SSEMessage) {
+  try {
+    handle(m);
+  } catch {
+    // A malformed frame is dropped; the stream itself stays open.
+  }
+}
 
 export type StreamStatus = "connecting" | "open" | "retrying";
 
@@ -27,9 +36,9 @@ export function useSSE(service: Service, path: string | null, onMessage: (m: SSE
         const res = await apiStream(service, path, { signal: controller.signal });
         setStatus("open");
         attempt = 0;
-        await readSSE(res, (m) => handler.current(m), controller.signal);
-      } catch {
-        // falls through to retry
+        await readSSE(res, (m) => deliver(handler.current, m), controller.signal);
+      } catch (err) {
+        if (isSessionExpired(err)) return goToLogin();
       }
       if (controller.signal.aborted) return;
       setStatus("retrying");

@@ -4,12 +4,12 @@ import { LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { RETURN_TO_KEY } from "@/app/providers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api/client";
 import { useAuthStatus, useLogin } from "@/lib/api/queries";
+import { RETURN_TO_KEY } from "@/lib/session";
 import { Logo } from "./nav";
 
 export function LoginForm() {
