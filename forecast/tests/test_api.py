@@ -26,6 +26,8 @@ def make_body(**overrides):
 
 
 class FakeService:
+    device = "mps"
+
     def __init__(self):
         self.requests = []
 
@@ -55,7 +57,12 @@ client = TestClient(app)
 def test_health_ok_when_model_loaded(fake):
     res = client.get("/health")
     assert res.status_code == 200
-    assert res.json() == {"service": "forecast", "status": "ok", "checks": {"model": "loaded"}}
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "forecast"
+    assert body["checks"] == {"model": "loaded"}
+    assert body["device"] == "mps"
+    assert set(body["config"]) == {"paths", "max_context", "watchlist", "tf"}
 
 
 def test_health_degraded_when_model_missing(unloaded):
@@ -63,6 +70,7 @@ def test_health_degraded_when_model_missing(unloaded):
     assert res.status_code == 503
     assert res.json()["status"] == "degraded"
     assert res.json()["checks"] == {"model": "not_loaded"}
+    assert res.json()["device"] is None
 
 
 def test_forecast_unavailable_when_model_missing(unloaded):
@@ -76,7 +84,7 @@ def test_forecast_delegates_to_service(fake):
     assert res.status_code == 200
     assert res.json() == {"p_up": 0.5, "model": "fake"}
     req = fake.requests[0]
-    assert req.paths == 100
+    assert req.paths == 30
     assert req.temperature == 1.0
     assert req.top_p == 0.9
 
@@ -91,14 +99,14 @@ def test_forecast_unavailable_when_inference_fails(fake):
     assert res.json()["error"]["code"] == "forecast_unavailable"
 
 
-def test_forecast_keeps_most_recent_512_candles_sorted(fake):
+def test_forecast_keeps_most_recent_256_candles_sorted(fake):
     candles = make_candles(600)
     res = client.post("/forecast", json=make_body(candles=list(reversed(candles))))
     assert res.status_code == 200
     used = fake.requests[0].candles
-    assert len(used) == 512
+    assert len(used) == 256
     assert used[-1].ts.isoformat() == candles[-1]["ts"]
-    assert used[0].ts.isoformat() == candles[88]["ts"]
+    assert used[0].ts.isoformat() == candles[344]["ts"]
 
 
 @pytest.mark.parametrize(

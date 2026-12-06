@@ -83,12 +83,17 @@ func classify(resp *http.Response) error {
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return ErrRateLimited
-	case resp.StatusCode == http.StatusBadRequest:
-		return fmt.Errorf("%w: %s", ErrBadRequest, detail)
-	case resp.StatusCode == http.StatusBadGateway && strings.Contains(strings.ToLower(detail), "path"):
+	case isQuoteFailure(resp.StatusCode) && strings.Contains(strings.ToLower(detail), "path"):
 		return fmt.Errorf("%w: %s", ErrNoPath, detail)
+	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity:
+		return fmt.Errorf("%w: %s", ErrBadRequest, detail)
 	case resp.StatusCode == http.StatusBadGateway:
 		return fmt.Errorf("%w: %s", ErrSolver, detail)
 	}
 	return fmt.Errorf("%w: status %d: %s", ErrUnexpected, resp.StatusCode, detail)
+}
+
+// Mainnet reports quote failures as 422; 502 is the older solver form.
+func isQuoteFailure(status int) bool {
+	return status == http.StatusBadGateway || status == http.StatusUnprocessableEntity
 }

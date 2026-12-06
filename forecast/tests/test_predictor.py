@@ -6,12 +6,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.models import ForecastRequest
-from app.predictor import ForecastService, candles_to_frame, future_timestamps
+from app.models import ForecastConfig, ForecastRequest, apply_defaults
+from app.predictor import ForecastService, candles_to_frame, future_timestamps, resolve_device
 from tests.test_api import make_body, make_candles
 
 
 class FakeSampler:
+    device = "cuda"
+
     def __init__(self, delay=0.0):
         self.calls = []
         self.delay = delay
@@ -32,8 +34,11 @@ class FakeSampler:
         return closes, closes - 0.1
 
 
+CONFIG = ForecastConfig(paths=30, max_context=256, watchlist=(), tf="1h")
+
+
 def make_request(**overrides):
-    return ForecastRequest.model_validate(make_body(**overrides))
+    return apply_defaults(ForecastRequest.model_validate(make_body(**overrides)), CONFIG)
 
 
 def make_service(sampler=None, cache_size=8):
@@ -140,3 +145,23 @@ def test_future_timestamps_continue_at_candle_spacing():
     assert len(future) == 3
     assert future.iloc[0] == past.iloc[-1] + pd.Timedelta(hours=4)
     assert future.iloc[-1] == past.iloc[-1] + pd.Timedelta(hours=12)
+
+
+def test_service_reports_sampler_device():
+    assert make_service().device == "cuda"
+
+
+def test_resolve_device_keeps_explicit_choice():
+    assert resolve_device("cpu") == "cpu"
+    assert resolve_device("cuda") == "cuda"
+
+
+@pytest.mark.parametrize(
+    "cuda,mps,expected", [(True, True, "cuda"), (False, True, "mps"), (False, False, "cpu")]
+)
+def test_resolve_device_auto_prefers_cuda_then_mps(monkeypatch, cuda, mps, expected):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: mps)
+    assert resolve_device("auto") == expected
