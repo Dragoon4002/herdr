@@ -33,6 +33,11 @@ func Register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 		return err
 	}
 	server := newServer(deps, cfg)
+	if ok, err := server.LLM.BootstrapGroq(ctx, deps.Env.String("GROQ_API_KEY", "")); err != nil {
+		slog.Warn("llm: groq bootstrap failed", "err", err)
+	} else if ok {
+		slog.Info("llm: bootstrapped Groq connection from env")
+	}
 	if err := announceSetupCode(ctx, server.Auth); err != nil {
 		return err
 	}
