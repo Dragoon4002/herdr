@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/snehendu098/herdr/internal/settings"
 	"github.com/snehendu098/herdr/internal/strategy/backtest"
 	"github.com/snehendu098/herdr/internal/strategy/monitor"
 	"github.com/snehendu098/herdr/internal/strategy/schedule"
@@ -19,6 +20,7 @@ type Deps struct {
 	Engine    backtest.Engine
 	Backtests *backtest.Service
 	Scheduler *schedule.Scheduler
+	Settings  *settings.Store
 	// Reload lets runners pick up changes immediately instead of on their next poll.
 	Reload func(ctx context.Context)
 }
@@ -50,4 +52,7 @@ func Register(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /events", h.listEvents)
 	mux.HandleFunc("POST /schedule", h.upsertSchedule)
 	mux.HandleFunc("GET /schedule", h.listSchedule)
+	if d.Settings != nil {
+		registerTelegram(mux, d.Settings)
+	}
 }

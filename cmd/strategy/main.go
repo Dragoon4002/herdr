@@ -9,6 +9,7 @@ import (
 
 	"github.com/snehendu098/herdr/internal/config"
 	"github.com/snehendu098/herdr/internal/service"
+	"github.com/snehendu098/herdr/internal/settings"
 	"github.com/snehendu098/herdr/internal/strategy/api"
 	"github.com/snehendu098/herdr/internal/strategy/backtest"
 	"github.com/snehendu098/herdr/internal/strategy/monitor"
@@ -63,7 +64,7 @@ func register(ctx context.Context, mux *http.ServeMux, deps service.Deps) error 
 	}
 	reload := startLoops(ctx, deps, up)
 	startTelegram(ctx, deps)
-	api.Register(mux, api.Deps{DB: deps.DB, Catalog: up.market, Engine: engine, Backtests: backtests, Scheduler: scheduler, Reload: reload})
+	api.Register(mux, api.Deps{DB: deps.DB, Catalog: up.market, Engine: engine, Backtests: backtests, Scheduler: scheduler, Reload: reload, Settings: deps.Settings})
 	return nil
 }
 
@@ -121,10 +122,17 @@ func supervise(ctx context.Context, name string, loop func(context.Context) erro
 }
 
 func startTelegram(ctx context.Context, deps service.Deps) {
-	token, chatID := deps.Env.String("TELEGRAM_BOT_TOKEN", ""), deps.Env.String("TELEGRAM_CHAT_ID", "")
-	if token == "" || chatID == "" {
-		return
-	}
-	tg := notify.Telegram{Token: token, ChatID: chatID, BaseURL: notify.DEFAULT_BASE_URL}
+	tg := notify.Telegram{Config: telegramConfig(deps.Settings), BaseURL: notify.DEFAULT_BASE_URL}
 	go supervise(ctx, "telegram", func(ctx context.Context) error { return tg.Run(ctx, deps.DB) })
+}
+
+func telegramConfig(store *settings.Store) notify.ConfigFunc {
+	return func(ctx context.Context) (string, string, error) {
+		token, err := store.SecretOr(ctx, settings.TELEGRAM_TOKEN_KEY, "TELEGRAM_BOT_TOKEN")
+		if err != nil {
+			return "", "", err
+		}
+		chat, err := store.SecretOr(ctx, settings.TELEGRAM_CHAT_KEY, "TELEGRAM_CHAT_ID")
+		return token.Value, chat.Value, err
+	}
 }

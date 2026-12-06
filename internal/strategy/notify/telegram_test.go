@@ -41,7 +41,7 @@ func TestSendPostsToBotAPI(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer srv.Close()
-	tg := Telegram{Token: "T0K", ChatID: "42", BaseURL: srv.URL}
+	tg := Telegram{Config: fixed("T0K", "42"), BaseURL: srv.URL}
 	e := events.Event{ID: 9, Type: events.MonitorFired, Severity: events.Warn, Payload: json.RawMessage(`{"asset":"HBAR"}`)}
 	if err := tg.Handle(context.Background(), e); err != nil {
 		t.Fatal(err)
@@ -56,8 +56,19 @@ func TestSendSurfacesHTTPError(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	tg := Telegram{Token: "x", ChatID: "1", BaseURL: srv.URL}
+	tg := Telegram{Config: fixed("x", "1"), BaseURL: srv.URL}
 	if err := tg.Handle(context.Background(), events.Event{Type: events.RiskBreach, Severity: events.Critical}); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func fixed(token, chatID string) ConfigFunc {
+	return func(context.Context) (string, string, error) { return token, chatID, nil }
+}
+
+func TestUnconfiguredSkipsSend(t *testing.T) {
+	tg := Telegram{Config: fixed("", ""), BaseURL: "http://127.0.0.1:1"}
+	if err := tg.Handle(context.Background(), events.Event{Type: events.RiskBreach, Severity: events.Critical}); err != nil {
+		t.Fatalf("unconfigured must be a no-op, got %v", err)
 	}
 }

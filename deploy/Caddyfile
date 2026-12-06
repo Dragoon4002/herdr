@@ -1,6 +1,21 @@
 :3000 {
+	# Only the auth check may assert a principal; never trust one sent by a client.
+	request_header -X-Herdr-Principal
+
+	@private {
+		path /api/*
+		not path /api/orchestrator/auth/login /api/orchestrator/auth/setup /api/orchestrator/auth/status
+		not path /api/orchestrator/health /api/marketdata/health /api/strategy/health /api/executor/health
+	}
+	forward_auth @private orchestrator:8081 {
+		uri /auth/check
+		copy_headers X-Herdr-Principal
+	}
+
 	handle_path /api/orchestrator/* {
-		reverse_proxy orchestrator:8081
+		reverse_proxy orchestrator:8081 {
+			flush_interval -1
+		}
 	}
 	handle_path /api/marketdata/* {
 		reverse_proxy marketdata:8082 {
