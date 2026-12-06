@@ -45,12 +45,16 @@ var legendSchema = &genai.Schema{
 }
 
 // builder keeps the first construction error so the tree reads top-down.
-type builder struct{ err error }
+type builder struct {
+	err     error
+	started llmagent.BeforeModelCallback
+}
 
 func (b *builder) llm(name, prompt, outputKey string, m model.LLM, schema *genai.Schema) agent.Agent {
 	a, err := llmagent.New(llmagent.Config{
 		Name: name, Model: m, Instruction: prompts.Get(prompt), OutputKey: outputKey, OutputSchema: schema,
 		IncludeContents: llmagent.IncludeContentsNone, DisallowTransferToParent: true, DisallowTransferToPeers: true,
+		BeforeModelCallbacks: []llmagent.BeforeModelCallback{b.started},
 	})
 	return b.keep(a, err)
 }
@@ -77,8 +81,9 @@ func (b *builder) keep(a agent.Agent, err error) agent.Agent {
 	return a
 }
 
-func build(m Models, rounds int, kind string) (agent.Agent, error) {
-	b := &builder{}
+func build(m Models, rounds int, kind string, started llmagent.BeforeModelCallback) (agent.Agent, error) {
+	b := &builder{started: started}
+
 	research := []agent.Agent{}
 	for _, name := range ANALYSTS {
 		research = append(research, b.llm(name, name, reportKey(name), m.Quick, nil))
