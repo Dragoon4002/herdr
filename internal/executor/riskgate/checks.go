@@ -60,6 +60,14 @@ func checkSODAXKey(e *eval) string {
 	return ""
 }
 
+// Tokenized stocks only mint and burn while SODAX's session is open, in paper and live alike.
+func checkMarketHours(e *eval) string {
+	if e.Action.IsStockType() && !e.StockMarketOpen {
+		return fail("US stock market closed — tokenized stocks trade Mon 02:00 – Sat 02:00 Berlin")
+	}
+	return ""
+}
+
 func checkFreshness(e *eval) string {
 	for _, asset := range []string{e.Action.AssetIn, e.Action.AssetOut} {
 		if _, ok := e.price(asset); !ok {

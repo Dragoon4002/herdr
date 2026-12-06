@@ -404,6 +404,7 @@ func TestStockKindsDecideType(t *testing.T) {
 	ctx := context.Background()
 	seedStocks(t, pool)
 	e.Prices = fixedPrices{"HBAR": "0.25", "NVDA": "180", "TSLA": "250"}
+	e.StockMarketOpen = func(context.Context) (bool, error) { return true, nil }
 	stockToStock := trade.Action{Type: trade.Swap, Venue: trade.VenueSodax, AssetIn: "TSLA", AssetOut: "NVDA",
 		Amount: "100000000", Decimals: 8, Stop: "170", Source: "committee", PUp: "0.8"}
 	if res, _ := e.Propose(ctx, stockToStock); res.Risk.FailedCheck != riskgate.PairUnsupported {
@@ -417,6 +418,33 @@ func TestStockKindsDecideType(t *testing.T) {
 	}
 	if got, _ := ledger.GetOrder(ctx, pool, *res.OrderID); got.Type != trade.StockSwap {
 		t.Fatalf("type %s", got.Type)
+	}
+}
+
+func TestStockMarketHoursFailClosed(t *testing.T) {
+	e, pool := newEngine(t)
+	ctx := context.Background()
+	seedStocks(t, pool)
+	e.Prices = fixedPrices{"HBAR": "0.25", "NVDA": "180"}
+	buy := trade.Action{Type: trade.StockSwap, Venue: trade.VenueSodax, AssetIn: "USDC", AssetOut: "NVDA",
+		Amount: "1000000", Decimals: 6, Stop: "170", Source: "user"}
+	clocks := []func(context.Context) (bool, error){
+		nil,
+		func(context.Context) (bool, error) { return false, errors.New("marketdata down") },
+		func(context.Context) (bool, error) { return false, nil },
+	}
+	start := e.Now()
+	for i, clock := range clocks {
+		e.StockMarketOpen = clock
+		e.Now = func() time.Time { return start.Add(time.Duration(i) * time.Hour) }
+		if res, err := e.Propose(ctx, buy); err != nil || res.Risk.FailedCheck != riskgate.MarketClosed {
+			t.Fatalf("clock %d: %+v %v", i, res.Risk, err)
+		}
+	}
+	e.Now = func() time.Time { return start.Add(time.Duration(len(clocks)) * time.Hour) }
+	e.StockMarketOpen = func(context.Context) (bool, error) { return true, nil }
+	if res, err := e.Propose(ctx, buy); err != nil || res.Result != ResultExecuted {
+		t.Fatalf("open: %+v %v", res, err)
 	}
 }
 

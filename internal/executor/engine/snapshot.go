@@ -77,7 +77,16 @@ func (e *Engine) venueState(ctx context.Context, a trade.Action, snap *snapshot)
 		return err
 	}
 	snap.input.SODAXKeyMissing, err = e.sodaxKeyMissing(ctx, a, snap.mode)
+	snap.input.StockMarketOpen = a.IsStockType() && e.stockMarketOpen(ctx)
 	return err
+}
+
+func (e *Engine) stockMarketOpen(ctx context.Context) bool {
+	if e.StockMarketOpen == nil {
+		return false
+	}
+	open, err := e.StockMarketOpen(ctx)
+	return err == nil && open
 }
 
 func (e *Engine) sodaxKeyMissing(ctx context.Context, a trade.Action, mode trade.Mode) (bool, error) {

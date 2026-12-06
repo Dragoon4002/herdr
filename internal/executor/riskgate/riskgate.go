@@ -19,6 +19,7 @@ const (
 	Cooldown            Code = "cooldown"
 	PairUnsupported     Code = "pair_unsupported"
 	SODAXKeyMissing     Code = "sodax_key_missing"
+	MarketClosed        Code = "market_closed"
 	StalePrice          Code = "stale_price"
 	QuoteUnavailable    Code = "quote_unavailable"
 	InsufficientBalance Code = "insufficient_balance"
@@ -59,6 +60,7 @@ type Input struct {
 	Paused          bool
 	PairSupported   bool
 	SODAXKeyMissing bool
+	StockMarketOpen bool
 	Prices          map[string]Price
 	Oracle          map[string]*big.Rat
 	QuoteOut        *money.Amount
@@ -102,6 +104,7 @@ var checks = []rule{
 	{Cooldown, checkCooldown},
 	{PairUnsupported, checkPair},
 	{SODAXKeyMissing, checkSODAXKey},
+	{MarketClosed, checkMarketHours},
 	{StalePrice, checkFreshness},
 	{QuoteUnavailable, checkQuote},
 	{InsufficientBalance, checkBalance},
