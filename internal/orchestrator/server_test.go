@@ -514,3 +514,23 @@ func TestAgentTriggersCountAgainstDailyCommitteeCap(t *testing.T) {
 		t.Fatalf("human trigger capped: %d", status)
 	}
 }
+
+func TestLoginUnlocksWalletWithSamePassphrase(t *testing.T) {
+	a := newAPI(t)
+	none := func(*http.Request) {}
+	code, _ := a.server.Auth.PrepareSetup(t.Context())
+	if status, _, _ := a.send("POST", "/auth/setup", map[string]any{"passphrase": testPassphrase, "setup_code": code}, none); status != http.StatusNoContent {
+		t.Fatalf("setup %d", status)
+	}
+	var got []string
+	a.server.UnlockWallet = func(_ context.Context, p string) error { got = append(got, p); return nil }
+	if status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": "nope-nope"}, none); status != http.StatusUnauthorized {
+		t.Fatalf("bad login %d", status)
+	}
+	if status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": testPassphrase}, none); status != http.StatusNoContent {
+		t.Fatalf("login %d", status)
+	}
+	if len(got) != 1 || got[0] != testPassphrase {
+		t.Fatalf("unlock calls %v", len(got))
+	}
+}

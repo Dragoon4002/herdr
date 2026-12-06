@@ -33,6 +33,8 @@ type Server struct {
 	Market   MarketData
 	// CommitteeCap bounds how many committee runs external agents may start per day.
 	CommitteeCap redisx.RateLimiter
+	// One passphrase: a successful login also unlocks the executor wallet so the desk never asks twice.
+	UnlockWallet func(ctx context.Context, passphrase string) error
 	gate         runGate
 }
 

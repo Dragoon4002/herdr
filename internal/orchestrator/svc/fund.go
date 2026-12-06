@@ -1,7 +1,10 @@
 package svc
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"net/http"
 	"strconv"
 	"strings"
 )
@@ -65,4 +68,19 @@ func (e *ExecutorAPI) Fund(ctx context.Context) (Fund, error) {
 	var out Fund
 	err := e.get(ctx, "/fund", nil, &out)
 	return out, err
+}
+
+// Called only right after the human proved the passphrase at login, so it acts as that human.
+func (e *ExecutorAPI) UnlockWallet(ctx context.Context, passphrase string) error {
+	raw, err := json.Marshal(map[string]string{"passphrase": passphrase})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.base+"/wallet/unlock", bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("content-type", "application/json")
+	req.Header.Set("X-Herdr-Principal", "human")
+	return e.do(req, nil)
 }

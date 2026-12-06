@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -62,8 +63,19 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, open func(
 		writeLoginError(w, err)
 		return
 	}
+	s.unlockWallet(r.Context(), body.Passphrase)
 	http.SetCookie(w, sessionCookieFor(r, session, int(SESSION_TTL.Seconds())))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// Best effort: a wallet that fails to unlock still shows its own unlock prompt.
+func (s *Server) unlockWallet(ctx context.Context, passphrase string) {
+	if s.UnlockWallet == nil {
+		return
+	}
+	if err := s.UnlockWallet(ctx, passphrase); err != nil {
+		slog.Warn("login: wallet unlock failed", "err", err)
+	}
 }
 
 func writeLoginError(w http.ResponseWriter, err error) {
