@@ -22,7 +22,9 @@ import (
 	"github.com/snehendu098/herdr/internal/executor/trade"
 	"github.com/snehendu098/herdr/internal/executor/wallet"
 	"github.com/snehendu098/herdr/internal/fund"
+	"github.com/snehendu098/herdr/internal/hcs"
 	"github.com/snehendu098/herdr/internal/hedera"
+	"github.com/snehendu098/herdr/internal/identity"
 	"github.com/snehendu098/herdr/internal/service"
 	"github.com/snehendu098/herdr/internal/settings"
 	"github.com/snehendu098/herdr/internal/sodax"
@@ -154,9 +156,21 @@ func buildDesk(ctx context.Context, cfg envConfig, deps service.Deps, client *ht
 	if err != nil {
 		return nil, err
 	}
-	return &fundlive.Desk{Chain: chain, Tokens: dep, DB: deps.DB, Setting: deps.Settings, Identity: fundlive.NoIdentity{},
+	desk := &fundlive.Desk{Chain: chain, Tokens: dep, DB: deps.DB, Setting: deps.Settings, Identity: fundlive.NoIdentity{},
 		HCS: fundlive.NoHCS{}, Sync: fundlive.MarketSync{BaseURL: cfg.marketURL, HTTP: client}, Network: cfg.network,
-		Now: time.Now, Background: ctx}, nil
+		Now: time.Now, Background: ctx}
+	attachHCS(ctx, deps, desk)
+	return desk, nil
+}
+
+// HCS is the audit trail, not a trading dependency: without it the desk still trades and settles.
+func attachHCS(ctx context.Context, deps service.Deps, desk *fundlive.Desk) {
+	client, err := hcs.New(ctx, hcs.ConfigFromEnv(deps.Env))
+	if err != nil {
+		slog.Warn("executor: hcs disabled", "err", err)
+		return
+	}
+	desk.HCS, desk.Identity = client, &identity.Service{DB: deps.DB, HCS: client}
 }
 
 func valueOf(read func(context.Context) (settings.Value, error)) func(context.Context) (string, error) {

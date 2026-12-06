@@ -46,7 +46,7 @@ type State struct {
 	Executor       string    `json:"executor"`
 	Manager        string    `json:"manager"`
 	UAID           string    `json:"uaid"`
-	DecisionsTopic string    `json:"decisions_topic"`
+	DecisionsTopic string    `json:"decisionsTopic"`
 }
 
 // reader keeps the first error so a dozen view calls read as straight-line code.

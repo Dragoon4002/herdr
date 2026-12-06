@@ -64,7 +64,8 @@ func (c *Client) call(ctx context.Context, to common.Address, method string, arg
 	if err != nil {
 		return nil, fmt.Errorf("fund: pack %s: %w", method, err)
 	}
-	out, err := c.backend.CallContract(ctx, ethereum.CallMsg{From: c.from, To: &to, Data: data}, nil)
+	// No sender: Hedera rejects eth_call from an address without an account.
+	out, err := c.backend.CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("fund: call %s: %w", method, err)
 	}
