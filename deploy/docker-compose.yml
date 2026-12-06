@@ -43,7 +43,19 @@ services:
   marketdata:
     <<: *go-service
     build: { context: .., dockerfile: deploy/go.Dockerfile, args: { SERVICE: marketdata } }
-    environment: { <<: *go-env, PORT: "8082" }
+    environment:
+      <<: *go-env
+      PORT: "8082"
+      MARKET_ASSETS: ${MARKET_ASSETS:-HBAR,BTC,ETH}
+      SODAX_BASE_URL: ${SODAX_BASE_URL:-https://api.sodax.com}
+      SODAX_RATE_LIMIT_PER_SEC: ${SODAX_RATE_LIMIT_PER_SEC:-5}
+      HASHIO_RPC_URL: ${HASHIO_RPC_URL:-https://mainnet.hashio.io/api}
+      SAUCERSWAP_API_URL: ${SAUCERSWAP_API_URL:-https://api.saucerswap.finance}
+      BINANCE_API_URL: ${BINANCE_API_URL:-https://api.binance.com}
+      BINANCE_FUTURES_URL: ${BINANCE_FUTURES_URL:-https://fapi.binance.com}
+      HYPERLIQUID_API_URL: ${HYPERLIQUID_API_URL:-https://api.hyperliquid.xyz}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-herdr-marketdata/1.0}
+      DIVERGENCE_THRESHOLD_PCT: ${DIVERGENCE_THRESHOLD_PCT:-2}
 
   strategy:
     <<: *go-service
