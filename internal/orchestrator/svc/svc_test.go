@@ -141,6 +141,29 @@ func TestStrategyValidate(t *testing.T) {
 	}
 }
 
+func TestExecutorHTTPSendsBearer(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "executor", Version: "test"}, nil)
+	mcp.AddTool(server, &mcp.Tool{Name: "mode.get"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, map[string]any, error) {
+		return nil, map[string]any{"mode": "paper"}, nil
+	})
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
+	url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
+	exec := NewExecutorHTTP(url+"/mcp", "tok")
+	_, err := exec.Call(t.Context(), ToolModeGet, struct{}{})
+	if exec.session != nil {
+		t.Cleanup(func() { _ = exec.session.Close() })
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestExecutorProposeOverMCP(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "executor", Version: "test"}, nil)
 	mcp.AddTool(server, &mcp.Tool{Name: "propose"}, func(_ context.Context, _ *mcp.CallToolRequest, in Action) (*mcp.CallToolResult, map[string]any, error) {

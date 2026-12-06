@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -57,8 +58,20 @@ func NewExecutor(transport func() mcp.Transport) *Executor {
 	return &Executor{transport: transport}
 }
 
-func NewExecutorHTTP(endpoint string) *Executor {
-	return NewExecutor(func() mcp.Transport { return &mcp.StreamableClientTransport{Endpoint: endpoint} })
+func NewExecutorHTTP(endpoint, token string) *Executor {
+	client := &http.Client{Transport: bearerTransport{token: token, next: http.DefaultTransport}}
+	return NewExecutor(func() mcp.Transport { return &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client} })
+}
+
+type bearerTransport struct {
+	token string
+	next  http.RoundTripper
+}
+
+func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return b.next.RoundTrip(r)
 }
 
 func (e *Executor) Propose(ctx context.Context, a Action) (ProposeResult, error) {

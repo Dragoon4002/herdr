@@ -51,7 +51,7 @@ func load(env *config.Env) envConfig {
 		mirrorURL:     env.String("MIRROR_NODE_URL", hedera.DEFAULT_MIRROR_URL),
 		sodaxURL:      env.String("SODAX_BASE_URL", sodax.DEFAULT_BASE_URL),
 		marketURL:     env.String("MARKET_DATA_URL", "http://marketdata:8082"),
-		mcpToken:      env.String("EXECUTOR_MCP_TOKEN", ""),
+		mcpToken:      service.MCPToken(env),
 		mcpAddr:       ":" + env.String("MCP_PORT", "8085"),
 		paperBalance:  env.String("PAPER_BALANCE_USD", "10000"),
 		priceVenues:   list(env.String("PRICE_VENUES", "saucerswap,sodax")),

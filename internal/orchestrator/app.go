@@ -71,7 +71,7 @@ func configure(deps service.Deps) (upstreams, error) {
 	cfg := upstreams{
 		market:    svc.NewMarket(env.String("MARKET_DATA_URL", "http://marketdata:8082")),
 		strategy:  svc.NewStrategy(env.String("STRATEGY_URL", "http://strategy:8083")),
-		executor:  svc.NewExecutorHTTP(env.String("EXECUTOR_MCP_URL", "http://executor:8084/mcp")),
+		executor:  svc.NewExecutorHTTP(env.String("EXECUTOR_MCP_URL", "http://executor:8085/mcp"), service.MCPToken(env)),
 		rounds:    env.Int("DEBATE_ROUNDS", committee.DEFAULT_DEBATE_ROUNDS),
 		threshold: parseFloat(env.String("FORECAST_P_UP_THRESHOLD", "0.70")),
 		forecast:  NewForecastRouter(deps.DB, deps.Settings, env.String("FORECAST_URL", "http://forecast:8090"), env.String("FORECAST_API_TOKEN", "")),
