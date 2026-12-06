@@ -45,7 +45,7 @@ export function RiskStep({ onDone }: { onDone: () => void }) {
             )}
           >
             <input type="radio" name="preset" value={p.id} checked={preset === p.id} onChange={() => setPreset(p.id)} className="sr-only" />
-            <span className="font-heading text-lg font-semibold">{p.name}</span>
+            <span className="font-heading text-lg font-medium">{p.name}</span>
             <span className="mt-1 text-sm text-muted-foreground">{p.blurb}</span>
             <dl className="mt-4 space-y-1.5 text-sm">
               {SHOWN.map((k) => (

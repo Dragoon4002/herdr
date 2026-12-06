@@ -44,7 +44,7 @@ function Turn({ turn }: { turn: DebateTurn }) {
   return (
     <li className={cn("flex", right && "justify-end")}>
       <div className={cn("max-w-[92%] rounded-xl border-l-2 bg-raised/60 px-4 py-3 sm:max-w-[80%]", style.split(" ")[0], right && "border-r-2 border-l-0")}>
-        <p className={cn("text-xs font-semibold", style.split(" ")[1])}>
+        <p className={cn("text-xs font-medium", style.split(" ")[1])}>
           {turn.speaker}
           {turn.speaker === "Bull" || turn.speaker === "Bear" ? `, round ${turn.round}` : ""}
         </p>
@@ -59,7 +59,7 @@ function Transcript({ decision }: { decision: Decision }) {
     <Panel title="How the committee got there">
       <ol className="space-y-8">
         <li>
-          <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Analyst reports</h3>
+          <h3 className="mb-3 text-sm font-normal text-muted-foreground">Analyst reports</h3>
           <ul className="grid gap-2.5 sm:grid-cols-2">
             {decision.reports.map((r) => (
               <li key={r.analyst} className="rounded-xl border p-3.5">
@@ -74,7 +74,7 @@ function Transcript({ decision }: { decision: Decision }) {
           if (!turns.length) return null;
           return (
             <li key={stage.title}>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">{stage.title}</h3>
+              <h3 className="mb-3 text-sm font-normal text-muted-foreground">{stage.title}</h3>
               <ul className="space-y-2.5">
                 {turns.map((t, i) => (
                   <Turn key={`${t.speaker}-${t.round}-${i}`} turn={t} />
@@ -153,7 +153,7 @@ export function DecisionDetail({ id }: { id: string }) {
         {(d) => (
           <>
             <header className="flex flex-wrap items-center gap-3">
-              <h1 className="text-3xl font-semibold">
+              <h1 className="text-3xl font-normal">
                 Decision #{d.id}: {d.verdict.asset}
               </h1>
               <VerdictPill verdict={d.state === "running" ? "Running" : d.verdict.verdict} />

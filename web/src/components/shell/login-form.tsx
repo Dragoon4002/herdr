@@ -39,7 +39,7 @@ export function LoginForm() {
       <form onSubmit={submit} className="w-full max-w-sm space-y-6 rounded-2xl border bg-card p-7">
         <Logo />
         <div>
-          <h1 className="text-2xl font-semibold">Sign in</h1>
+          <h1 className="text-2xl font-normal">Sign in</h1>
           <p className="mt-1 text-sm text-muted-foreground">Use the master passphrase you set during setup.</p>
         </div>
         <div className="space-y-1.5">

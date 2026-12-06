@@ -45,7 +45,7 @@ function RatingRail({ verdict }: { verdict: VerdictRating }) {
       </div>
       <div className="mt-1.5 grid grid-cols-5 text-[0.7rem] text-muted-foreground">
         {SCALE.map((r, i) => (
-          <span key={r} className={cn("text-center first:text-left last:text-right", i === index && "font-semibold text-foreground")}>
+          <span key={r} className={cn("text-center first:text-left last:text-right", i === index && "font-medium text-foreground")}>
             {r}
           </span>
         ))}
@@ -78,7 +78,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
                 selected === l.legend && "border-brass",
               )}
             >
-              <span className={cn("grid size-7 shrink-0 place-items-center rounded-full bg-card font-heading text-xs font-bold ring-2", SIGNAL_RING[signal])}>
+              <span className={cn("grid size-7 shrink-0 place-items-center rounded-full bg-card font-heading text-xs font-medium ring-2", SIGNAL_RING[signal])}>
                 {name[0]}
               </span>
               <span className="truncate">{name}</span>
@@ -89,7 +89,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
       </div>
       {active && (
         <blockquote aria-live="polite" className="mt-3 border-l-2 border-brass pl-3 text-sm break-words">
-          <span className="font-semibold capitalize">{signalOf(active.signal)}.</span> {active.reasoning || "No reasoning recorded."}
+          <span className="font-medium capitalize">{signalOf(active.signal)}.</span> {active.reasoning || "No reasoning recorded."}
           <footer className="mt-1 text-xs text-muted-foreground">{legendName(active.legend)}, as prompted persona</footer>
         </blockquote>
       )}
@@ -135,13 +135,13 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
         <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
           <div data-reveal="rating" className="min-w-0">
             <p className="text-sm text-muted-foreground">Committee verdict on {verdict.asset}</p>
-            <p className={cn("font-heading text-4xl font-bold tracking-tight break-words @md:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
+            <p className={cn("font-heading text-4xl font-normal tracking-tight break-words @md:text-5xl", TONE_TEXT[tone])}>{verdict.verdict}</p>
           </div>
           <dl className="grid grid-cols-2 gap-2 text-sm @lg:w-64" data-reveal="rating">
             {stats.map(([label, value, className]) => (
               <div key={label} className="rounded-lg bg-raised px-2.5 py-1.5">
                 <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className={cn("num font-semibold", className)}>{value}</dd>
+                <dd className={cn("num font-medium", className)}>{value}</dd>
               </div>
             ))}
           </dl>
@@ -156,7 +156,7 @@ export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; 
                 data-reveal="case"
                 className={cn("rounded-xl border p-3.5", side === "Bull" ? "border-bull/25 bg-bull/5" : "border-bear/25 bg-bear/5")}
               >
-                <h3 className={cn("text-sm font-semibold", side === "Bull" ? "text-bull" : "text-bear")}>{side} case</h3>
+                <h3 className={cn("text-sm font-normal", side === "Bull" ? "text-bull" : "text-bear")}>{side} case</h3>
                 <p className="mt-1 text-sm break-words">{text}</p>
               </section>
             ))}

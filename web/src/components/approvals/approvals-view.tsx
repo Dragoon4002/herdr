@@ -39,7 +39,7 @@ function ApprovalCard({ approval }: { approval: Approval }) {
     <motion.li layout variants={card} initial="initial" animate="enter" exit="exit">
       <article aria-label={title} className="rounded-2xl border border-brass/40 bg-card">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
-          <h2 className="font-heading text-xl font-semibold">{title}</h2>
+          <h2 className="font-heading text-xl font-normal">{title}</h2>
           <span
             className={cn("num inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm", left < URGENT_MS ? "bg-bear/15 text-bear" : "bg-raised text-muted-foreground")}
             aria-label={expired ? "Expired" : `Expires in ${formatCountdown(left)}`}

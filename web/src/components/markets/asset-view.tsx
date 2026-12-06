@@ -40,7 +40,7 @@ function ForecastPanel({ forecast, error, isPending }: { forecast?: Forecast; er
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="text-sm text-muted-foreground">Chance of a higher close in 24h</p>
-          <p className={cn("num font-heading text-4xl font-semibold", pUp >= 50 ? "text-bull" : "text-bear")}>{pUp}%</p>
+          <p className={cn("num font-heading text-4xl font-normal", pUp >= 50 ? "text-bull" : "text-bear")}>{pUp}%</p>
         </div>
         <p className="text-right text-sm text-muted-foreground">{REGIME_TEXT[forecast.regime]}</p>
       </div>
@@ -191,11 +191,11 @@ export function AssetView({ asset }: { asset: string }) {
       <header className="flex flex-wrap items-center gap-4">
         <AssetMark symbol={asset} kind={token?.kind} size="lg" />
         <div className="min-w-0">
-          <h1 className="text-3xl font-semibold">{asset}</h1>
+          <h1 className="text-3xl font-normal">{asset}</h1>
           <p className="text-muted-foreground">{token ? `${token.name}, token ${token.token_id}` : "Hedera market"}</p>
         </div>
         <div className="ml-auto text-right">
-          <p className="font-heading text-3xl font-semibold">
+          <p className="font-heading text-3xl font-normal">
             <LivePrice tick={ticks[asset]} fallback={price.data?.px} />
           </p>
           <p className="text-xs text-muted-foreground">

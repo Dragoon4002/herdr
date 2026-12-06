@@ -11,7 +11,7 @@ const SUGGESTIONS = ["How does NVDA look?", "Buy $20 HBAR", "Buy $25 NVDA", "Buy
 function Intro({ onPick }: { onPick: (s: string) => void }) {
   return (
     <div className="py-6 sm:py-12">
-      <h1 className="max-w-[18ch] text-4xl font-semibold sm:text-5xl">Ask the herd before you trade.</h1>
+      <h1 className="max-w-[18ch] text-4xl font-normal sm:text-5xl">Ask the herd before you trade.</h1>
       <p className="mt-3 max-w-[56ch] text-muted-foreground">
         Every question runs through analysts, a bull and a bear, three risk voices and a portfolio manager. Every trade still has to pass
         your limits.

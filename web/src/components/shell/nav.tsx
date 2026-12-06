@@ -50,7 +50,7 @@ export function Logo({ className }: { className?: string }) {
     <span className={cn("inline-flex items-center gap-2", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element -- static export serves the mark as-is */}
       <img src="/herdr-mark.png" alt="" width={28} height={28} className="size-7" />
-      <span className="font-heading text-xl font-bold tracking-tight">Herdr</span>
+      <span className="font-heading text-xl font-medium tracking-tight">Herdr</span>
     </span>
   );
 }
@@ -58,7 +58,7 @@ export function Logo({ className }: { className?: string }) {
 function PendingCount({ count }: { count: number }) {
   if (!count) return null;
   return (
-    <span className="num relative z-10 ml-1.5 rounded-full bg-brass px-1.5 text-[0.7rem] font-semibold text-[#1a1020]">
+    <span className="num relative z-10 ml-1.5 rounded-full bg-brass px-1.5 text-[0.7rem] font-medium text-[#1a1020]">
       {count}
       <span className="sr-only"> pending</span>
     </span>

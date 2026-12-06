@@ -49,7 +49,7 @@ export function KillSwitch() {
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" className="h-9 border-bear/60 bg-bear/10 font-semibold text-bear hover:bg-bear/20 hover:text-bear">
+        <Button variant="outline" className="h-9 border-bear/60 bg-bear/10 font-medium text-bear hover:bg-bear/20 hover:text-bear">
           <Octagon aria-hidden /> Pause all
         </Button>
       </AlertDialogTrigger>

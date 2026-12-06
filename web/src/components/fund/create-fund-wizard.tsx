@@ -141,7 +141,7 @@ export function CreateFundWizard({ onStarted, onFinished, onCancel }: WizardProp
   return (
     <section aria-labelledby="create-fund-title" className="mx-auto max-w-3xl">
       <div className="mb-6">
-        <h1 id="create-fund-title" className="text-3xl font-semibold sm:text-[2.1rem]">
+        <h1 id="create-fund-title" className="text-3xl font-normal sm:text-[2.1rem]">
           Create your fund
         </h1>
         <p className="mt-1.5 max-w-[62ch] text-muted-foreground">
@@ -163,7 +163,7 @@ export function CreateFundWizard({ onStarted, onFinished, onCancel }: WizardProp
             {create.isSuccess && (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-sm">
-                  <span className="font-semibold">{create.data.name}</span> is live. Share the vault with investors to take deposits.
+                  <span className="font-medium">{create.data.name}</span> is live. Share the vault with investors to take deposits.
                 </p>
                 <Button onClick={onFinished}>Open fund dashboard</Button>
               </div>

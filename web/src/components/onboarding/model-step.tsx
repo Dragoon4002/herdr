@@ -195,7 +195,7 @@ export function RolePicker({ connection, onSaved }: { connection: Connected; onS
   return (
     <div className="max-w-xl space-y-4 rounded-xl border p-4">
       <p className="text-sm">
-        Pick models on <span className="font-semibold">{connection.name}</span>.
+        Pick models on <span className="font-medium">{connection.name}</span>.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <ModelInput id="role-deep" label="Deep model" hint="Committee, debate and portfolio manager." value={deep} onChange={setDeep} />

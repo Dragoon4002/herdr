@@ -32,7 +32,7 @@ export function ExecuteOutcome({ result }: { result: ProposeResult }) {
   }
   return (
     <div className="space-y-2">
-      <p className="flex items-center gap-2 text-sm font-semibold text-bear">
+      <p className="flex items-center gap-2 text-sm font-medium text-bear">
         <ShieldX aria-hidden className="size-4" /> Not executed
       </p>
       <RiskChecks risk={result.risk} />

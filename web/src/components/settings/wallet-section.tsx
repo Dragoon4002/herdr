@@ -24,7 +24,7 @@ export function WalletSection() {
           <ul aria-label="Balances" className="flex flex-wrap gap-2">
             {walletBalances(w).map((b) => (
               <li key={b.asset} className="rounded-lg bg-raised px-3 py-2 text-sm">
-                <span className="num font-semibold">{formatQty(b.amount, b.decimals)}</span> {b.asset}
+                <span className="num font-medium">{formatQty(b.amount, b.decimals)}</span> {b.asset}
               </li>
             ))}
           </ul>

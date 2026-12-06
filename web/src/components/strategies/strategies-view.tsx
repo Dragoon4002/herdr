@@ -64,13 +64,13 @@ function StrategyCard({ strategy, live }: { strategy: Strategy; live: boolean })
     <li className="flex flex-col rounded-2xl border bg-card p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-heading text-lg font-semibold break-words">{strategy.name}</h2>
+          <h2 className="font-heading text-lg font-normal break-words">{strategy.name}</h2>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
             <KindIcon aria-hidden className="size-3.5" /> {strategy.kind === "python" ? "Python" : "JSON spec"}
             {strategy.spec && <span>on {strategy.spec.assets.join(", ")}</span>}
           </p>
         </div>
-        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold capitalize", STATUS_STYLE[strategy.status])}>{strategy.status}</span>
+        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium capitalize", STATUS_STYLE[strategy.status])}>{strategy.status}</span>
       </div>
       {stats && stats.days > 0 ? (
         <dl className="mt-4 grid grid-cols-4 gap-2 text-sm">

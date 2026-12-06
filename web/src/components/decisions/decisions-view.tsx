@@ -91,7 +91,7 @@ export function DecisionsView() {
             <div className="space-y-8">
               {groupByDay(shown).map(([day, items]) => (
                 <section key={day} aria-label={day}>
-                  <h2 className="mb-3 text-sm font-medium text-muted-foreground">{day}</h2>
+                  <h2 className="mb-3 text-sm font-normal text-muted-foreground">{day}</h2>
                   <motion.ol variants={stagger()} initial="initial" animate="enter" className="relative space-y-2 before:absolute before:top-2 before:bottom-2 before:left-[15px] before:w-px before:bg-border">
                     {items.map((d) => (
                       <Row key={d.id} d={d} />

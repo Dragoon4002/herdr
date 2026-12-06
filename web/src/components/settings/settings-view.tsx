@@ -24,7 +24,7 @@ const SECTIONS: { id: string; title: string; body: () => ReactNode }[] = [
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 rounded-xl border bg-card p-5">
-      <h2 id={`${id}-title`} className="mb-4 font-heading text-xl font-semibold">
+      <h2 id={`${id}-title`} className="mb-4 font-heading text-xl font-normal">
         {title}
       </h2>
       {children}
