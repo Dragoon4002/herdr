@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"iter"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go/v3"
@@ -17,7 +20,14 @@ import (
 	"github.com/snehendu098/herdr/internal/events"
 )
 
-const RETRY_FEEDBACK = "Your previous reply was invalid: %v. Reply again with only a JSON object that matches the schema."
+const (
+	RETRY_FEEDBACK = "Your previous reply was invalid: %v. Reply again with only a JSON object that matches the schema."
+	// NON_STRICT_TTL re-probes native schema support daily, since providers add it over time.
+	NON_STRICT_TTL = 24 * time.Hour
+)
+
+// SCHEMA_ERROR_HINTS mark a 400 as "structured output unsupported" rather than a bad prompt.
+var SCHEMA_ERROR_HINTS = []string{"response_format", "json_schema", "schema", "output_config", "structured"}
 
 type Gateway struct {
 	resolver  Resolver
@@ -26,10 +36,11 @@ type Gateway struct {
 	mu        sync.Mutex
 	sems      map[string]chan struct{}
 	nonStrict sync.Map
+	now       func() time.Time
 }
 
 func New(resolver Resolver, ledger Ledger, notify Notifier) *Gateway {
-	return &Gateway{resolver: resolver, ledger: ledger, notify: notify, sems: map[string]chan struct{}{}}
+	return &Gateway{resolver: resolver, ledger: ledger, notify: notify, sems: map[string]chan struct{}{}, now: time.Now}
 }
 
 // Model binds a role to its connection; unbound roles fall back to the default role.
@@ -146,14 +157,18 @@ func (m *guarded) call(ctx context.Context, req *model.LLMRequest) (*model.LLMRe
 // complete tries native schema enforcement once per connection+model, then sticks to JSON mode.
 func (m *guarded) complete(ctx context.Context, req *model.LLMRequest) (*model.LLMResponse, error) {
 	key := fmt.Sprintf("%d/%s", m.binding.Conn.ID, m.binding.Model)
-	_, known := m.gw.nonStrict.Load(key)
-	strict := responseSchema(req) != nil && !known
+	strict := responseSchema(req) != nil && !m.gw.knownNonStrict(key)
 	resp, err := m.provider.complete(ctx, req, strict)
-	if strict && isBadRequest(err) {
-		m.gw.nonStrict.Store(key, true)
+	if strict && isSchemaRejection(err) {
+		m.gw.nonStrict.Store(key, m.gw.now())
 		return m.provider.complete(ctx, req, false)
 	}
 	return resp, err
+}
+
+func (g *Gateway) knownNonStrict(key string) bool {
+	since, ok := g.nonStrict.Load(key)
+	return ok && g.now().Sub(since.(time.Time)) < NON_STRICT_TTL
 }
 
 func (m *guarded) reserve(ctx context.Context, estimate int64) error {
@@ -214,19 +229,24 @@ func withFeedback(req *model.LLMRequest, resp *model.LLMResponse, cause error) *
 	return &retry
 }
 
-func isBadRequest(err error) bool {
-	code := statusCode(err)
-	return code == http.StatusBadRequest || code == http.StatusUnprocessableEntity
+func isSchemaRejection(err error) bool {
+	code, body := apiError(err)
+	if code != http.StatusBadRequest && code != http.StatusUnprocessableEntity {
+		return false
+	}
+	body = strings.ToLower(body)
+	return slices.ContainsFunc(SCHEMA_ERROR_HINTS, func(hint string) bool { return strings.Contains(body, hint) })
 }
 
-func statusCode(err error) int {
+// apiError returns the provider's status and response body; the SDK error strings omit the body.
+func apiError(err error) (int, string) {
 	var oe *openai.Error
 	if errors.As(err, &oe) {
-		return oe.StatusCode
+		return oe.StatusCode, string(oe.DumpResponse(true))
 	}
 	var ae *anthropic.Error
 	if errors.As(err, &ae) {
-		return ae.StatusCode
+		return ae.StatusCode, string(ae.DumpResponse(true))
 	}
-	return 0
+	return 0, ""
 }

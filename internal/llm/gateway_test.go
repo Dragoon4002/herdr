@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/adk/model"
 	"google.golang.org/genai"
@@ -249,5 +250,31 @@ func TestLedgerWriteErrorFailsTheCall(t *testing.T) {
 	h.ledger.settleErr = errors.New("db down")
 	if _, err := generate(h.model(t), userText("hi")); err == nil {
 		t.Fatal("call succeeded without recording usage")
+	}
+}
+
+func TestGenericBadRequestDoesNotDowngradeStructuredOutput(t *testing.T) {
+	h := newHarness(t, Connection{}, jsonReply(400, `{"error":{"message":"maximum context length exceeded"}}`), openAIText(`{"verdict":"Hold"}`))
+	if _, err := generate(h.model(t), verdictRequest()); err == nil {
+		t.Fatal("context-length 400 was retried in JSON mode")
+	}
+	if h.server.calls() != 1 {
+		t.Fatalf("calls %d", h.server.calls())
+	}
+}
+
+func TestStrictDowngradeExpires(t *testing.T) {
+	h := newHarness(t, Connection{}, jsonReply(400, `{"error":{"message":"json_schema unsupported"}}`), openAIText(`{"verdict":"Hold"}`), openAIText(`{"verdict":"Hold"}`))
+	now := time.Now()
+	h.gw.now = func() time.Time { return now }
+	if _, err := generate(h.model(t), verdictRequest()); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(NON_STRICT_TTL + time.Minute)
+	if _, err := generate(h.model(t), verdictRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if h.server.body(2)["response_format"].(map[string]any)["type"] != "json_schema" {
+		t.Fatalf("strict mode not retried after ttl: %+v", h.server.body(2)["response_format"])
 	}
 }
