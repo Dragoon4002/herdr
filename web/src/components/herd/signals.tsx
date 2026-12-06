@@ -1,5 +1,6 @@
 import { ArrowDownRight, ArrowUpRight, ExternalLink, Minus } from "lucide-react";
 import type { Mode, VerdictRating } from "@/lib/api/types";
+import { safeExternalUrl } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
 
 export type Tone = "bull" | "bear" | "neutral";
@@ -71,18 +72,23 @@ export function ModeBadge({ mode, className }: { mode: Mode | undefined; classNa
   );
 }
 
+export function SafeLink({ href, children, className }: { href: string | null | undefined; children: React.ReactNode; className?: string }) {
+  const safe = safeExternalUrl(href);
+  if (!safe) return <span className={className}>{children}</span>;
+  return (
+    <a href={safe} target="_blank" rel="noreferrer noopener" className={className}>
+      {children}
+    </a>
+  );
+}
+
 export function HashScanLink({ href, label = "HashScan" }: { href: string; label?: string }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 rounded-md text-sm font-medium text-sky underline-offset-4 hover:underline"
-    >
+    <SafeLink href={href} className="inline-flex items-center gap-1 rounded-md text-sm font-medium text-sky underline-offset-4 hover:underline">
       {label}
       <ExternalLink aria-hidden className="size-3.5" />
       <span className="sr-only"> (opens in new tab)</span>
-    </a>
+    </SafeLink>
   );
 }
 

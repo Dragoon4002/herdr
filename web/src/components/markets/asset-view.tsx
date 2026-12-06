@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Panel } from "@/components/herd/panel";
 import { EmptyBlock, ErrorBlock, QueryState } from "@/components/herd/query-state";
-import { AssetMark, VerdictPill } from "@/components/herd/signals";
+import { AssetMark, SafeLink, VerdictPill } from "@/components/herd/signals";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTicks } from "@/hooks/use-ticks";
 import { ApiError } from "@/lib/api/client";
@@ -139,9 +139,9 @@ function News({ asset }: { asset: string }) {
               <li key={n.id} className="flex gap-3">
                 <Newspaper aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0">
-                  <a href={n.url} target="_blank" rel="noreferrer" className="text-sm font-medium break-words hover:text-brass">
+                  <SafeLink href={n.url} className="text-sm font-medium break-words hover:text-brass">
                     {n.title}
-                  </a>
+                  </SafeLink>
                   <p className="text-xs text-muted-foreground">
                     {n.source}, <time dateTime={n.ts}>{timeAgo(n.ts)}</time>
                   </p>
