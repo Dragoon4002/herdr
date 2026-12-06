@@ -250,17 +250,51 @@ func sessionCookie(t *testing.T, res *http.Response) *http.Cookie {
 	return nil
 }
 
-func TestLoginIsRateLimited(t *testing.T) {
+func (a *api) loginFrom(ip, passphrase string) int {
+	a.t.Helper()
+	status, _, _ := a.send("POST", "/auth/login", map[string]any{"passphrase": passphrase}, func(r *http.Request) {
+		r.Header.Set("X-Forwarded-For", ip+", 10.0.0.9")
+	})
+	return status
+}
+
+func TestLoginRateLimitIsPerClientIP(t *testing.T) {
 	a := newAPI(t)
 	if _, err := a.server.Auth.Setup(t.Context(), testPassphrase); err != nil {
 		t.Fatal(err)
 	}
-	status := 0
-	for range LOGIN_LIMIT + 1 {
-		status, _, _ = a.send("POST", "/auth/login", map[string]any{"passphrase": "guess"}, func(*http.Request) {})
+	for range LOGIN_LIMIT {
+		a.loginFrom("198.51.100.7", "guess")
 	}
-	if status != http.StatusTooManyRequests {
-		t.Fatalf("status after %d attempts: %d", LOGIN_LIMIT+1, status)
+	if status := a.loginFrom("198.51.100.7", testPassphrase); status != http.StatusTooManyRequests {
+		t.Fatalf("attacker ip after %d attempts: %d", LOGIN_LIMIT, status)
+	}
+	if status := a.loginFrom("203.0.113.5", testPassphrase); status != http.StatusNoContent {
+		t.Fatalf("owner locked out by another ip: %d", status)
+	}
+}
+
+func TestLoginGlobalCeiling(t *testing.T) {
+	a := newAPI(t)
+	if _, err := a.server.Auth.Setup(t.Context(), testPassphrase); err != nil {
+		t.Fatal(err)
+	}
+	a.server.Auth.global.Limit = 2
+	statuses := []int{a.loginFrom("192.0.2.1", "guess"), a.loginFrom("192.0.2.2", "guess"), a.loginFrom("192.0.2.3", "guess")}
+	if statuses[2] != http.StatusTooManyRequests {
+		t.Fatalf("statuses %v", statuses)
+	}
+}
+
+func TestClientIPPrefersFirstForwardedHop(t *testing.T) {
+	r := httptest.NewRequest("POST", "/auth/login", nil)
+	r.RemoteAddr = "172.18.0.5:41000"
+	if got := clientIP(r); got != "172.18.0.5" {
+		t.Fatalf("remote addr fallback %q", got)
+	}
+	r.Header.Set("X-Forwarded-For", " 198.51.100.7 , 172.18.0.2")
+	if got := clientIP(r); got != "198.51.100.7" {
+		t.Fatalf("forwarded %q", got)
 	}
 }
 

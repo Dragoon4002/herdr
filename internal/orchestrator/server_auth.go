@@ -3,20 +3,43 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/snehendu098/herdr/internal/events"
 )
 
 var errUnauthenticated = errors.New("orchestrator: no valid session or agent token")
 
+type authRequest struct {
+	Passphrase string `json:"passphrase"`
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	s.startSession(w, r, s.Auth.Login)
+	s.startSession(w, r, func(ctx context.Context, req authRequest) (string, error) {
+		return s.Auth.Login(ctx, clientIP(r), req.Passphrase)
+	})
 }
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
-	s.startSession(w, r, s.Auth.Setup)
+	s.startSession(w, r, func(ctx context.Context, req authRequest) (string, error) {
+		return s.Auth.Setup(ctx, req.Passphrase)
+	})
+}
+
+// clientIP trusts the first X-Forwarded-For hop because Caddy overwrites client-sent values.
+func clientIP(r *http.Request) string {
+	first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ",")
+	if ip := strings.TrimSpace(first); ip != "" {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
@@ -28,14 +51,12 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"passphrase_set": set})
 }
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, open func(context.Context, string) (string, error)) {
-	var body struct {
-		Passphrase string `json:"passphrase"`
-	}
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, open func(context.Context, authRequest) (string, error)) {
+	var body authRequest
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	session, err := open(r.Context(), body.Passphrase)
+	session, err := open(r.Context(), body)
 	if err != nil {
 		writeLoginError(w, err)
 		return

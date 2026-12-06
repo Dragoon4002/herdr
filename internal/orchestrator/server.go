@@ -58,7 +58,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	routes.HandleFunc("POST /agent-tokens", humanOnly(s.createToken))
 	routes.HandleFunc("DELETE /agent-tokens/{id}", humanOnly(s.revokeToken))
 	routes.HandleFunc("GET /forecast/latest", s.forecastLatest)
-	routes.HandleFunc("GET /forecast/settings",humanOnly(s.forecastSettings))
+	routes.HandleFunc("GET /forecast/settings", humanOnly(s.forecastSettings))
 	routes.HandleFunc("PUT /forecast/settings", humanOnly(s.updateForecastSettings))
 	routes.HandleFunc("POST /forecast/settings/test", humanOnly(s.testForecast))
 	mux.Handle("/", s.withPrincipal(routes))
