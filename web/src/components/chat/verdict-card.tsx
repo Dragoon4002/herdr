@@ -82,7 +82,7 @@ function LegendsStrip({ legends }: { legends: Legend[] }) {
   );
 }
 
-export function VerdictCard({ verdict }: { verdict: Verdict }) {
+export function VerdictCard({ verdict, debateLink = true }: { verdict: Verdict; debateLink?: boolean }) {
   const root = useRef<HTMLElement>(null);
   const tone = VERDICT_TONE[verdict.verdict];
 
@@ -136,9 +136,11 @@ export function VerdictCard({ verdict }: { verdict: Verdict }) {
       </div>
       <footer data-reveal="footer" className="flex items-center justify-between gap-3 border-t px-5 py-3 sm:px-6">
         <span className="num text-xs text-muted-foreground">Decision #{verdict.decision_id}</span>
-        <Link href={`/decisions/${verdict.decision_id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-brass hover:underline">
-          <ScrollText aria-hidden className="size-4" /> Read the full debate
-        </Link>
+        {debateLink && (
+          <Link href={`/decisions/${verdict.decision_id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-brass hover:underline">
+            <ScrollText aria-hidden className="size-4" /> Read the full debate
+          </Link>
+        )}
       </footer>
     </article>
   );

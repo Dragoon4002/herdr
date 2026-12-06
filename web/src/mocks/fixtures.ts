@@ -196,7 +196,7 @@ export const HBAR_VERDICT: Verdict = {
   legends: [{ legend: "Druckenmiller", signal: "bullish", confidence: 0.71, reasoning: "Momentum plus neutral funding is the setup I want. Size small, trail the stop." }],
 };
 
-const VERDICTS = ["Buy", "Hold", "Overweight", "Sell", "Hold", "Underweight", "Buy", "Hold"] as const;
+const VERDICTS = ["Buy", "Hold", "Overweight", "Overweight", "Hold", "Underweight", "Buy", "Hold"] as const;
 const ASSETS = ["HBAR", "NVDA", "SAUCE", "TSLA", "HBAR", "SPY", "AAPL", "HBARX"];
 const SOURCES = ["rule:mon_hbar_dip", "committee", "rule:mon_sauce_rsi", "agent:claude-code", "committee", "user", "committee", "rule:mon_hbarx"];
 
@@ -215,7 +215,7 @@ export const DECISIONS: DecisionSummary[] = [
 
 export function makeDecision(summary: DecisionSummary): Decision {
   const verdict = summary.asset === "NVDA" ? NVDA_VERDICT : { ...HBAR_VERDICT, asset: summary.asset, verdict: summary.verdict };
-  const denied = summary.id === 39;
+  const denied = summary.asset === "TSLA";
   return {
     id: summary.id,
     trigger: summary.source.startsWith("rule:")
@@ -285,7 +285,7 @@ export const EVENTS: HerdrEvent[] = [
   { id: 1030, ts: ago(0.4), source: "strategy", type: "strategy.signal", severity: "info", payload: { strategy_id: "str_hbar_mr", asset: "HBAR", side: "buy" }, cause_id: null, depth: 0 },
   { id: 1029, ts: ago(5), source: "executor", type: "order.filled", severity: "info", payload: { order_id: "ord_7e91", asset: "NVDA", px: "183.95", decision_id: 40 }, cause_id: 1027, depth: 1 },
   { id: 1028, ts: ago(9), source: "marketdata", type: "data.stale", severity: "warn", payload: { venue: "sodax", asset: "TSLA", age_s: 95 }, cause_id: null, depth: 0 },
-  { id: 1027, ts: ago(12), source: "executor", type: "risk.breach", severity: "critical", payload: { check: "max_position", asset: "TSLA", decision_id: 39 }, cause_id: null, depth: 0 },
+  { id: 1027, ts: ago(12), source: "executor", type: "risk.breach", severity: "critical", payload: { check: "max_position", asset: "TSLA", decision_id: 37 }, cause_id: null, depth: 0 },
   { id: 1026, ts: ago(16), source: "strategy", type: "monitor.fired", severity: "info", payload: { monitor_id: "mon_hbar_dip", asset: "HBAR", condition: "px < 0.27" }, cause_id: null, depth: 0 },
 ];
 
