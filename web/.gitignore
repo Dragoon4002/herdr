@@ -15,3 +15,4 @@ next-env.d.ts
 # next dev regenerates these agent notes; repo allows only the root README
 /AGENTS.md
 /CLAUDE.md
+public/mockServiceWorker.js

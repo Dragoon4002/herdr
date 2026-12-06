@@ -9,7 +9,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api/client";
 import { handleApiError } from "@/lib/session";
 
-const MOCKS_ENABLED = process.env.NEXT_PUBLIC_API_MOCKS === "1";
 const NO_RETRY_STATUSES = new Set([400, 401, 403, 404, 422]);
 
 function makeClient() {
@@ -26,8 +25,8 @@ function makeClient() {
   });
 }
 
-// ssr:false keeps msw/browser (no node export) out of the prerender pass.
-const MockGate = dynamic(() => import("@/mocks/browser"), { ssr: false });
+// ssr:false keeps msw/browser (no node export) out of the prerender pass; the constant check drops it from prod bundles.
+const MockGate = process.env.NEXT_PUBLIC_API_MOCKS === "1" ? dynamic(() => import("@/mocks/browser"), { ssr: false }) : null;
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(makeClient);
@@ -36,7 +35,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={client}>
       <MotionConfig reducedMotion="user">
         <TooltipProvider delayDuration={250}>
-          {MOCKS_ENABLED ? <MockGate>{children}</MockGate> : children}
+          {MockGate ? <MockGate>{children}</MockGate> : children}
           <Toaster />
         </TooltipProvider>
       </MotionConfig>

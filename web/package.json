@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "dev:mocks": "msw init public --no-save && NEXT_PUBLIC_API_MOCKS=1 next dev",
+    "build": "rm -f public/mockServiceWorker.js && next build",
+    "build:mocks": "msw init public --no-save && NEXT_PUBLIC_API_MOCKS=1 next build",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -52,10 +54,5 @@
     "typescript": "^5",
     "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@11.21.0",
-  "msw": {
-    "workerDirectory": [
-      "public"
-    ]
-  }
+  "packageManager": "pnpm@11.21.0"
 }
