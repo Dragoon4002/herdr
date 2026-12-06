@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, formatCountdown, formatSharePrice, formatSignedPercent, formatUsdE8, sanitizeAmount, shortAddress, timeAgo } from "./format";
+import { formatAmount, formatCountdown, formatSharePrice, formatSignedPercent, formatUsdE8, sanitizeAmount, sinceInception, shortAddress, timeAgo } from "./format";
 
 describe("formatters", () => {
   it("formats 8-decimal USD", () => {
@@ -37,5 +37,9 @@ describe("formatters", () => {
     expect(sanitizeAmount("1.1234567", 6)).toBeNull();
     expect(sanitizeAmount("abc", 6)).toBeNull();
     expect(sanitizeAmount("", 6)).toBeNull();
+  });
+  it("rounds since-inception return to shown share-price precision", () => {
+    expect(sinceInception(99_999_600n)).toBe(0);
+    expect(sinceInception(101_230_000n)).toBeCloseTo(0.0123);
   });
 });

@@ -3,7 +3,7 @@
 import { Bot, Pause } from "lucide-react";
 import { hashscan } from "@/config/chain";
 import { useAgentProfile, useDecisionFeed } from "@/hooks/queries";
-import { formatAmount, formatSharePrice, formatSignedPercent, formatUsdE8, shortAddress, usdFromE8 } from "@/lib/format";
+import { formatAmount, formatSharePrice, formatSignedPercent, formatUsdE8, shortAddress, sinceInception, usdFromE8 } from "@/lib/format";
 import { parseUaid } from "@/lib/hcs";
 import type { Fund } from "@/lib/reads";
 import { cn } from "@/lib/utils";
@@ -33,12 +33,12 @@ export function FundTitle({ fund }: { fund: Fund }) {
 function useSharePriceSeries(fund: Fund) {
   const { data: items, isPending } = useDecisionFeed(fund.decisionsTopic || undefined);
   const settles = (items ?? []).flatMap((i) => (i.kind === "settle" ? [Number(i.settle.share)] : [])).reverse();
-  return { series: [1, ...settles, usdFromE8(fund.sharePriceUsd)], loading: !!fund.decisionsTopic && isPending };
+  return { series: [1, ...settles, 1 + sinceInception(fund.sharePriceUsd)], loading: !!fund.decisionsTopic && isPending };
 }
 
 export function PriceCard({ fund }: { fund: Fund }) {
   const { series, loading } = useSharePriceSeries(fund);
-  const perf = usdFromE8(fund.sharePriceUsd) - 1;
+  const perf = sinceInception(fund.sharePriceUsd);
   return (
     <section aria-label="Share price" className="rounded-3xl border border-border bg-card p-6">
       <p className="text-sm text-muted-foreground">Share price</p>
@@ -82,7 +82,7 @@ export function Identity({ fund }: { fund: Fund }) {
           <p className="mt-1.5 truncate font-mono text-xs text-muted-foreground" title={fund.uaid}>{fund.uaid}</p>
         </div>
       )}
-      <dl className="grid gap-x-10 md:grid-cols-2">
+      <dl className="grid gap-x-10 lg:grid-cols-2">
         {([["Vault", fund.address], ["Manager", fund.manager], ["AI executor", fund.executor]] as const).map(([label, addr]) => (
           <Detail key={label} label={label}><ExternalLink href={hashscan.address(addr)} className="font-mono text-xs">{shortAddress(addr)}</ExternalLink></Detail>
         ))}

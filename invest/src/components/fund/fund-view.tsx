@@ -68,15 +68,13 @@ export function FundView() {
           <FundTitle fund={fund} />
           <PriceCard fund={fund} />
           <KeyStats fund={fund} />
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Holdings fund={fund} />
-            <Mandate fund={fund} />
-          </div>
+          <Holdings fund={fund} />
           <DecisionFeed topic={fund.decisionsTopic} />
           <div className="grid gap-4 xl:grid-cols-2">
-            <Identity fund={fund} />
+            <Mandate fund={fund} />
             <PriceLog />
           </div>
+          <Identity fund={fund} />
         </section>
         <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start" aria-label="Invest">
           <InvestPanel fund={fund} />

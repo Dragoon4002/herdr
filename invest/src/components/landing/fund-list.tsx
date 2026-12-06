@@ -6,7 +6,7 @@ import { useQueries } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { isDeployed, USE_MOCKS } from "@/config/chain";
 import { useAgentProfile, useFund, useFundAddresses } from "@/hooks/queries";
-import { formatSharePrice, formatSignedPercent, formatUsdE8, shortAddress, usdFromE8 } from "@/lib/format";
+import { formatSharePrice, formatSignedPercent, formatUsdE8, shortAddress, sinceInception as sinceInceptionOf, usdFromE8 } from "@/lib/format";
 import { fetchFund, type Fund } from "@/lib/reads";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,7 +15,7 @@ import { ErrorNote } from "@/components/states";
 
 const COLS = 6;
 const fundHref = (address: string) => `/fund?address=${address}`;
-const sinceInception = (f: Fund) => usdFromE8(f.sharePriceUsd) - 1;
+const sinceInception = (f: Fund) => sinceInceptionOf(f.sharePriceUsd);
 
 function FundRow({ address, rank }: { address: Address; rank: number }) {
   const router = useRouter();
